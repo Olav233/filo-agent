@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Filo browser fixture</title>
+<form id="form">
+<label for="name">Name</label><input id="name" name="name">
+<label for="status">Status</label><select id="status"><option>Pending</option><option>Done</option></select>
+<label for="agree">Agree</label><input id="agree" type="checkbox">
+<label for="password">Password</label><input id="password" type="password" autocomplete="off">
+<label for="file">File</label><input id="file" type="file">
+<button>Submit</button>
+</form>
+<output id="result"></output>
+<div style="position:relative;width:max-content"><button>Covered button</button><button style="position:absolute;inset:0">Overlay</button></div>
+<button id="error">Console error</button><button id="missing">Request missing file</button>
+<a href="index.html" target="_blank" rel="opener">Open new tab</a>
+<script>
+document.querySelector("form").onsubmit = e => {
+  e.preventDefault();
+  document.querySelector("output").textContent = "Submitted " + document.querySelector("#name").value;
+};
+document.querySelector("#error").onclick = () => console.error("fixture error");
+document.querySelector("#missing").onclick = () => fetch("missing.txt");
+</script></html>

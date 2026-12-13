@@ -1,0 +1,329 @@
+[
+  {
+    "name": "tabs",
+    "description": "List your tabs and user tabs",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "open",
+    "description": "Navigate to an HTTP(S) URL; reuse a same-origin tab if possible",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "tab_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "snapshot",
+    "description": "Read the accessibility tree. Pass the returned cursor with the same tab_id to continue a truncated snapshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "click",
+    "description": "Click an element",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "integer"
+        },
+        "element": {
+          "type": "string",
+          "description": "Role and accessible name from the latest snapshot, shown for approval"
+        },
+        "double": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tab_id",
+        "ref",
+        "element"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "type",
+    "description": "Enter text into a field",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "integer"
+        },
+        "element": {
+          "type": "string",
+          "description": "Role and accessible name from the latest snapshot, shown for approval"
+        },
+        "text": {
+          "type": "string"
+        },
+        "clear": {
+          "type": "boolean"
+        },
+        "submit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tab_id",
+        "ref",
+        "element",
+        "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "screenshot",
+    "description": "Capture the viewport, full page or one element",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "integer"
+        },
+        "full_page": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "press",
+    "description": "Press a key or keyboard shortcut",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab_id",
+        "key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "select",
+    "description": "Select option values",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "integer"
+        },
+        "element": {
+          "type": "string",
+          "description": "Role and accessible name from the latest snapshot, shown for approval"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "tab_id",
+        "ref",
+        "element",
+        "values"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "scroll",
+    "description": "Scroll to an element or up/down by pixels",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "integer"
+        },
+        "direction": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "wait",
+    "description": "Wait for text or an element",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "timeout_ms": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "console",
+    "description": "Read recent console messages and exceptions",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "network",
+    "description": "Read recent failed network requests",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "viewport",
+    "description": "Set a preset or explicit viewport dimensions",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "close",
+    "description": "Close your tab",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "claim",
+    "description": "Claim a user tab",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tab_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "tab_id"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

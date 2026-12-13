@@ -1,0 +1,9 @@
+[package]
+name = "filo-protocol"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+schemars = "1.2.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"

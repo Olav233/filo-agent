@@ -1,0 +1,24 @@
+# Local previews and isolated test data
+/artifacts/
+/.filo-isolated-app-test-home/
+
+# Rust builds and machine-specific Cargo settings
+/agent/target/
+/app/src-tauri/target-*/
+/app/src-tauri/.cargo/config.toml
+
+# Local credentials and overrides
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Local tools
+.DS_Store
+*.log
+__pycache__/
+*.pyc
+node_modules/

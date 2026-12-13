@@ -1,0 +1,83 @@
+[package]
+name = "filo-agent"
+version = "0.1.0"
+description = "Filo Agent desktop client powered by pi"
+authors = []
+edition = "2024"
+default-run = "filo-agent"
+
+[features]
+desktop-preview = [
+    "tauri/custom-protocol",
+    "dep:globset",
+    "dep:ignore",
+    "dep:js-semver",
+    "dep:oauth2",
+    "dep:rmcp",
+    "dep:tracing",
+]
+
+[[bin]]
+name = "filo-preview"
+path = "src/preview_main.rs"
+required-features = ["desktop-preview"]
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "filo_agent_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chrono = "0.4"
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+uuid = { version = "1", features = ["v4"] }
+tauri-plugin-notification = "2"
+trash = "5"
+tempfile = "3"
+
+getrandom = "0.4"
+globset = { version = "0.4", optional = true }
+ignore = { version = "0.4", optional = true }
+js-semver = { version = "1", optional = true }
+base64 = "0.22"
+ring = "0.17"
+subtle = "2"
+chromiumoxide = { version = "=0.9.1", default-features = false }
+futures-util = "0.3"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+oauth2 = { version = "5", default-features = false, optional = true }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
+rmcp = { version = "3.13", default-features = false, features = ["auth", "client", "reqwest"], optional = true }
+tokio = { version = "1", features = ["time", "sync", "net", "process", "io-util", "macros"] }
+tracing = { version = "0.1", default-features = false, features = ["std"], optional = true }
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+windows = { version = "0.62.2", features = ["Win32_Storage_EnhancedStorage", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+junction = "1"

@@ -1,0 +1,6 @@
+{
+  "identifier": "window-monitor",
+  "description": "Local Filo window preview",
+  "windows": ["cua-monitor"],
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-close"]
+}

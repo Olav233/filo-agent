@@ -1,0 +1,16 @@
+: fixture comment
+
+data: {"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}],"usage":null}
+
+data: {"choices":[{"index":0,"delta":{"reasoning_content":"先思考。"},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{"content":"你好，"},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{"content":"Filo🙂"},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":4,"total_tokens":14,"prompt_tokens_details":{"cached_tokens":3},"completion_tokens_details":{"reasoning_tokens":1}}}
+
+data: [DONE]
+

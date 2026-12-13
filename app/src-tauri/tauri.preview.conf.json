@@ -1,0 +1,35 @@
+{
+  "productName": "Filo Dispatch Preview",
+  "identifier": "com.olav.filo.dispatch-preview",
+  "build": {
+    "beforeDevCommand": null,
+    "devUrl": null,
+    "beforeBuildCommand": null,
+    "frontendDist": "../dist-preview"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "preview",
+        "title": "Filo Dispatch Preview",
+        "width": 980,
+        "height": 720,
+        "minWidth": 680,
+        "minHeight": 480
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "preview-events",
+          "windows": ["preview"],
+          "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": false,
+    "resources": null
+  }
+}

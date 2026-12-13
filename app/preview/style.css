@@ -1,0 +1,109 @@
+:root {
+  --bg: #fcfcfb;
+  --bg-side: #f3f2f0;
+  --bg-elev: #ffffff;
+  --bg-soft: #f1f0ee;
+  --bg-hover: rgba(0, 0, 0, 0.04);
+  --bg-active: rgba(0, 0, 0, 0.068);
+  --fg: #1b1b1a;
+  --fg-2: #5e5d59;
+  --fg-3: #979590;
+  --line: rgba(0, 0, 0, 0.075);
+  --line-strong: rgba(0, 0, 0, 0.13);
+  --accent: #2c6ce4;
+  --brand: #d26a3e;
+  --err: #d1242f;
+  --ok: #1f883d;
+  --warn: #9a6700;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --focus-ring: rgba(27, 27, 26, 0.3);
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  color-scheme: light;
+  font-family: var(--sans);
+  color: var(--fg);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+textarea,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:where(button, textarea, input, select, summary):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(44, 108, 228, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1e1d;
+    --bg-side: #171716;
+    --bg-elev: #282827;
+    --bg-soft: #2c2c2a;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bg-active: rgba(255, 255, 255, 0.085);
+    --fg: #ececea;
+    --fg-2: #b2b0ab;
+    --fg-3: #7d7c78;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.15);
+    --accent: #5b94f6;
+    --brand: #e3875c;
+    --err: #f2665f;
+    --ok: #56d364;
+    --warn: #d29922;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.35);
+    --focus-ring: rgba(236, 236, 234, 0.35);
+    color-scheme: dark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,418 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Filo Agent 中控流程</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one reading column; the main flow is a four-lane swimlane (你 / 中控 / 项目主控 / 执行 agent)
+   that stacks into a single column on phones. Tokens follow Filo Agent.app's own style.css. */
+:root {
+  --bg: #fbfbfa; --bg-elev: #ffffff; --bg-soft: #f0efed; --code-bg: #f4f3f1;
+  --fg: #1d1c1a; --fg-2: #5d5a55; --fg-3: #8f8b85;
+  --line: rgba(0,0,0,.08); --line-strong: rgba(0,0,0,.14);
+  --accent: #c2602f; --accent-soft: rgba(194,96,47,.10); --accent-fg: #ffffff;
+  --you: #5d5a55; --you-soft: rgba(93,90,85,.10);
+  --hub: #c2602f; --hub-soft: rgba(194,96,47,.10);
+  --lead: #3c6fb0; --lead-soft: rgba(60,111,176,.10);
+  --worker: #2f8a57; --worker-soft: rgba(47,138,87,.11);
+  --warn: #b7791f; --warn-soft: rgba(183,121,31,.11);
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.06);
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1c1b1a; --bg-elev: #252422; --bg-soft: #2a2927; --code-bg: #232220;
+  --fg: #ecebe8; --fg-2: #b3afa8; --fg-3: #7d7973;
+  --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.15);
+  --accent: #e07a45; --accent-soft: rgba(224,122,69,.14); --accent-fg: #1c1b1a;
+  --you: #b3afa8; --you-soft: rgba(179,175,168,.12);
+  --hub: #e07a45; --hub-soft: rgba(224,122,69,.14);
+  --lead: #79a6e0; --lead-soft: rgba(121,166,224,.14);
+  --worker: #5cbf86; --worker-soft: rgba(92,191,134,.14);
+  --warn: #e0a84a; --warn-soft: rgba(224,168,74,.14);
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.35);
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #1c1b1a; --bg-elev: #252422; --bg-soft: #2a2927; --code-bg: #232220;
+  --fg: #ecebe8; --fg-2: #b3afa8; --fg-3: #7d7973;
+  --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.15);
+  --accent: #e07a45; --accent-soft: rgba(224,122,69,.14); --accent-fg: #1c1b1a;
+  --you: #b3afa8; --you-soft: rgba(179,175,168,.12);
+  --hub: #e07a45; --hub-soft: rgba(224,122,69,.14);
+  --lead: #79a6e0; --lead-soft: rgba(121,166,224,.14);
+  --worker: #5cbf86; --worker-soft: rgba(92,191,134,.14);
+  --warn: #e0a84a; --warn-soft: rgba(224,168,74,.14);
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.3; margin: 0; }
+h1 { font-size: 30px; font-weight: 650; letter-spacing: -.01em; }
+h2 { font-size: 20px; font-weight: 650; }
+h3 { font-size: 15px; font-weight: 600; }
+p { margin: 0; }
+code { font-family: var(--mono); font-size: .88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.muted { color: var(--fg-2); }
+.eyebrow { font-size: 12px; letter-spacing: .08em; color: var(--fg-3); font-weight: 600; }
+section { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.lede { max-width: 62ch; color: var(--fg-2); font-size: 16px; }
+header { display: flex; flex-direction: column; gap: 12px; }
+.status { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.pill { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--fg-2); }
+.pill.ok { color: var(--worker); border-color: currentColor; }
+
+/* Roles */
+.roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.role { background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.role .tag { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 6px; }
+.role ul { margin: 0; padding-left: 18px; color: var(--fg-2); display: flex; flex-direction: column; gap: 4px; }
+.role .perm { font-size: 13px; color: var(--fg-3); border-top: 1px solid var(--line); padding-top: 10px; }
+.t-you { color: var(--you); background: var(--you-soft); }
+.t-hub { color: var(--hub); background: var(--hub-soft); }
+.t-lead { color: var(--lead); background: var(--lead-soft); }
+.t-worker { color: var(--worker); background: var(--worker-soft); }
+.t-app { color: var(--fg-2); background: var(--bg-soft); }
+
+/* Swimlane */
+.lanes-scroll { overflow-x: auto; }
+.lanes { display: grid; grid-template-columns: 44px repeat(4, minmax(0, 1fr)); column-gap: 12px; min-width: 760px; position: relative; }
+.lane-head { position: sticky; top: 0; font-size: 13px; font-weight: 600; padding: 8px 10px; border-radius: 8px; text-align: center; margin-bottom: 8px; }
+.lane-bg { grid-row: 2 / span 20; border-radius: 10px; background: var(--bg-soft); opacity: .55; }
+.num { grid-column: 1; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--fg-3); text-align: right; padding-top: 12px; font-weight: 600; }
+.step { background: var(--bg-elev); border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; padding: 10px 12px; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; position: relative; z-index: 1; }
+.step b { font-weight: 600; }
+.step .d { font-size: 13px; color: var(--fg-2); }
+.step .lane-chip { display: none; }
+.c-you { --c: var(--you); grid-column: 2; }
+.c-hub { --c: var(--hub); grid-column: 3; }
+.c-lead { --c: var(--lead); grid-column: 4; }
+.c-worker { --c: var(--worker); grid-column: 5; }
+.span-hub-lead { grid-column: 3 / span 2; }
+.branches { display: flex; flex-wrap: wrap; gap: 6px; }
+.branch { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--bg-soft); color: var(--fg-2); }
+.par { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mini { font-size: 12px; border: 1px dashed var(--line-strong); border-radius: 6px; padding: 4px 8px; color: var(--fg-2); }
+.note { font-size: 12px; color: var(--fg-3); }
+.app-tag { font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--bg-soft); color: var(--fg-2); margin-left: 6px; font-weight: 500; vertical-align: 1px; }
+
+@media (max-width: 720px) {
+  .lanes { grid-template-columns: 28px minmax(0, 1fr); min-width: 0; }
+  .lane-head, .lane-bg { display: none; }
+  .c-you, .c-hub, .c-lead, .c-worker, .span-hub-lead { grid-column: 2; }
+  .step .lane-chip { display: inline-block; align-self: flex-start; font-size: 11px; font-weight: 600; padding: 0 7px; border-radius: 4px; }
+  .roles { grid-template-columns: minmax(0, 1fr); }
+  .par { grid-template-columns: 1fr; }
+}
+
+/* Rules */
+.signals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: s; }
+.signal { border-top: 2px solid var(--accent); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.signal .rank { font-size: 12px; color: var(--accent); font-weight: 600; }
+.signal p { font-size: 14px; color: var(--fg-2); }
+@media (max-width: 720px) { .signals { grid-template-columns: minmax(0, 1fr); } }
+.table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 560px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--fg-3); font-weight: 600; letter-spacing: .04em; background: var(--bg-soft); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { color: var(--fg-2); }
+.verdict { font-weight: 600; }
+.callout { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14px; }
+
+/* Scenario player */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--fg-2); cursor: pointer; }
+.tab:hover { background: var(--bg-soft); }
+.tab[aria-selected="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tab:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.window { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); box-shadow: var(--shadow); overflow: hidden; }
+.window-bar { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--bg-soft); font-size: 13px; color: var(--fg-2); }
+.dots { display: flex; gap: 6px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+.chat { padding: 20px; display: flex; flex-direction: column; gap: 14px; min-height: 320px; }
+.msg { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.msg.you { justify-content: flex-end; }
+.avatar { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.body { min-width: 0; max-width: 620px; display: flex; flex-direction: column; gap: 4px; }
+.who { font-size: 12px; color: var(--fg-3); }
+.bubble { background: var(--bg-soft); padding: 8px 12px; border-radius: 10px; }
+.msg.you .bubble { background: var(--you-soft); }
+.file { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px 8px; color: var(--fg-2); align-self: flex-end; background: var(--bg-elev); }
+.card { border: 1px solid var(--line-strong); background: var(--bg-elev); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.card .row { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 8px; font-size: 14px; }
+.card .row span:first-child { color: var(--fg-3); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--bg-elev); color: var(--fg); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.sys { align-self: center; font-size: 12px; color: var(--fg-3); background: var(--bg-soft); padding: 3px 12px; border-radius: 999px; text-align: center; }
+.progress { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--fg-2); }
+.progress div::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; background: var(--worker); vertical-align: 1px; }
+.progress div.run::before { background: var(--lead); }
+.approval { border-color: var(--warn); }
+.approval .head { font-size: 13px; color: var(--warn); font-weight: 600; }
+.answer { display: flex; gap: 6px; }
+.answer span { flex: 1; font-size: 14px; border: 1px solid var(--line-strong); border-radius: 7px; padding: 4px 10px; background: var(--bg); }
+.caption { font-size: 13px; color: var(--fg-3); }
+
+/* Two-column facts */
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.facts ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--fg-2); }
+@media (max-width: 720px) { .facts { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 25px; } }
+
+@media (prefers-reduced-motion: no-preference) { .chat > * { animation: in .25s ease both; } }
+@keyframes in { from { transform: translateY(4px); } to { transform: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Filo Agent · 编程模式</span>
+    <h1>Filo Agent 中控流程</h1>
+    <p class="lede">在一个对话框里说需求、拖文件。中控确认需求并判定交给哪个项目，你点开始后，由那个项目的项目主控拆解、派发、汇总。</p>
+    <div class="status"><span class="pill">设计已定，尚未实现</span><span class="pill ok">技术前提已在 pi 1.7.0 上验证</span></div>
+  </header>
+
+  <section>
+    <h2>三个角色</h2>
+    <div class="roles">
+      <div class="role">
+        <span class="tag t-hub">中控</span>
+        <ul>
+          <li>和你确认需求，没说清就追问</li>
+          <li>判定项目，或提议新建</li>
+          <li>生成需求卡，确认后派活</li>
+          <li>跨项目时按顺序转交结果</li>
+          <li>把汇总告诉你</li>
+        </ul>
+        <p class="perm">不读写任何项目文件，不拆解任务</p>
+      </div>
+      <div class="role">
+        <span class="tag t-lead">项目主控</span>
+        <ul>
+          <li>每个需求在项目下新开一个会话</li>
+          <li>简单任务自己直接做</li>
+          <li>复杂任务拆成子任务，派给执行 agent</li>
+          <li>收回结果，汇总交回中控</li>
+        </ul>
+        <p class="perm">读写本项目，另有 <code>run_worker</code> 和 <code>ask_user</code> 两个工具</p>
+      </div>
+      <div class="role">
+        <span class="tag t-worker">执行 agent</span>
+        <ul>
+          <li>完成一个子任务</li>
+          <li>只读调研可以多个同时进行</li>
+          <li>修改代码一个接一个进行</li>
+        </ul>
+        <p class="perm">只在本项目内工作，会话挂在项目主控下面</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>一次需求的完整流程</h2>
+    <div class="lanes-scroll">
+      <div class="lanes" role="list">
+        <div></div>
+        <div class="lane-head t-you">你</div>
+        <div class="lane-head t-hub">中控</div>
+        <div class="lane-head t-lead">项目主控</div>
+        <div class="lane-head t-worker">执行 agent</div>
+        <div class="lane-bg" style="grid-column:2"></div>
+        <div class="lane-bg" style="grid-column:3"></div>
+        <div class="lane-bg" style="grid-column:4"></div>
+        <div class="lane-bg" style="grid-column:5"></div>
+
+        <div class="num" style="grid-row:2">1</div>
+        <div class="step c-you" style="grid-row:2" role="listitem"><span class="lane-chip t-you">你</span><b>说需求，拖入附件</b><span class="d">文件、文件夹、图片都可以。只拖文件不写字时不能发送。</span></div>
+
+        <div class="num" style="grid-row:3">2</div>
+        <div class="step c-hub" style="grid-row:3" role="listitem"><span class="lane-chip t-hub">中控</span><b>计算附件归属<span class="app-tag">app 计算</span></b><span class="d">每个附件归为：项目 X、workspace 其他位置、外部。归属只是事实，不决定目标。</span></div>
+
+        <div class="num" style="grid-row:4">3</div>
+        <div class="step c-hub" style="grid-row:4" role="listitem"><span class="lane-chip t-hub">中控</span><b>确认需求，判定项目</b>
+          <div class="branches"><span class="branch">点名 @项目 → 直接用</span><span class="branch">没把握 → 列候选</span><span class="branch">没有合适项目 → 提议新建</span><span class="branch">两个项目 → 切成两张卡</span></div>
+        </div>
+
+        <div class="num" style="grid-row:5">4</div>
+        <div class="step c-hub" style="grid-row:5" role="listitem"><span class="lane-chip t-hub">中控</span><b>给出需求卡</b><span class="d">写明需求、项目、理由、参考附件。目标和附件来源不一致时，有一键改判按钮。</span></div>
+
+        <div class="num" style="grid-row:6">5</div>
+        <div class="step c-you" style="grid-row:6" role="listitem"><span class="lane-chip t-you">你</span><b>确认，点开始</b><span class="d">第一版每次都确认。可以修改、换项目或取消。</span></div>
+
+        <div class="num" style="grid-row:7">6</div>
+        <div class="step c-lead" style="grid-row:7" role="listitem"><span class="lane-chip t-lead">项目主控</span><b>在项目下新开会话</b><span class="d">第一条消息就是需求卡原文。加载本项目的 <code>AGENTS.md</code>。</span></div>
+
+        <div class="num" style="grid-row:8">7</div>
+        <div class="step c-lead" style="grid-row:8" role="listitem"><span class="lane-chip t-lead">项目主控</span><b>判断难度</b>
+          <div class="branches"><span class="branch">简单 → 自己做</span><span class="branch">复杂 → 拆成子任务</span></div>
+        </div>
+
+        <div class="num" style="grid-row:9">8</div>
+        <div class="step c-worker" style="grid-row:9" role="listitem"><span class="lane-chip t-worker">执行 agent</span><b>执行子任务</b>
+          <div class="par"><span class="mini">调研 A · 只读</span><span class="mini">调研 B · 只读</span></div>
+          <span class="mini">修改 · 调研完成后，逐个进行</span>
+        </div>
+
+        <div class="num" style="grid-row:10">9</div>
+        <div class="step c-you" style="grid-row:10" role="listitem"><span class="lane-chip t-you">你</span><b>批准操作，回答提问</b><span class="d">都显示在中控对话里，标明来自哪个项目、哪个执行 agent。回答直接交给提问方，不经过中控 AI。</span></div>
+
+        <div class="num" style="grid-row:11">10</div>
+        <div class="step c-lead" style="grid-row:11" role="listitem"><span class="lane-chip t-lead">项目主控</span><b>汇总结果</b><span class="d">做了什么、改了哪些文件，交回中控。</span></div>
+
+        <div class="num" style="grid-row:12">11</div>
+        <div class="step c-hub" style="grid-row:12" role="listitem"><span class="lane-chip t-hub">中控</span><b>告诉你结果</b><span class="d">跨项目时，先把这个项目的汇总转交给下一个项目的主控，全部完成后再汇总。</span></div>
+
+        <div class="num" style="grid-row:13">12</div>
+        <div class="step c-you" style="grid-row:13" role="listitem"><span class="lane-chip t-you">你</span><b>追问或修改</b><span class="d">同一个需求发回原来的项目主控会话接着做；新需求回到第 3 步；判定不出来时中控会问你。</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>看看中控对话里是什么样</h2>
+    <div class="tabs" role="tablist" aria-label="示例场景">
+      <button class="tab" role="tab" id="tab-ref" aria-selected="true" data-s="ref">引用别的项目</button>
+      <button class="tab" role="tab" id="tab-cross" aria-selected="false" data-s="cross">两个项目都要改</button>
+      <button class="tab" role="tab" id="tab-new" aria-selected="false" data-s="new">没有合适项目</button>
+      <button class="tab" role="tab" id="tab-follow" aria-selected="false" data-s="follow">追问</button>
+    </div>
+    <div class="window">
+      <div class="window-bar"><span class="dots"><i></i><i></i><i></i></span>中控</div>
+      <div class="chat" id="chat" role="tabpanel" aria-live="polite"></div>
+    </div>
+    <p class="caption">示例数据。项目名 backend、admin 为虚构。</p>
+  </section>
+
+  <section>
+    <h2>判定项目</h2>
+    <p class="muted">文字里用 <code>@项目名</code> 或别名明确点了项目时，直接用它。其余情况由中控按三个信号判断，越靠前越优先。</p>
+    <div class="signals">
+      <div class="signal"><span class="rank">信号一</span><h3>点名的项目</h3><p>写了项目名或别名，例如“后台”。</p></div>
+      <div class="signal"><span class="rank">信号二</span><h3>对附件的动作</h3><p>“参照、照着、按 B 的做法”是参考；“改、修、这个文件有 bug”是要修改。</p></div>
+      <div class="signal"><span class="rank">信号三</span><h3>问题内容</h3><p>和哪个项目的说明、别名对得上。</p></div>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>情况</th><th>例子</th><th>判定</th></tr></thead>
+        <tbody>
+          <tr><td>附件在 B，文字点名 A</td><td>“参照这个 auth.js，在后台加登录”</td><td class="verdict">在 A 操作，B 的文件只读</td></tr>
+          <tr><td>附件在 B，没点名，要改它</td><td>“这个文件登录有 bug”</td><td class="verdict">在 B 操作</td></tr>
+          <tr><td>附件在 B，没点名，只是参照</td><td>“照着这个写一个登录”</td><td class="verdict">不默认判给 B；按问题内容匹配，匹配不上就让你选</td></tr>
+          <tr><td>附件分别在 A 和 B，只改一边</td><td>“按 B 的接口改 A 的调用”</td><td class="verdict">被修改的一边（A）是目标</td></tr>
+          <tr><td>A 和 B 都要改</td><td>“后台加接口，管理端加按钮”</td><td class="verdict">切成两张需求卡，标明先后</td></tr>
+          <tr><td>没有对得上的项目</td><td>“写个导出 Excel 的小工具”</td><td class="verdict">提议新建项目</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="callout">附件被判为要修改、却不属于它要交给的项目时，判定降为低把握，交给你确认。</p>
+  </section>
+
+  <section>
+    <h2>附件归属</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>附件位置</th><th>归属</th><th>能做什么</th></tr></thead>
+        <tbody>
+          <tr><td>在项目 X 内</td><td>项目 X（嵌套时取最深的项目根）</td><td>X 成为候选，可能是目标，也可能只是参考</td></tr>
+          <tr><td>正好是项目 X 的根目录</td><td>项目 X（整个项目）</td><td>同上，可能只是拿来参照结构</td></tr>
+          <tr><td>在 workspace 内，不属于任何项目</td><td>workspace 其他位置</td><td>只能作参考</td></tr>
+          <tr><td>在 workspace 外</td><td>外部</td><td>只能作参考</td></tr>
+          <tr><td>不存在</td><td>—</td><td>在输入框里报错</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>记录与权限</h2>
+    <div class="facts">
+      <div>
+        <h3>会话记录</h3>
+        <ul>
+          <li>项目主控会话显示在对应项目下，标注“来自中控”</li>
+          <li>执行 agent 会话挂在项目主控下面，默认折叠</li>
+          <li>中控对话单独保存，不归到任何项目</li>
+          <li>中控和项目会话之间可以互相跳转</li>
+          <li>记录存在 pi 的会话目录，不写进项目文件夹</li>
+          <li>只能你手动归档或删除</li>
+        </ul>
+      </div>
+      <div>
+        <h3>修改权限（所有编程会话）</h3>
+        <ul>
+          <li>完全访问：沿用 pi 默认行为，Filo 不再弹工具批准卡，包括项目外文件操作</li>
+          <li>只读规划：阻止文件修改</li>
+          <li>每步批准、自动改文件：项目外修改默认询问；删除、移动或改名项目根目录时逐次询问</li>
+          <li>删除、改名项目，修改说明和别名：只能在设置里手动做</li>
+          <li>新建项目：只建目录，不执行 <code>git init</code></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const AV = { you: ["你", "t-you"], hub: ["中", "t-hub"], backend: ["B", "t-lead"], admin: ["A", "t-lead"], "order-export": ["O", "t-lead"] };
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function msg(who, name, inner) {
+  const [ch, cls] = AV[who];
+  const av = `<span class="avatar ${cls}">${ch}</span>`;
+  const body = `<div class="body"><span class="who">${name}</span>${inner}</div>`;
+  return who === "you" ? `<div class="msg you">${body}</div>` : `<div class="msg">${av}${body}</div>`;
+}
+const you = (text, files = []) => msg("you", "你", `<div class="bubble">${esc(text)}</div>${files.map(f => `<span class="file">${esc(f)}</span>`).join("")}`);
+const hub = inner => msg("hub", "中控", inner);
+const proj = (p, inner) => msg(p, p, inner);
+const sys = t => `<div class="sys">${esc(t)}</div>`;
+const rows = r => r.map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join("");
+const btns = (b) => `<div class="actions">${b.map((t, i) => `<span class="btn${i ? "" : " primary"}">${t}</span>`).join("")}</div>`;
+const card = (r, b) => `<div class="card">${rows(r)}${b ? btns(b) : ""}</div>`;
+const progress = items => `<div class="card progress">${items.map(([t, run]) => `<div class="${run ? "run" : ""}">${t}</div>`).join("")}</div>`;
+
+const S = {
+  ref: [
+    you("参照这个 auth.js，给后台加个登录", ["auth.js · admin"]),
+    hub(card([["需求", "在 backend 实现登录，做法参照 admin 的 auth.js"], ["项目", "<b>backend</b> · 理由：“后台”是 backend 的别名"], ["参考", "auth.js（来自 admin，只读）"]], ["开始", "修改", "改为在 admin 中处理", "换项目"])),
+    sys("已在 backend 新开会话「后台登录」"),
+    proj("backend", progress([["拆成 3 个子任务", false], ["调研现有路由、调研 auth.js 写法 · 同时进行", false], ["修改：新增登录接口", true]])),
+    proj("backend", `<div class="card approval"><span class="head">执行 agent 3 请求运行命令</span><code>npm install bcrypt</code>${btns(["允许", "拒绝"])}</div>`),
+    proj("backend", `<div class="card"><span>登录状态用 cookie 还是 token？</span><div class="answer"><span>token</span><span class="btn">回答</span></div></div>`),
+    hub(`<div class="bubble">backend 已完成登录：新增 <code>POST /login</code>，用 token 保存登录状态，改了 4 个文件。admin 的文件没有改动。</div>`),
+  ],
+  cross: [
+    you("后台加一个订单导出接口，管理端加个导出按钮", ["spec.pdf · 外部"]),
+    hub(`<div class="bubble">涉及两个项目，分成两步：</div>` + card([["1", "<b>backend</b>：新增 <code>/orders/export</code> 接口，格式参照 spec.pdf"], ["2", "<b>admin</b>：加导出按钮，调用第 1 步的接口（等第 1 步完成）"]], ["开始", "修改", "取消"])),
+    proj("backend", progress([["完成：新增导出接口，改了 3 个文件", false]])),
+    sys("中控已把接口说明转交给 admin 的项目主控"),
+    proj("admin", progress([["收到 backend 的接口说明", false], ["修改：订单列表页加导出按钮", true]])),
+    hub(`<div class="bubble">两步都完成了。接口 <code>GET /orders/export</code> 返回 xlsx，按钮在订单列表右上角。</div>`),
+  ],
+  new: [
+    you("写个把订单导出成 Excel 的小工具"),
+    hub(`<div class="bubble">workspace 里没有匹配的项目，新建一个？</div>` + card([["名称", "order-export"], ["位置", "<code>~/workspace/order-export</code>"], ["说明", "把订单数据导出为 Excel 的命令行工具"]], ["创建并开始", "选已有项目", "取消"])),
+    sys("已创建目录 order-export，并新开会话"),
+    proj("order-export", progress([["任务简单，项目主控自己完成", false]])),
+  ],
+  follow: [
+    you("刚才那个导出接口再加个分页"),
+    hub(card([["属于", "之前的需求「订单导出」"], ["发往", "<b>backend</b> 的原会话，前面的上下文都在"]], ["开始", "作为新需求"])),
+    you("导出的时候把金额格式也处理一下"),
+    hub(`<div class="bubble">接着之前的「订单导出」做，还是作为新需求？</div>${btns(["作为新需求", "接着之前的做"])}`),
+  ],
+};
+const chat = document.getElementById("chat");
+function show(key) {
+  chat.innerHTML = S[key].join("");
+  chat.setAttribute("aria-labelledby", "tab-" + key);
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t.dataset.s === key)));
+}
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => show(t.dataset.s)));
+show("ref");
+</script>

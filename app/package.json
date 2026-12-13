@@ -1,0 +1,30 @@
+{
+  "name": "filo-agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:export-viewer": "bun scripts/export-viewer/build.mjs",
+    "build:windows": "bun scripts/tauri.js build",
+    "build:macos": "bun scripts/build-macos.js",
+    "preview": "vite preview",
+    "tauri": "bun scripts/tauri.js"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-notification": "^2",
+    "@tauri-apps/plugin-opener": "^2",
+    "highlight.js": "^11.12.0",
+    "katex": "0.19.1",
+    "marked": "^18.4.0",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.7",
+    "vite": "^8.0.16",
+    "@tauri-apps/cli": "^2"
+  }
+}

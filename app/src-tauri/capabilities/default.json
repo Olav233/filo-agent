@@ -1,0 +1,69 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-badge-count",
+    "core:window:allow-request-user-attention",
+    "opener:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" },
+        { "url": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" }
+      ]
+    },
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [
+        {
+          "path": "**"
+        },
+        {
+          "path": "**",
+          "app": "Visual Studio Code"
+        },
+        {
+          "path": "**",
+          "app": "Cursor"
+        },
+        {
+          "path": "**",
+          "app": "Zed"
+        },
+        {
+          "path": "**",
+          "app": "Sublime Text"
+        },
+        {
+          "path": "**",
+          "app": "Xcode"
+        },
+        {
+          "path": "**",
+          "app": "TextEdit"
+        },
+        {
+          "path": "**",
+          "app": "Safari"
+        },
+        {
+          "path": "**",
+          "app": "Google Chrome"
+        },
+        {
+          "path": "**",
+          "app": "Preview"
+        }
+      ]
+    },
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "notification:default"
+  ]
+}

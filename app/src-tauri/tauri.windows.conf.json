@@ -1,0 +1,14 @@
+{
+  "bundle": {
+    "windows": {
+      "nsis": { "installerHooks": "windows/shortcut-icons.nsh" }
+    },
+    "targets": [
+      "nsis"
+    ],
+    "resources": {
+      ".pi-runtime/win32/1.7.0/": "pi-runtime/",
+      "icons/icon.ico": "filo-launcher-rounded.ico"
+    }
+  }
+}
