@@ -165,8 +165,6 @@ pub struct ToolStarted {
     #[serde(flatten)]
     pub turn: TurnEvent,
     pub tool_call_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_tool_call_id: Option<String>,
     pub tool: String,
     pub input: JsonObject,
 }
@@ -177,8 +175,6 @@ pub struct ToolProgress {
     #[serde(flatten)]
     pub turn: TurnEvent,
     pub tool_call_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_tool_call_id: Option<String>,
     pub partial: Value,
 }
 
@@ -188,8 +184,6 @@ pub struct ToolCompleted {
     #[serde(flatten)]
     pub turn: TurnEvent,
     pub tool_call_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_tool_call_id: Option<String>,
     pub tool: String,
     pub result: ToolOutput,
     pub is_error: bool,

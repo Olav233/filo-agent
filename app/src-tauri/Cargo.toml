@@ -46,6 +46,8 @@ tauri-plugin-notification = "2"
 trash = "5"
 tempfile = "3"
 
+# Already in the tree through Tauri; unpacks the online model catalogue, a tenth of its full size.
+flate2 = "1"
 getrandom = "0.4"
 globset = { version = "0.4", optional = true }
 ignore = { version = "0.4", optional = true }
@@ -75,6 +77,8 @@ strip = true
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 libc = "0.2"
+# Already in the tree through Tauri; used to hand focus back when the AI's browser takes it.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSRunningApplication", "NSWorkspace"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri = { version = "2", features = ["tray-icon"] }

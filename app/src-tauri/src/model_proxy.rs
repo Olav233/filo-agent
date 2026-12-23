@@ -8,6 +8,7 @@ mod bedrock_tests;
     reason = "Login endpoints are installed by the desktop preview"
 )]
 pub(crate) mod device;
+mod native_search;
 mod presets;
 #[allow(
     dead_code,
@@ -19,7 +20,7 @@ mod vertex;
 mod vertex_tests;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     convert::Infallible,
     io,
     net::SocketAddr,
@@ -43,17 +44,14 @@ use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use tokio::{
     net::TcpListener,
-    sync::{OwnedSemaphorePermit, Semaphore},
+    sync::Notify,
     task::{JoinHandle, JoinSet},
     time::sleep,
 };
 
-use crate::chatgpt_auth::{PlanAccess, PlanSession, RESOURCE, plan_request};
+use crate::chatgpt_auth::{PlanAccess, PlanSession, prepare_request};
 
 const BODY_LIMIT: usize = 64 * 1024 * 1024;
-const WEB_SEARCH_PATH: &str = "/__filo_exa";
-const WEB_SEARCH_REQUEST_LIMIT: usize = 16 * 1024;
-const WEB_SEARCH_RESPONSE_LIMIT: usize = 512 * 1024;
 type Body = UnsyncBoxBody<Bytes, reqwest::Error>;
 
 pub(crate) struct ModelProxy {
@@ -221,6 +219,63 @@ impl Api {
     }
 }
 
+pub(crate) fn default_request_limit(url: &Url) -> usize {
+    let local = url.host_str().is_some_and(|host| {
+        host == "localhost"
+            || host == "[::1]"
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|addr| addr.is_loopback())
+    });
+    if local { 1 } else { 7 }
+}
+
+struct SlotUsage {
+    active: usize,
+    limit: usize,
+}
+
+// Only the first waiter sleeps on the notification. The async mutex keeps the
+// remaining waiters in FIFO order, including when one cancels its request.
+struct RequestSlots {
+    usage: Mutex<SlotUsage>,
+    queue: tokio::sync::Mutex<()>,
+    changed: Notify,
+}
+
+struct RequestPermit(Arc<RequestSlots>);
+
+impl RequestSlots {
+    fn new(limit: usize) -> Self {
+        Self {
+            usage: Mutex::new(SlotUsage { active: 0, limit }),
+            queue: tokio::sync::Mutex::new(()),
+            changed: Notify::new(),
+        }
+    }
+
+    async fn acquire(self: &Arc<Self>) -> RequestPermit {
+        let _first = self.queue.lock().await;
+        loop {
+            {
+                let mut usage = self.usage.lock().unwrap();
+                if usage.active < usage.limit {
+                    usage.active += 1;
+                    return RequestPermit(self.clone());
+                }
+            }
+            self.changed.notified().await;
+        }
+    }
+}
+
+impl Drop for RequestPermit {
+    fn drop(&mut self) {
+        self.0.usage.lock().unwrap().active -= 1;
+        self.0.changed.notify_one();
+    }
+}
+
 pub(crate) struct Route {
     alternates: Vec<Route>,
     quota: quota::Quota,
@@ -229,7 +284,7 @@ pub(crate) struct Route {
     api: Api,
     models: Vec<Value>,
     key: HeaderValue,
-    slots: Arc<Semaphore>,
+    slots: Arc<RequestSlots>,
     pause: Arc<Mutex<Option<Instant>>>,
     share_origin_budget: bool,
     owner: Option<String>,
@@ -241,46 +296,10 @@ struct State {
     routes: Mutex<HashMap<String, Arc<Route>>>,
     authorization: HeaderValue,
     client: Client,
-    web_search: Mutex<Option<WebSearchRoute>>,
-    web_search_origin: String,
-}
-
-#[allow(dead_code, reason = "Configured by the desktop preview binary")]
-pub(crate) struct WebSearchRoute {
-    token: String,
-    authorization: HeaderValue,
-    key: HeaderValue,
-}
-
-impl WebSearchRoute {
-    #[allow(dead_code, reason = "Configured by the desktop preview binary")]
-    pub(crate) fn new(key: &str) -> Result<Self, String> {
-        if key.is_empty()
-            || key.len() > 4096
-            || key.bytes().any(|byte| !(0x21..=0x7e).contains(&byte))
-        {
-            return Err("Exa API key 包含无效字符。".into());
-        }
-        let mut key = HeaderValue::from_str(key).map_err(|_| "Exa API key 格式无效。")?;
-        key.set_sensitive(true);
-        let token = uuid::Uuid::new_v4().to_string();
-        let mut authorization =
-            HeaderValue::from_str(&format!("Bearer {token}")).expect("Valid UUID");
-        authorization.set_sensitive(true);
-        Ok(Self {
-            token,
-            authorization,
-            key,
-        })
-    }
 }
 
 impl ModelProxy {
     pub(crate) async fn start(inputs: Vec<ProviderInput>) -> io::Result<Self> {
-        Self::listen(inputs, "https://api.exa.ai".into()).await
-    }
-
-    async fn listen(inputs: Vec<ProviderInput>, web_search_origin: String) -> io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let endpoint = listener.local_addr()?;
         let token = uuid::Uuid::new_v4().to_string();
@@ -299,8 +318,6 @@ impl ModelProxy {
             routes: Mutex::new(HashMap::new()),
             authorization,
             client,
-            web_search: Mutex::new(None),
-            web_search_origin,
         });
         let shared_state = Arc::clone(&state);
         let task = tokio::spawn(async move {
@@ -334,23 +351,28 @@ impl ModelProxy {
         Ok(proxy)
     }
 
-    #[allow(dead_code, reason = "Configured by the desktop preview binary")]
-    pub(crate) fn replace_web_search(
-        &self,
-        route: Option<WebSearchRoute>,
-    ) -> Option<WebSearchRoute> {
-        std::mem::replace(&mut *self.state.web_search.lock().unwrap(), route)
-    }
-
-    #[allow(dead_code, reason = "Configured by the desktop preview binary")]
-    pub(crate) fn web_search_config(&self) -> Value {
-        self.state.web_search.lock().unwrap().as_ref().map_or(Value::Null, |route| {
-            json!({"baseUrl":format!("http://{}{WEB_SEARCH_PATH}", self.endpoint), "token":route.token})
-        })
-    }
-
     pub(crate) fn add(&self, input: ProviderInput) -> io::Result<()> {
         self.register(input, false).map(|_| ())
+    }
+
+    #[allow(dead_code, reason = "Configured by the desktop preview binary")]
+    pub(crate) fn apply_limits(&self, limits: &BTreeMap<String, usize>) {
+        for route in self.state.routes.lock().unwrap().values() {
+            if !route.share_origin_budget {
+                continue;
+            }
+            let origin = route.target.origin().ascii_serialization();
+            let limit = limits
+                .get(&origin)
+                .copied()
+                .filter(|n| (1..=1024).contains(n))
+                .unwrap_or_else(|| default_request_limit(&route.target));
+            let mut usage = route.slots.usage.lock().unwrap();
+            if usage.limit != limit {
+                usage.limit = limit;
+                route.slots.changed.notify_one();
+            }
+        }
     }
 
     #[allow(dead_code, reason = "Installed by the desktop preview binary")]
@@ -364,7 +386,7 @@ impl ModelProxy {
             ProviderInput {
                 id,
                 api: Api::OpenaiResponses,
-                base_url: RESOURCE.into(),
+                base_url: session.resource().into(),
                 key: String::new(),
                 models,
                 limit: None,
@@ -408,14 +430,7 @@ impl ModelProxy {
         {
             return Err(io::Error::other("Invalid provider URL"));
         }
-        let local = url.host_str().is_some_and(|host| {
-            host == "localhost"
-                || host == "[::1]"
-                || host
-                    .parse::<std::net::IpAddr>()
-                    .is_ok_and(|addr| addr.is_loopback())
-        });
-        let limit = limit.unwrap_or(if local { 1 } else { 7 });
+        let limit = limit.unwrap_or_else(|| default_request_limit(&url));
         if !(1..=1024).contains(&limit) {
             return Err(io::Error::other("Invalid provider request limit"));
         }
@@ -451,7 +466,12 @@ impl ModelProxy {
         });
         let (slots, pause) = shared
             .map(|route| (Arc::clone(&route.slots), Arc::clone(&route.pause)))
-            .unwrap_or_else(|| (Arc::new(Semaphore::new(limit)), Arc::new(Mutex::new(None))));
+            .unwrap_or_else(|| {
+                (
+                    Arc::new(RequestSlots::new(limit)),
+                    Arc::new(Mutex::new(None)),
+                )
+            });
         let mut route = Route {
             alternates: Vec::new(),
             quota: quota::Quota::default(),
@@ -614,7 +634,13 @@ impl ModelProxy {
                     "baseUrl":format!("http://{}/providers/{}",self.endpoint,id),
                     "token":self.token,"headers":{},"models":entry.models.iter().map(|model|{
                         let mut public=model.clone();
-                        if let Some(object)=public.as_object_mut(){object.remove("deployment");}
+                        if let Some(object) = public.as_object_mut() {
+                            object.remove("deployment");
+                            object.remove("projectWebSearch");
+                            if model["id"] == "deepseek-flash" && native_search::project_search(entry) {
+                                object.insert("projectWebSearch".into(), json!(true));
+                            }
+                        }
                         public
                     }).collect::<Vec<_>>(),
                 })
@@ -822,12 +848,9 @@ impl Route {
         Ok(request)
     }
 
-    async fn permit(&self) -> OwnedSemaphorePermit {
+    async fn permit(&self) -> RequestPermit {
         loop {
-            let permit = Arc::clone(&self.slots)
-                .acquire_owned()
-                .await
-                .expect("proxy semaphore remains open");
+            let permit = self.slots.acquire().await;
             let wait = self
                 .pause
                 .lock()
@@ -844,14 +867,10 @@ impl Route {
 }
 
 async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> {
-    if let Some(suffix) = request.uri().path().strip_prefix(WEB_SEARCH_PATH) {
-        let upstream = match suffix {
-            "/search" => "/search",
-            "/contents" => "/contents",
-            _ => return failure(StatusCode::NOT_FOUND, "Unknown web search route"),
-        };
-        return web_search(&state, request, upstream).await;
-    }
+    let interactive = request
+        .headers()
+        .get("x-filo-turn")
+        .is_some_and(|h| h == "1");
     let authenticated = request
         .headers()
         .get(AUTHORIZATION)
@@ -871,6 +890,9 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
     let Some(route) = matched else {
         return failure(StatusCode::NOT_FOUND, "Unknown provider");
     };
+    if let Some(action) = suffix.strip_prefix("tools/") {
+        return native_search::execute(&route, &state.client, action.to_owned(), request).await;
+    }
     let Some(route) = route.for_suffix(suffix) else {
         return failure(StatusCode::NOT_FOUND, "Unknown model route");
     };
@@ -886,7 +908,7 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
     };
     let ticket = route.permit().await;
     let (body, plan_access) = if let Some(plan) = &route.plan {
-        let Ok(prepared) = plan_request(&body) else {
+        let Ok(prepared) = prepare_request(&body, plan.is_codex()) else {
             return failure(StatusCode::BAD_REQUEST, "Invalid ChatGPT plan request");
         };
         let access = match plan.access().await {
@@ -903,6 +925,8 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
             }
         };
         (Bytes::from(prepared), Some(access))
+    } else if interactive {
+        (native_search::prepare(&route.target, route.api, body), None)
     } else {
         (body, None)
     };
@@ -917,6 +941,9 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
         };
         authorization.set_sensitive(true);
         upstream = upstream.header(AUTHORIZATION, authorization);
+        if let Some(plan) = &route.plan {
+            upstream = plan.with_plan_headers(upstream);
+        }
     }
     let (upstream, access) = match route.authorize(&state.client, upstream).await {
         Ok(pair) => pair,
@@ -929,7 +956,7 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
     let status = response.status();
     route.check_access(status, access.as_ref()).await;
     let mut quota = route.quota.observe(
-        &route,
+        route,
         &request_body,
         response.headers(),
         status,
@@ -970,69 +997,6 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
     output
         .body(BodyExt::boxed_unsync(StreamBody::new(stream)))
         .expect("valid response")
-}
-
-async fn web_search(state: &State, request: Request<Incoming>, path: &str) -> Response<Body> {
-    if request.method() != Method::POST || request.uri().query().is_some() {
-        return failure(StatusCode::NOT_FOUND, "Unknown web search route");
-    }
-    let key = state.web_search.lock().unwrap().as_ref().and_then(|route| {
-        let token = request.headers().get(AUTHORIZATION)?;
-        bool::from(token.as_bytes().ct_eq(route.authorization.as_bytes()))
-            .then(|| route.key.clone())
-    });
-    let Some(key) = key else {
-        return failure(StatusCode::UNAUTHORIZED, "Web search is unavailable");
-    };
-    let Ok(body) = Limited::new(request.into_body(), WEB_SEARCH_REQUEST_LIMIT)
-        .collect()
-        .await
-    else {
-        return failure(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "Web search request is too large",
-        );
-    };
-    let unavailable = || {
-        failure(
-            StatusCode::BAD_GATEWAY,
-            "Web search provider is unavailable",
-        )
-    };
-    let request = state
-        .client
-        .post(format!("{}{path}", state.web_search_origin))
-        .timeout(Duration::from_secs(30))
-        .header(CONTENT_TYPE, "application/json")
-        .header("x-api-key", key)
-        .body(body.to_bytes());
-    let Ok(mut upstream) = request.send().await else {
-        return unavailable();
-    };
-    if !upstream.status().is_success() {
-        return failure(
-            upstream.status(),
-            "Web search provider rejected the request",
-        );
-    }
-    let mut bytes = Vec::new();
-    loop {
-        match upstream.chunk().await {
-            Ok(Some(chunk)) if bytes.len() + chunk.len() <= WEB_SEARCH_RESPONSE_LIMIT => {
-                bytes.extend_from_slice(&chunk)
-            }
-            Ok(None) => break,
-            _ => return unavailable(),
-        }
-    }
-    Response::builder()
-        .header(CONTENT_TYPE, "application/json")
-        .body(
-            Full::new(Bytes::from(bytes))
-                .map_err(|never| match never {})
-                .boxed_unsync(),
-        )
-        .expect("valid web search response")
 }
 
 fn retry_after(value: &str) -> Option<Duration> {
@@ -1076,93 +1040,68 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn web_search_restricts_routes_and_keeps_the_upstream_key_at_the_proxy() -> io::Result<()>
-    {
-        let upstream = TcpListener::bind("127.0.0.1:0").await?;
-        let origin = format!("http://{}", upstream.local_addr()?);
-        let served = Arc::new(AtomicUsize::new(0));
-        let observed = Arc::clone(&served);
-        let server = tokio::spawn(async move {
-            while let Ok((socket, _)) = upstream.accept().await {
-                let count = Arc::clone(&observed);
-                tokio::spawn(async move {
-                    let handler = service_fn(move |request: Request<Incoming>| {
-                        count.fetch_add(1, Ordering::Relaxed);
-                        async move {
-                            assert_eq!(request.headers()["x-api-key"], "synthetic-exa-key");
-                            assert!(!request.headers().contains_key(AUTHORIZATION));
-                            let path = request.uri().path().to_owned();
-                            let body = request.into_body().collect().await.unwrap().to_bytes();
-                            let json: Value = serde_json::from_slice(&body).unwrap();
-                            let response = match path.as_str() {
-                                "/search" => {
-                                    assert_eq!(json["query"], "filo fixture");
-                                    Response::new(Full::new(Bytes::from_static(
-                                        br#"{"results":[{"title":"Fixture"}]}"#,
-                                    )))
-                                }
-                                "/contents" => Response::builder()
-                                    .status(429)
-                                    .body(Full::new(Bytes::from_static(
-                                        b"private upstream response",
-                                    )))
-                                    .unwrap(),
-                                _ => panic!("unexpected route {path}"),
-                            };
-                            Ok::<_, Infallible>(response)
-                        }
-                    });
-                    let _ = http1::Builder::new()
-                        .serve_connection(TokioIo::new(socket), handler)
-                        .await;
-                });
-            }
-        });
-        let proxy = ModelProxy::listen(Vec::new(), origin).await?;
-        assert!(proxy.web_search_config().is_null());
-        proxy.replace_web_search(Some(WebSearchRoute::new("synthetic-exa-key").unwrap()));
-        let config = proxy.web_search_config();
-        let base = config["baseUrl"].as_str().unwrap();
-        let token = config["token"].as_str().unwrap();
-        assert_ne!(token, proxy.token);
-        assert!(!config.to_string().contains("synthetic-exa-key"));
-        assert!(!proxy.catalog().to_string().contains(token));
-        let client = Client::new();
-        let send = |path: &str, access: &str| {
-            client
-                .post(format!("{base}/{path}"))
-                .bearer_auth(access)
-                .header(CONTENT_TYPE, "application/json")
-                .body(r#"{"query":"filo fixture"}"#)
+    async fn live_limits_share_one_origin_and_wait_for_existing_streams() -> io::Result<()> {
+        let proxy = ModelProxy::start(vec![]).await?;
+        for (id, url) in [
+            ("a", "https://one.example/v1"),
+            ("b", "https://one.example/v2"),
+            ("c", "http://localhost:9911"),
+        ] {
+            proxy.add(ProviderInput::preview(
+                id.into(),
+                Api::OpenaiResponses,
+                url.into(),
+                String::new(),
+                vec![],
+            ))?;
+        }
+        let routes = proxy.state.routes.lock().unwrap().clone();
+        let a = &routes["a"];
+        let b = &routes["b"];
+        let c = &routes["c"];
+        let mut limits = BTreeMap::from([("https://one.example".to_string(), 1)]);
+        proxy.apply_limits(&limits);
+        let first = a.permit().await;
+        let local = c.permit().await;
+        let blocked = b.permit();
+        tokio::pin!(blocked);
+        let short = Duration::from_millis(15);
+        assert!(tokio::time::timeout(short, &mut blocked).await.is_err());
+        limits.insert("https://one.example".to_string(), 2);
+        proxy.apply_limits(&limits);
+        let second = tokio::time::timeout(Duration::from_secs(1), blocked)
+            .await
+            .unwrap();
+        limits.insert("https://one.example".to_string(), 1);
+        proxy.apply_limits(&limits);
+        drop(first);
+        assert!(tokio::time::timeout(short, a.permit()).await.is_err());
+        assert!(tokio::time::timeout(short, c.permit()).await.is_err());
+        drop((second, local));
+        proxy.apply_limits(&BTreeMap::new());
+        let _pair = tokio::time::timeout(Duration::from_secs(1), async {
+            (a.permit().await, b.permit().await)
+        })
+        .await
+        .unwrap();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn obsolete_exa_paths_are_not_routable_even_with_proxy_authorization() -> io::Result<()> {
+        let proxy = ModelProxy::start(vec![]).await?;
+        for suffix in ["search", "contents", "other"] {
+            let url = format!("http://{}/__filo_exa/{suffix}", proxy.endpoint);
+            let response = proxy
+                .state
+                .client
+                .post(url)
+                .bearer_auth(&proxy.token)
                 .send()
-        };
-        assert_eq!(
-            send("search", &proxy.token).await.unwrap().status(),
-            StatusCode::UNAUTHORIZED
-        );
-        assert_eq!(
-            send("unlisted", token).await.unwrap().status(),
-            StatusCode::NOT_FOUND
-        );
-        let response = send("search", token).await.unwrap();
-        let result: Value = serde_json::from_slice(&response.bytes().await.unwrap()).unwrap();
-        assert_eq!(result["results"][0]["title"], "Fixture");
-        let failure = send("contents", token).await.unwrap();
-        assert_eq!(failure.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert!(
-            !failure
-                .text()
                 .await
-                .unwrap()
-                .contains("private upstream response")
-        );
-        proxy.replace_web_search(None);
-        assert_eq!(
-            send("search", token).await.unwrap().status(),
-            StatusCode::UNAUTHORIZED
-        );
-        assert_eq!(served.load(Ordering::Relaxed), 2);
-        server.abort();
+                .map_err(io::Error::other)?;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        }
         Ok(())
     }
 

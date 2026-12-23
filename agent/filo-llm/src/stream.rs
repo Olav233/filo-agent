@@ -73,6 +73,8 @@ pub enum ModelError {
         retry_after_seconds: Option<u64>,
     },
     ContextOverflow,
+    ImageInput,
+    MediaBudget,
     Quota(QuotaFailure),
     ProviderOverloaded,
     Transport,
@@ -98,6 +100,11 @@ impl ModelError {
             .flatten()
         {
             let error = match code {
+                "image_too_large"
+                | "invalid_image_dimensions"
+                | "image_size_exceeded"
+                | "invalid_image" => Self::ImageInput,
+                "media_payload_too_large" | "too_many_images" => Self::MediaBudget,
                 "context_length_exceeded"
                 | "context_window_exceeded"
                 | "model_context_window_exceeded" => Self::ContextOverflow,
@@ -123,6 +130,13 @@ impl ModelError {
             && let Some(message) = payload["message"].as_str()
         {
             let lower = message.to_ascii_lowercase();
+            if lower.contains("image")
+                && ["dimension", "too large", "exceeds", "pixels", "resolution"]
+                    .iter()
+                    .any(|marker| lower.contains(marker))
+            {
+                return Some(Self::ImageInput);
+            }
             if lower.contains("prompt is too long") || lower.contains("maximum context length") {
                 return Some(Self::ContextOverflow);
             }
@@ -155,6 +169,12 @@ impl fmt::Display for ModelError {
             }
             Self::Http { status, .. } => write!(formatter, "Model endpoint returned HTTP {status}"),
             Self::ContextOverflow => formatter.write_str("Model context window exceeded"),
+            Self::ImageInput => {
+                formatter.write_str("图片尺寸或格式无法处理，请缩小图片或改用局部截图。")
+            }
+            Self::MediaBudget => {
+                formatter.write_str("图片数量或请求体积超限，请减少附件或压缩会话后重试。")
+            }
             Self::Quota(QuotaFailure::Provider) => {
                 formatter.write_str("Model provider quota exhausted")
             }
@@ -298,6 +318,13 @@ impl Decoder {
         {
             self.events.push_back(StreamEvent::TextDelta(text));
         }
+        if let Some(steps) = delta.server_tool_calls.filter(|steps| !steps.is_empty()) {
+            self.events.push_back(StreamEvent::ProviderOutput(steps));
+            emit_citations(
+                &mut self.events,
+                delta.annotations.as_deref().unwrap_or_default(),
+            );
+        }
         for chunk in delta.tool_calls.unwrap_or_default() {
             let slot = self.tools.entry(chunk.index).or_default();
             let function = chunk.function.unwrap_or_default();
@@ -362,6 +389,37 @@ impl Decoder {
     }
 }
 
+pub(crate) fn emit_citations(events: &mut VecDeque<StreamEvent>, annotations: &[Value]) {
+    let mut seen = HashSet::new();
+    let mut links = String::new();
+    for annotation in annotations {
+        if annotation["type"] != "url_citation" {
+            continue;
+        }
+        let source = annotation.get("url_citation").unwrap_or(annotation);
+        let Some(raw) = source["url"].as_str() else {
+            continue;
+        };
+        if raw.len() > 4096 || seen.len() >= 20 {
+            continue;
+        }
+        let Ok(url) = reqwest::Url::parse(raw) else {
+            continue;
+        };
+        if matches!(url.scheme(), "http" | "https")
+            && url.has_host()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && seen.insert(url.clone())
+        {
+            links.push_str(&format!("\n\n<{}>", url.as_str()));
+        }
+    }
+    if !links.is_empty() {
+        events.push_back(StreamEvent::TextDelta(links));
+    }
+}
+
 fn store_metadata(slot: &mut Option<String>, value: &Option<String>) -> Result<(), ModelError> {
     let Some(value) = value.as_ref().filter(|value| !value.is_empty()) else {
         return Ok(());
@@ -406,6 +464,8 @@ struct Delta {
     reasoning: Option<String>,
     reasoning_content: Option<String>,
     tool_calls: Option<Vec<ToolDelta>>,
+    server_tool_calls: Option<Vec<Value>>,
+    annotations: Option<Vec<Value>>,
 }
 
 #[derive(Deserialize)]

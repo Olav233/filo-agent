@@ -169,7 +169,7 @@ export function requirementStage(r) {
     if (dispatch.requests.some(q => q.requirementId === r.id)) return { label: tr('待确认'), tone: "active" };
     return { label: { exec: tr('执行'), review: tr('验收') }[r.phase] || tr('分析'), tone: "active" };
   }
-  return { label: { done: tr('已回报'), failed: tr('失败'), stopped: tr('停止'), interrupted: tr('中断') }[r.status] || tr('中控'), tone: r.status };
+  return { label: { done: tr('已完成'), failed: tr('失败'), stopped: tr('停止'), interrupted: tr('中断') }[r.status] || tr('中控'), tone: r.status };
 }
 
 // pi and the desktop file picker can spell the same absolute session path differently.
@@ -196,9 +196,9 @@ export function hubSummary(file) {
   const at = Math.max(...list.map(dispatchedAt));
   if (list.length === 1) return { ...requirementStage(list[0]), active, unread, at };
   const done = list.filter(r => r.status === "done").length;
-  if (active) return { label: tr('{0}/{1} 已回报', done, list.length), tone: "active", active, unread, at };
+  if (active) return { label: tr('{0}/{1} 已完成', done, list.length), tone: "active", active, unread, at };
   const tone = list.some(r => r.status === "failed") ? "failed" : done === list.length ? "done" : "stopped";
-  return { label: { failed: tr('失败'), done: tr('已回报'), stopped: tr('停止') }[tone], tone, active, unread, at };
+  return { label: { failed: tr('失败'), done: tr('已完成'), stopped: tr('停止') }[tone], tone, active, unread, at };
 }
 
 /**
@@ -569,7 +569,7 @@ function finishLead(r, state, status, error = null) {
   live.delete(r.id);
   persist();
   state.stop?.();
-  const verb = { done: tr('已回报'), stopped: tr('已停止'), failed: tr('失败') }[status];
+  const verb = { done: tr('已完成'), stopped: tr('已停止'), failed: tr('失败') }[status];
   deps.notify(`${r.project.name} ${verb}`, r.title);
   deps.onReport(r, reportText(r));
 }

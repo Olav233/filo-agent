@@ -22,25 +22,30 @@ const prompt = ref(null), answer = ref(""), notice = ref(null), progress = ref("
 // The open row: { kind: "official" | "custom", id }. A custom row with id null is a new provider.
 const expanded = ref(null);
 const NEW_CORE_ACCOUNT = "chatgpt:new";
-const coreRowId = accountId => accountId ? `chatgpt:${accountId}` : NEW_CORE_ACCOUNT;
+const NEW_CODEX_ACCOUNT = "chatgpt:codex-new";
+const coreRowId = (accountId, route) => accountId ? `chatgpt:${accountId}` : route === "codex" ? NEW_CODEX_ACCOUNT : NEW_CORE_ACCOUNT;
+const isNewAccount = id => id === NEW_CORE_ACCOUNT || id === NEW_CODEX_ACCOUNT;
+const loginLabel = route => route === "codex" ? tr('Codex 方式') : tr('官方授权');
 const coreAccounts = computed(() => core.settings.chatGpt?.accounts || []);
 function accountName(account) {
   const email = account.email || account.id;
-  const duplicate = coreAccounts.value.some(other => other.id !== account.id && other.email.toLowerCase() === account.email.toLowerCase());
+  const duplicate = coreAccounts.value.some(other => other.id !== account.id && other.route === account.route && other.email.toLowerCase() === account.email.toLowerCase());
   if (!duplicate) return email;
   const fragment = account.id.replace(/[^a-z0-9]/gi, "").slice(-6).toUpperCase() || account.id.slice(-6);
   return `${email} · #${fragment}`;
 }
-function coreAccountRow(account = null) {
+function coreAccountRow(account = null, route = account?.route || "official") {
   return {
-    id:coreRowId(account?.id), coreAccountId:account?.id || null, coreAccount:account,
-    name:account ? accountName(account) : "ChatGPT", oauth:true, apiKey:false,
+    id:coreRowId(account?.id, route), route, coreAccountId:account?.id || null, coreAccount:account,
+    name:account ? accountName(account) : route === "codex" ? "ChatGPT · Codex" : "ChatGPT", oauth:true, apiKey:false,
     stored:account ? "oauth" : null, configured:account?.status === "connected",
   };
 }
 const coreRows = computed(() => {
-  const showNew = (!core.chatGptLogin?.accountId && core.chatGptLogin) || expanded.value?.id === NEW_CORE_ACCOUNT;
-  return [...(showNew ? [coreAccountRow()] : []), ...coreAccounts.value.map(coreAccountRow)];
+  const login = core.chatGptLogin;
+  const id = login && !login.accountId ? coreRowId(null, login.route) : expanded.value?.id;
+  const pending = isNewAccount(id) ? [coreAccountRow(null, id === NEW_CODEX_ACCOUNT ? "codex" : "official")] : [];
+  return [...pending, ...coreAccounts.value.map(account => coreAccountRow(account))];
 });
 const providerRows = computed(() => coreDesktop ? coreRows.value : rows.value);
 const hasSetup = p => coreDesktop ? !!p.coreAccount : !!(p.stored || p.configured);
@@ -48,7 +53,7 @@ const account = computed(() => expanded.value?.kind === "official" ? providerRow
 const officialList = computed(() => providerRows.value.filter(p => hasSetup(p) || p.id === account.value?.id));
 const preset = ref(null);
 const candidates = computed(() => {
-  if (coreDesktop) return [...(core.settings.chatGpt?.available && !core.chatGptLogin ? [coreAccountRow()] : []), ...providerChoices];
+  if (coreDesktop) return [...(core.settings.chatGpt?.available && !core.chatGptLogin ? [coreAccountRow(), coreAccountRow(null, "codex")] : []), ...providerChoices];
   return rows.value.filter(p => !hasSetup(p));
 });
 function providerName(provider) {
@@ -94,6 +99,7 @@ function accountMeta(p) {
 }
 function methods(p) {
   if (!coreDesktop) return [p.oauth && tr('账号授权'), p.apiKey && "API Key"].filter(Boolean).join(" / ") || tr('本机凭据');
+  if (p.route) return p.route === "codex" ? tr('非官方接入 · 可查额度') : tr('官方授权');
   if (!p.method) return tr('账号授权');
   return !p.method.includes("OAuth") && supportsProviderLogin(p, core.settings.deviceLogins)
     ? tr('账号授权') + " / " + p.method : p.method;
@@ -101,7 +107,11 @@ function methods(p) {
 const builtInLabel = () => coreDesktop ? tr('内置供应商') : tr('pi 内置');
 function accountSubtitle(p) {
   if (!coreDesktop) return "";
-  return p.coreAccount ? `${tr('ChatGPT 套餐')} · ${p.coreAccount.models.length} ${tr('个模型')}` : `${builtInLabel()} · ${tr('账号授权')}`;
+  const method = loginLabel(p.route);
+  if (!p.coreAccount) return `${tr('ChatGPT 套餐')} · ${method}`;
+  const source = p.route === "codex" && p.coreAccount.catalogSource;
+  const suffix = source === "builtin" ? tr('内置目录') : source === "cached" ? tr('缓存目录') : "";
+  return [method, `${p.coreAccount.models.length} ${tr('个模型')}`, suffix].filter(Boolean).join(" · ");
 }
 
 function collapse() { expanded.value = null; confirming.value = false; }
@@ -125,7 +135,7 @@ watch(customList, list => {
   if (expanded.value?.kind === "custom" && expanded.value.id && !list.some(p => customKey(p) === expanded.value.id)) collapse();
 });
 watch(coreAccounts, accounts => {
-  if (!coreDesktop || expanded.value?.kind !== "official" || expanded.value.id === NEW_CORE_ACCOUNT) return;
+  if (!coreDesktop || expanded.value?.kind !== "official" || isNewAccount(expanded.value.id)) return;
   const accountId = expanded.value.id.slice("chatgpt:".length);
   if (!accounts.some(account => account.id === accountId)) collapse();
 });
@@ -141,7 +151,7 @@ watch(() => core.chatGptPlanConfirmation, async value => {
 const menuOpen = ref(false), menuQuery = ref(""), menuRoot = ref(null), menuSearch = ref(null);
 const menuCandidates = computed(() => {
   const term = menuQuery.value.trim().toLowerCase();
-  return term ? candidates.value.filter(p => `${p.name} ${p.id}`.toLowerCase().includes(term)) : candidates.value;
+  return term ? candidates.value.filter(p => `${p.name} ${p.id} ${p.route ? methods(p) : ""}`.toLowerCase().includes(term)) : candidates.value;
 });
 function outside(e) { if (!menuRoot.value?.contains(e.target)) closeMenu(); }
 async function openMenu(origin = "header") {
@@ -175,6 +185,14 @@ function pickOfficial(id) {
   const item = coreDesktop && providerChoices.find(p => p.id === id);
   if (item) { pickCustom(item); return; }
   closeMenu();
+  if (coreDesktop && isNewAccount(id)) {
+    core.chatGptLoginError = "";
+    core.chatGptNotice = "";
+    error.value = "";
+    confirming.value = false;
+    expanded.value = { kind:"official", id };
+    return;
+  }
   toggle("official", id);
 }
 function pickCustom(item = null) { preset.value = item; closeMenu(); expanded.value = { kind:"custom", id:null }; confirming.value = false; }
@@ -255,7 +273,7 @@ async function run(kind, method = "") {
     if (kind === "login") {
       if (busy.value || !core.settings.chatGpt?.available) return;
       error.value = "";
-      try { await coreChatGptLogin(accountId); } catch { /* Core retains the error across settings views. */ }
+      try { await coreChatGptLogin(accountId, account.value?.route); } catch { /* Core retains the error across settings views. */ }
     } else if (kind === "logout") {
       const result = await performCore("logout", () => coreChatGptSignOut(accountId));
       if (result) {
@@ -331,11 +349,11 @@ onMounted(() => {
   if (coreDesktop) {
     coreLoadSettings();
     const attempt = core.chatGptLoginAttempt;
-    if (core.chatGptLogin) expanded.value = { kind:"official", id:coreRowId(core.chatGptLogin.accountId) };
+    if (core.chatGptLogin) expanded.value = { kind:"official", id:coreRowId(core.chatGptLogin.accountId, core.chatGptLogin.route) };
     else if (attempt?.status === "completed" && attempt.signedInAccountId) {
       expanded.value = { kind:"official", id:coreRowId(attempt.signedInAccountId) };
     } else if (attempt?.status === "failed") {
-      expanded.value = { kind:"official", id:coreRowId(attempt.accountId) };
+      expanded.value = { kind:"official", id:coreRowId(attempt.accountId, attempt.route) };
     }
   } else run("list");
 });
@@ -409,7 +427,7 @@ onBeforeUnmount(() => { disposed = true; closeMenu(); if (!coreDesktop) cancel()
             </div>
             <div v-else class="actions">
               <template v-if="coreDesktop">
-                <button class="btn" :class="{ primary:p.coreAccount?.status !== 'connected' }" type="button" :disabled="!core.settings.chatGpt?.available || busy" @click="run('login','oauth')">{{ p.coreAccount?.status === 'connected' ? tr('重新授权') : tr('账号授权') }}</button>
+                <button class="btn" :class="{ primary:p.coreAccount?.status !== 'connected' }" type="button" :disabled="!core.settings.chatGpt?.available || busy" @click="run('login','oauth')">{{ p.coreAccount?.status === 'connected' ? tr('重新授权') : p.route === 'codex' ? tr('用 Codex 登录') : tr('用 ChatGPT 登录') }}</button>
                 <button v-if="p.coreAccount?.status === 'connected' && p.coreAccount.models.length && core.settings.chatGpt?.activeId !== p.coreAccountId" type="button" class="btn primary" :disabled="busy" @click="selectCore(p.coreAccountId)">{{ action === `select:${p.coreAccountId}` ? tr('处理中') : tr('使用此账号') }}</button>
                 <button v-if="p.coreAccount?.status === 'connected' && core.settings.chatGpt?.activeId === p.coreAccountId && coreProviderSwitchReady" type="button" class="btn" :disabled="busy" @click="selectCore(null)">{{ action === 'select:null' ? tr('处理中') : tr('使用兼容 API') }}</button>
               </template>
@@ -422,6 +440,7 @@ onBeforeUnmount(() => { disposed = true; closeMenu(); if (!coreDesktop) cancel()
             </div>
             <p class="hint">
               <template v-if="coreDesktop">
+                <template v-if="p.route === 'codex'">{{ tr('非官方接入，授权页显示 Codex。接口可能变更或受限。') }} </template>
                 <template v-if="core.chatGptNotice">{{ core.chatGptNotice }} · </template>
                 <button type="button" class="link" @click="manageUsage">{{ tr('管理用量') }}<span aria-hidden="true">↗</span></button>
               </template>

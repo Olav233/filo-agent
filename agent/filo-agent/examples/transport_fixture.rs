@@ -25,7 +25,6 @@ fn main() -> std::io::Result<()> {
                     let request = HostRequest::ToolPermission(ToolPermissionParams {
                         thread_id: params.thread_id,
                         tool_call_id: "fixture-call".into(),
-                        parent_tool_call_id: None,
                         tool: "edit".into(),
                         kind: ToolKind::Write,
                         input: Default::default(),

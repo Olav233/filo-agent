@@ -19,6 +19,7 @@ HEADINGS = (
     "Blockers", "Key Decisions", "Pending User Asks", "Critical Context & Relevant Files",
 )
 SUMMARY = "\n\n".join(f"## {section}\nFixture checkpoint." for section in HEADINGS)
+BATCH_FILES = ("left.txt", "right.txt")
 
 
 def input_estimate(messages):
@@ -33,8 +34,14 @@ class ContextReplay(ProviderReplay):
         last = messages[-1]
         text = last.get("content", "")
         if "Create a handoff checkpoint" in text:
+            self.server.summarizing.set()
+            if self.server.overflows:
+                self.server.overflows -= 1
+                return self.problem(400, "context_length_exceeded")
             if not self.server.release.wait(3):
                 return self.problem(500, "fixture_timeout")
+            if self.server.abort_summary:
+                return
             output = "Malformed checkpoint." if self.server.malformed else SUMMARY
         else:
             output = "Fixture response."
@@ -45,6 +52,14 @@ class ContextReplay(ProviderReplay):
                 "index": 0, "id": "find-raw", "type": "function",
                 "function": {"name": "session_history", "arguments": json.dumps({"query": "older-0"})},
             }]}
+            finish = "tool_calls"
+        # A summary segment also starts with the earlier user input, but has no tools.
+        if request.get("tools") and last["role"] == "user" and text.startswith("Read batch "):
+            delta = {"tool_calls": [
+                {"index": i, "id": f"read-{i}", "type": "function",
+                 "function": {"name": "read", "arguments": json.dumps({"path": name})}}
+                for i, name in enumerate(BATCH_FILES)
+            ]}
             finish = "tool_calls"
         tokens = input_estimate(messages)
         self.sse([
@@ -86,7 +101,157 @@ def equal_prefix(before, after):
     expect(left == right, f"Cached message prefix differs at byte {differing}")
 
 
-async def run(agent, root, server, trace, pi):
+async def check_retention(process, root, server, selected):
+    # The fixed model reply omits every user constraint. Check the next real request too.
+    name = "evidence"
+    started, _ = await exchange(process, "thread/start", threadId=name, cwd=str(root),
+                                model=selected, tools=[], compaction={"mode": "blocking"})
+    journal = root / "sessions" / started["sessionRef"]
+    required = ["只分析，不要修改 Rust 源码。", "决定用 Markdown 保存项目事实。", "验收标准是 HAZEL-73 和 417。"]
+    for value in [*required, "继续。", "再解释一下。", "## 示例要求\n举个例子。"]:
+        await exchange(process, "thread/append", threadId=name, input=[{"type": "text", "text": value}])
+    await turn(process, "Review the requirements.", thread=name)
+    await turn(process, "Check the inputs.", thread=name)
+    for count in (1, 2):
+        events = await turn(process, f"Log {count}. " + "log " * 7550, thread=name)
+        messages = server.log[-1]["messages"]
+        rows = records(journal)
+        checkpoints = [row for row in rows if row["type"] == "compaction"]
+        expect(len(checkpoints) == count, f"Expected one new checkpoint per log: {checkpoint_events(events)}")
+        saved = checkpoints[-1]
+        visible = json.dumps(messages, ensure_ascii=False)
+        expect(all(text in saved["summary"] and text in visible for text in required),
+               "An original constraint was lost")
+        sources = {row["id"] for row in rows if row.get("message", {}).get("role") == "user"
+                   and any(text in json.dumps(row, ensure_ascii=False) for text in required)}
+        expect(len(sources) == 3 and sources <= set(saved["details"]["filoSourceIds"]),
+               "A source reference no longer points to the original user message")
+        print(f"Checkpoint {count}: all three original requirements reached the next request.")
+    await exchange(process, "thread/close", threadId=name)
+
+
+async def check_summary_overflow(process, root, server, selected):
+    for failures in (0, 2, 3):
+        name = f"overflow-{failures}"
+        started, _ = await exchange(process, "thread/start", threadId=name, cwd=str(root),
+                                    model=selected, tools=[])
+        await exchange(process, "thread/configure", threadId=name, autoCompaction=False)
+        journal = root / "sessions" / started["sessionRef"]
+        inputs = [f"Must keep marker {i}.\n" + "log " * 1950 for i in range(4)]
+        for value in inputs:
+            await turn(process, value, thread=name)
+        original = records(journal)
+        assistants = [r["id"] for r in original if r.get("message", {}).get("role") == "assistant"]
+        expect(len(assistants) == 4 and not any(r["type"] == "compaction" for r in original),
+               "Expected four uncompressed replies before enabling the threshold")
+        await exchange(process, "thread/configure", threadId=name, autoCompaction=True)
+        server.overflows = failures
+        start = len(server.log)
+        events = checkpoint_events(await turn(process, "Continue here.", thread=name))
+        requests = [r["messages"] for r in server.log[start:]]
+        summaries, main = requests[:-1], requests[-1]
+        expect([m for m, _ in events] == ["compaction/started", "compaction/completed"]
+               and len(summaries) == min(failures + 1, 3) and not server.overflows,
+               "Expected a single operation with progressively shorter retries")
+        for index, messages in enumerate(summaries):
+            expect(messages[-1]["content"].startswith("Create a handoff checkpoint")
+                   and [m["content"] for m in messages[:-1] if m["role"] == "user"] == inputs[:4-index]
+                   and sum(m["role"] == "assistant" for m in messages) == 3-index,
+                   "Summary did not shrink by exactly one complete group")
+        rows = records(journal)
+        saved = [r for r in rows if r["type"] == "compaction"]
+        expect(rows[:len(original)] == original and not any(r["type"] == "context_edit" for r in rows),
+               "Retry changed source records or wrote an edit")
+        if failures == 3:
+            expect(not saved and events[-1][1]["error"]["code"] == "context_overflow"
+                   and [m["content"] for m in main if m["role"] == "user"] == inputs + ["Continue here."],
+                   "Exhausting valid cuts must leave the original history intact")
+        else:
+            checkpoint, = saved
+            metrics = checkpoint["details"]["filoMetrics"]
+            expect(checkpoint["firstKeptEntryId"] == assistants[-1-failures]
+                   and metrics["summaryRequests"] == failures + 1 and metrics["usageReports"] == 1
+                   and len(checkpoint["details"]["filoSourceIds"]) == 4-failures
+                   and [m["content"] for m in main if m["role"] == "user"][1:]
+                   == inputs[4-failures:] + ["Continue here."]
+                   and sum(m["role"] == "assistant" for m in main) == failures + 1,
+                   "Committed scope, evidence, usage or retained group did not match the final request")
+        await exchange(process, "thread/close", threadId=name)
+    print("Automatic checkpoint: one request, two shrinking retries, and no commit after exhausted cuts.")
+
+
+async def check_abort(process, root, server, selected):
+    name = "abort-summary"
+    opened, _ = await exchange(process, "thread/start", threadId=name, cwd=str(root), model=selected, tools=[])
+    journal = root / "sessions" / opened["sessionRef"]
+    await turn(process, "Keep all records.", thread=name)
+    await turn(process, "Review the previous answer.", thread=name)
+    server.summarizing.clear()
+    server.release.clear()
+    server.abort_summary = True
+    try:
+        await exchange(process, "turn/start", threadId=name,
+                       input=[{"type": "text", "text": "Long input. " + "word " * 6350}], context={"sections": {}})
+        expect(await asyncio.to_thread(server.summarizing.wait, 2), "No summary to cancel")
+        _, events = await asyncio.wait_for(exchange(process, "turn/abort", threadId=name), 2)
+        finished = checkpoint_events(events)
+        expect(finished[-1][0] == "compaction/completed" and finished[-1][1]["error"]["code"] == "aborted"
+               and any(e.get("method") == "turn/settled" and e["params"]["status"] == "aborted" for e in events),
+               "Cancellation did not complete before the abort response")
+        expect(not any(r["type"] in ("context_edit", "compaction") for r in records(journal)),
+               "Cancelled job changed history")
+    finally:
+        server.release.set()
+    await exchange(process, "thread/configure", threadId=name, autoCompaction=False)
+    expect(not checkpoint_events(await turn(process, "Continue.", thread=name)), "Automatic opt-out ignored")
+    server.abort_summary = False
+    result, _ = await exchange(process, "thread/compact", threadId=name)
+    expect(result["compacted"], "Manual compaction was disabled by autoCompaction=false")
+    await exchange(process, "thread/close", threadId=name)
+    print("Abort preserved the journal. Automatic opt-out and manual compaction verified.")
+
+
+async def check_large_batch(process, root, server, selected):
+    """Exercise paired source labels across a real checkpoint with a scripted summary."""
+    server.release.set()
+    options = dict(tools=["read"], permissionKinds=[], compaction={"mode": "blocking"})
+    opened, _ = await exchange(process, "thread/start", threadId="demo", cwd=str(root),
+                               model=selected, **options)
+    raw = []
+    for number in range(10):
+        for name in BATCH_FILES:
+            body = f"revision {number} {name}\n" + ("x" * 32768)
+            (root / name).write_text(body)
+            raw.append(body)
+        events = await turn(process, f"Read batch {number}.")
+        latest = [m["content"] for m in server.log[-1]["messages"] if m["role"] == "tool"]
+        expect(latest[-2:] == [f"[{name}]\n{body}" for name, body in zip(BATCH_FILES, raw[-2:])],
+               "File source, order or text changed across a checkpoint")
+        checkpoints = checkpoint_events(events)
+        if checkpoints:
+            expect(checkpoints[0][1]["reason"] == "threshold" and
+                   checkpoints[-1][0] == "compaction/completed" and "error" not in checkpoints[-1][1],
+                   "Batch did not reach a successful automatic checkpoint")
+            break
+    else:
+        raise ValueError("Long-context batch never triggered compression")
+    before = server.log[-1]["messages"]
+    expect(any("Summary of earlier conversation:" in (m.get("content") or "") for m in before),
+           "Missing checkpoint in retained history")
+    await exchange(process, "thread/close", threadId="demo")
+    ref = opened["sessionRef"]
+    saved = [r["message"]["content"][0]["text"] for r in records(root / "sessions" / ref)
+             if r.get("message", {}).get("role") == "toolResult"]
+    expect(saved == raw, "Source labels leaked into the original journal")
+    await exchange(process, "thread/resume", threadId="demo", sessionRef=ref, **options)
+    await turn(process, "Verify the retained batch.")
+    equal_prefix(before, server.log[-1]["messages"])
+    print(f"131072-token window: {len(saved)} raw reads, one automatic checkpoint. "
+          f"Peak request estimate {max(input_estimate(r['messages']) for r in server.log)}, "
+          f"retained {input_estimate(before)}. Labels and prefix verified on resume.")
+
+
+async def run(agent, root, server, trace, pi, large_batch=False):
     env = os.environ.copy()
     env.pop("FILO_RPC_TRACE", None)
     if trace:
@@ -97,46 +262,50 @@ async def run(agent, root, server, trace, pi):
         await exchange(process, "providers/set", providers=[{
             "id": "fixture", "api": "openai-completions", "token": "fixture-token", "headers": {},
             "baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
-            "models": [{"id": "scripted", "name": "Replay", "contextWindow": 10_000,
+            "models": [{"id": "scripted", "name": "Replay", "contextWindow": 131_072 if large_batch else 10_000,
                         "maxTokens": 1_000, "input": ["text"], "cost": {}, "thinkingLevelMap": {}}],
         }])
         selected = {"provider": "fixture", "id": "scripted"}
+        if large_batch:
+            return await check_large_batch(process, root, server, selected)
         opened, _ = await exchange(process, "thread/start", threadId="demo", cwd=str(root),
                                    model=selected, tools=["session_history"])
         ref = opened["sessionRef"]
         journal = root / "sessions" / ref
         for number in range(12):
-            events = await turn(process, f"older-{number} " + "abcdef " * 850, "alpha" if number == 0 else "beta")
+            pending = asyncio.create_task(turn(process, f"older-{number} " + "abcdef " * 850,
+                                               "alpha" if number == 0 else "beta"))
+            while not pending.done() and not server.summarizing.is_set():
+                await asyncio.sleep(0.01)
+            if server.summarizing.is_set():
+                held = len(server.log)
+                await asyncio.sleep(0.1)
+                expect(not pending.done() and len(server.log) == held, "Main request raced the held summary")
+                expect(not any(r["type"] == "compaction" for r in records(journal)), "Premature commit")
+                server.release.set()
+            events = await pending
             if number == 1:
                 equal_prefix(server.log[0]["messages"], server.log[1]["messages"])
                 expect("beta" in server.log[1]["messages"][-1]["content"], "Changed context was not appended")
                 await exchange(process, "thread/configure", threadId="demo", tools=["session_history", "read"])
             events = checkpoint_events(events)
             if events:
-                expect(events[0][0] == "compaction/started" and events[0][1]["mode"] == "background", "Missing background start")
+                expect([m for m, _ in events] == ["compaction/started", "compaction/completed"]
+                       and all(e["mode"] == "blocking" and "error" not in e for _, e in events),
+                       "Expected a synchronous checkpoint")
                 break
         else:
             raise ValueError("No threshold-triggered summary")
-        full = next(request for request in reversed(server.log)
-                    if request["messages"][-1]["content"].startswith(f"older-{number} "))
-        expect(len(full["tools"]) == 1, "Tool declarations were changed in the middle of a window")
-        events = await turn(process, "Written while the summary is running.", "beta")
-        expect(not checkpoint_events(events), "A foreground turn waited for the held background summary")
-        expect(not any(entry["type"] == "compaction" for entry in records(journal)), "Summary applied before it finished")
-        server.release.set()
-        for _ in range(10):
-            await asyncio.sleep(0.06)
-            events = await turn(process, "After releasing the summary.", "beta")
-            if any(method == "compaction/completed" and "error" not in params
-                   for method, params in checkpoint_events(events)):
-                break
-        else:
-            raise ValueError("Background checkpoint was never applied")
+        full = server.log[-1]
+        expect(len(full["tools"]) == 1, "Tool declarations were changed in the middle of a turn")
+        expect("Summary of earlier conversation:" in json.dumps(full["messages"])
+               and f"older-{number} " in json.dumps(full["messages"]), "Missing summary or recent input")
+        await turn(process, "After releasing the summary.", "beta")
         compacted = server.log[-1]
         messages = compacted["messages"]
         body = json.dumps(messages)
-        expect("Written while the summary is running." in body and "Summary of earlier conversation:" in body,
-               "A message added during summarization disappeared")
+        expect("After releasing the summary." in body and "Summary of earlier conversation:" in body,
+               "A message after summarization disappeared")
         expect(len(compacted["tools"]) == 2, "Queued tools were not applied after compaction")
         expect("older-0 abcdef abcdef" not in body, "Old raw text was still visible to the model")
 
@@ -148,8 +317,8 @@ async def run(agent, root, server, trace, pi):
         expect("older-0 abcdef" in json.dumps(raw), "Raw JSONL content is missing after compaction")
         stats, _ = await exchange(process, "thread/stats", threadId="demo")
         expect(stats["cache"]["hitRate"] > 0, "Cache usage was not accumulated")
-        print(f"Background replay: before {input_estimate(full['messages'])}, after {input_estimate(messages)} estimated input tokens.")
-        print(f"Foreground turn continued during summary. Raw lookup returned entry {found.split()[0]}.")
+        print(f"Synchronous replay: {input_estimate(full['messages'])} estimated input tokens after the checkpoint.")
+        print(f"Foreground turn waited for checkpoint. Raw lookup returned entry {found.split()[0]}.")
 
         await exchange(process, "thread/configure", threadId="demo", compaction={"mode": "blocking"})
         result, events = await exchange(process, "thread/compact", threadId="demo", instructions="Keep exact fixture facts.")
@@ -172,28 +341,36 @@ async def run(agent, root, server, trace, pi):
         print("Summary seed generated a hidden branch checkpoint.")
 
         await exchange(process, "thread/start", threadId="automatic", cwd=str(root),
-                       model=selected, tools=["session_history"], compaction={"mode": "blocking"})
+                       model=selected, tools=["session_history"], compaction={"mode": "background"})
         await turn(process, "Start of automatic threshold test.", thread="automatic")
+        early = await turn(process, "Long input. " + "word " * 4700, thread="automatic")
+        expect(not checkpoint_events(early), "The trim threshold started a summary")
         log_start = len(server.log)
-        events = checkpoint_events(await turn(process, "Long input. " + "word " * 4700, thread="automatic"))
+        events = checkpoint_events(await turn(process, "Continue. " + "word " * 1700, thread="automatic"))
         expect([method for method, _ in events] == ["compaction/started", "compaction/completed"]
                and events[0][1]["mode"] == "blocking"
                and events[0][1]["reason"] == "threshold", "Blocking threshold mode did not wait")
         expect(server.log[log_start]["messages"][-1]["content"].startswith("Create a handoff checkpoint"),
                "A blocking turn requested its answer before the summary")
         print("Automatic blocking mode sent the summary request before the foreground answer.")
+        await check_summary_overflow(process, root, server, selected)
 
         await exchange(process, "thread/start", threadId="hard-fallback", cwd=str(root),
                        model=selected, tools=["session_history"])
-        await turn(process, "Recent preserved facts. " + "test " * 1800, thread="hard-fallback")
+        await turn(process, "Do not publish. " + "test " * 1800, thread="hard-fallback")
+        await turn(process, "Check the record.", thread="hard-fallback")
         server.malformed = True
         events = checkpoint_events(await turn(process, "Cross the hard limit. " + "test " * 5600, thread="hard-fallback"))
         server.malformed = False
         expect(any(method == "compaction/completed" and params.get("error")
                    for method, params in events), "Fallback did not report the failed summary")
         expect(any("Earlier records are available" in message.get("content", "")
+                   and "Do not publish." in message.get("content", "")
                    for message in server.log[-1]["messages"]), "Hard limit did not use the temporary projection")
         print("The hard-limit fallback answered with the recent raw context after a failed summary.")
+
+        await check_retention(process, root, server, selected)
+        await check_abort(process, root, server, selected)
 
         if pi:
             await turn(process, "Compare the projected contexts.", "beta")
@@ -248,15 +425,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("agent", type=Path)
     parser.add_argument("--trace", type=Path)
-    parser.add_argument("--pi", type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--pi", type=Path)
+    modes.add_argument("--large-batch", action="store_true")
     options = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), ContextReplay) as server, TemporaryDirectory() as directory:
         server.log = []
         server.release = threading.Event()
+        server.summarizing = threading.Event()
+        server.abort_summary = False
         server.malformed = False
+        server.overflows = 0
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            asyncio.run(run(options.agent.resolve(), Path(directory), server, options.trace, options.pi))
+            asyncio.run(run(options.agent.resolve(), Path(directory), server, options.trace, options.pi,
+                            options.large_batch))
         finally:
             server.release.set()
             server.shutdown()

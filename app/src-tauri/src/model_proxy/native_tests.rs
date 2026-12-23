@@ -338,3 +338,208 @@ async fn mixed_catalog_builds_every_builtin_format_on_the_selected_service() -> 
     assert_eq!(checked, 20);
     Ok(())
 }
+
+#[tokio::test]
+async fn native_search_uses_the_official_model_wire_without_exa() -> io::Result<()> {
+    let proxy = ModelProxy::start(vec![ProviderInput::preview(
+        "ds".into(),
+        Api::OpenaiCompletions,
+        "https://api.deepseek.com".into(),
+        "synthetic".into(),
+        vec![
+            json!({"id":"deepseek-flash"}),
+            json!({"id":"deepseek-v4-pro"}),
+        ],
+    )])
+    .await?;
+    let root = proxy.state.routes.lock().unwrap()["ds"].clone();
+    for (model, path, kinds) in [
+        (
+            "deepseek-flash",
+            "/chat/completions",
+            vec!["deepseek_web_search", "deepseek_read_url"],
+        ),
+        ("deepseek-v4-pro", "/responses", vec!["web_search"]),
+    ] {
+        let route = root.for_model(model);
+        assert_eq!(route.target.path(), path);
+        let initial = if model == "deepseek-flash" {
+            vec![]
+        } else {
+            vec![json!({"type":"function","name":"read"})]
+        };
+        let raw = Bytes::from(
+            json!({
+                "model":model,"stream":true,"tool_choice":"auto","tools":initial
+            })
+            .to_string(),
+        );
+        let prepared = native_search::prepare(&route.target, route.api, raw.clone());
+        let body: Value = serde_json::from_slice(&prepared)?;
+        assert_eq!(body["tool_choice"], "auto");
+        let tools = body["tools"].as_array().unwrap();
+        assert_eq!(&tools[..initial.len()], initial);
+        assert_eq!(
+            tools[initial.len()..]
+                .iter()
+                .map(|t| t["type"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            kinds
+        );
+        assert_eq!(
+            native_search::prepare(&route.target, route.api, prepared.clone()),
+            prepared
+        );
+        let none =
+            Bytes::from(json!({"model":model,"tool_choice":"none","stream":true}).to_string());
+        assert_eq!(
+            native_search::prepare(&route.target, route.api, none.clone()),
+            none
+        );
+    }
+    let raw = Bytes::from_static(br#"{"model":"deepseek-flash","stream":true}"#);
+    for url in [
+        "https://api.deepseek.com.example/chat/completions",
+        "https://api.deepseek.com:8443/chat/completions",
+        "http://api.deepseek.com/chat/completions",
+        "https://api.deepseek.com/relay/chat/completions",
+        "http://127.0.0.1/chat/completions",
+    ] {
+        assert_eq!(
+            native_search::prepare(
+                &Url::parse(url).unwrap(),
+                Api::OpenaiCompletions,
+                raw.clone()
+            ),
+            raw
+        );
+    }
+    let body: Value = serde_json::from_slice(&native_search::prepare(&root.target, root.api, raw))?;
+    assert_eq!(body["tools"][0]["type"], "deepseek_web_search");
+    assert!(body.get("tool_choice").is_none());
+    let url =
+        Url::parse("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions").unwrap();
+    let chat = Bytes::from_static(br#"{"model":"qwen3.7-plus","stream":true}"#);
+    let qwen: Value =
+        serde_json::from_slice(&native_search::prepare(&url, Api::OpenaiCompletions, chat))?;
+    assert_eq!(qwen["enable_search"], true);
+    assert!(qwen.get("search_options").is_none());
+    Ok(())
+}
+
+#[test]
+fn flash_keeps_function_tools_separate_from_server_search() {
+    for api in [Api::OpenaiCompletions, Api::OpenaiResponses] {
+        let url = Url::parse(&format!("https://api.deepseek.com/v1{}", api.suffix())).unwrap();
+        for count in [1, 4, 13] {
+            let functions = (0..count).map(|index| {
+                let mut spec = json!({"name":format!("tool_{index}"),"parameters":{"type":"object","properties":{}}});
+                if api == Api::OpenaiCompletions {
+                    json!({"type":"function","function":spec})
+                } else {
+                    spec["type"] = json!("function");
+                    spec
+                }
+            }).collect::<Vec<_>>();
+            let raw = Bytes::from(json!({"model":"deepseek-flash","stream":true,"tool_choice":"auto","tools": functions}).to_string());
+            assert!(
+                native_search::prepare(&url, api, raw.clone()) == raw,
+                "Flash rejected mixed local and server tools with HTTP 400"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn project_web_routes_are_private_and_only_for_official_flash() -> io::Result<()> {
+    let proxy = ModelProxy::start(
+        ["https://api.deepseek.com/v1", "https://other.example/v1"]
+            .into_iter()
+            .enumerate()
+            .map(|(n, base)| {
+                ProviderInput::preview(
+                    format!("ds{n}"),
+                    Api::OpenaiCompletions,
+                    base.into(),
+                    "synthetic".into(),
+                    vec![json!({"id":"deepseek-flash"})],
+                )
+            })
+            .collect(),
+    )
+    .await?;
+    let catalog = proxy.catalog();
+    for provider in catalog["providers"].as_array().unwrap() {
+        assert_eq!(
+            provider["models"][0]["projectWebSearch"] == true,
+            provider["id"] == "ds0"
+        );
+    }
+    for (id, auth, path, body, status) in [
+        ("ds0", false, "search", "{}", 401),
+        ("ds1", true, "fetch", "{}", 404),
+        ("ds0", true, "contents", "{}", 404),
+        ("ds0", true, "search", r#"{"query":"test","count":0}"#, 400),
+        (
+            "ds0",
+            true,
+            "fetch",
+            r#"{"url":"file:///tmp/example"}"#,
+            400,
+        ),
+    ] {
+        let mut request = proxy
+            .state
+            .client
+            .post(format!(
+                "http://{}/providers/{id}/tools/{path}",
+                proxy.endpoint
+            ))
+            .body(body);
+        if auth {
+            request = request.bearer_auth(&proxy.token);
+        }
+        assert_eq!(
+            request
+                .send()
+                .await
+                .map_err(io::Error::other)?
+                .status()
+                .as_u16(),
+            status
+        );
+    }
+    let routes = proxy.state.routes.lock().unwrap();
+    for (path, raw, expected) in [
+        (
+            "search",
+            json!({"query":"example","count":3,"messages":["private"]}),
+            json!({"query":"example","count":3}),
+        ),
+        (
+            "fetch",
+            json!({"url":"https://example.org","headers":{"extra":"private"}}),
+            json!({"url":"https://example.org"}),
+        ),
+    ] {
+        let request = native_search::project_request(
+            &routes["ds0"],
+            &proxy.state.client,
+            path,
+            raw.to_string().as_bytes(),
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+        assert_eq!(
+            request.url().as_str(),
+            format!("https://api.deepseek.com/v1/tools/{path}")
+        );
+        assert_eq!(request.headers()[AUTHORIZATION], "Bearer synthetic");
+        assert_eq!(
+            serde_json::from_slice::<Value>(request.body().unwrap().as_bytes().unwrap())?,
+            expected
+        );
+    }
+    Ok(())
+}

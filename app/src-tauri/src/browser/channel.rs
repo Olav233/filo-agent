@@ -180,9 +180,9 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(socket: S, paths: Paths) -> io
             let mut slot=SESSION.lock().await;
             if !paths.flag().exists(){return Err("浏览器操控已关闭".into());}
             if !CLIENTS.lock().unwrap().iter().any(|c|c.generation==owner){return Err("会话已结束".into())}
-            let session=ensure(&mut slot,&paths).await?;
+            let session=ensure(&mut slot,&paths,Launch::Background).await?;
             session.call(&owner,req["tool"].as_str().unwrap_or(""),&req["args"]).await
-        }=>r
+        }.quiet(&paths)=>r
     };
     write_response(&mut socket, result).await
 }
@@ -202,9 +202,9 @@ async fn serve_core<S: AsyncRead + AsyncWrite + Unpin>(
                 result = async {
                     let mut slot = SESSION.lock().await;
                     if !paths.flag().exists() { return Err("浏览器操控已关闭".into()); }
-                    let session = ensure(&mut slot, &paths).await?;
+                    let session = ensure(&mut slot, &paths, Launch::Background).await?;
                     session.call(&owner, message["tool"].as_str().unwrap_or(""), &message["args"]).await
-                } => result,
+                }.quiet(&paths) => result,
             };
             write_response(&mut socket, result).await?;
         }
@@ -433,3 +433,22 @@ mod tests {
         cleanup();
     }
 }
+
+/// AI browser actions, launch included, run without taking the user's focus (macOS).
+trait Quiet: std::future::Future + Sized {
+    async fn quiet(self, paths: &Paths) -> Self::Output {
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(profile) = paths.profile_path() {
+                return super::focus::during(&profile, self).await;
+            }
+            self.await
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = paths;
+            self.await
+        }
+    }
+}
+impl<F: std::future::Future> Quiet for F {}

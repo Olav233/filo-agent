@@ -197,6 +197,128 @@ async fn abort_and_close_wait_until_the_turn_has_settled_and_allow_reopening() {
 }
 
 #[tokio::test]
+async fn stats_answer_from_a_live_snapshot_while_a_turn_runs() {
+    let mut peer = Peer::new(None).await;
+    peer.open("live", "/tmp/filo-actors/live").await;
+    peer.send("thread/stats", "idle", json!({"threadId":"live"}))
+        .await;
+    let idle = peer.until(|record| record["id"] == "idle").await;
+    let idle_tokens = idle.last().unwrap()["result"]["context"]["estimatedInputTokens"]
+        .as_u64()
+        .unwrap();
+
+    let input = json!([{"type":"text","text":"long echo ".repeat(80)}]);
+    peer.send("turn/start", "run", turn("live", input)).await;
+    peer.until(|record| record["method"] == "item/delta").await;
+    peer.send("thread/stats", "running", json!({"threadId":"live"}))
+        .await;
+    let records = peer.until(|record| record["id"] == "running").await;
+    assert!(
+        !records
+            .iter()
+            .any(|record| record["method"] == "turn/settled"),
+        "the turn must still be running"
+    );
+    let running = &records.last().unwrap()["result"];
+    let running_tokens = running["context"]["estimatedInputTokens"].as_u64().unwrap();
+    // The snapshot already counts this turn's user message.
+    assert!(running_tokens > idle_tokens + 100);
+    assert!(running["context"]["composition"].is_object());
+
+    peer.until(|record| record["method"] == "turn/settled")
+        .await;
+    peer.send("thread/stats", "after", json!({"threadId":"live"}))
+        .await;
+    let after = peer.until(|record| record["id"] == "after").await;
+    let after_tokens = after.last().unwrap()["result"]["context"]["estimatedInputTokens"]
+        .as_u64()
+        .unwrap();
+    assert!(after_tokens >= running_tokens);
+    peer.finish().await;
+}
+
+#[tokio::test]
+async fn append_records_a_user_message_without_running_the_model() {
+    let mut peer = Peer::new(None).await;
+    peer.open("note", "/tmp/filo-actors/note").await;
+    peer.send(
+        "thread/append",
+        "append",
+        json!({"threadId":"note","input":[{"type":"text","text":"项目回报 r1\nDone."}]}),
+    )
+    .await;
+    let records = peer.until(|record| record["id"] == "append").await;
+    assert!(!records.iter().any(|record| {
+        ["turn/started", "item/delta", "turn/settled"]
+            .contains(&record["method"].as_str().unwrap_or(""))
+    }));
+    let id = records.last().unwrap()["result"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let completed = records
+        .iter()
+        .find(|record| record["method"] == "item/completed")
+        .unwrap();
+    assert_eq!(completed["params"]["item"]["kind"], "user");
+    assert_eq!(completed["params"]["item"]["id"], id);
+    assert_eq!(
+        completed["params"]["item"]["input"][0]["text"],
+        "项目回报 r1\nDone."
+    );
+
+    peer.send("thread/forkPoints", "points", json!({"threadId":"note"}))
+        .await;
+    let points = peer.until(|record| record["id"] == "points").await;
+    let points = points.last().unwrap()["result"].as_array().unwrap().clone();
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0]["id"], id);
+
+    peer.send(
+        "turn/start",
+        "run",
+        turn("note", json!([{"type":"text","text":"next"}])),
+    )
+    .await;
+    peer.until(|record| record["method"] == "turn/settled")
+        .await;
+    peer.send("thread/forkPoints", "after", json!({"threadId":"note"}))
+        .await;
+    let after = peer.until(|record| record["id"] == "after").await;
+    assert_eq!(after.last().unwrap()["result"].as_array().unwrap().len(), 2);
+    peer.finish().await;
+}
+
+#[tokio::test]
+async fn append_keeps_a_display_only_image_out_of_the_message_text() {
+    let mut peer = Peer::new(None).await;
+    peer.open("note", "/tmp/filo-actors/note").await;
+    let image = json!({"type":"image","mimeType":"image/png","data":"dGVzdA==","displayOnly":true});
+    peer.send(
+        "thread/append",
+        "append",
+        json!({"threadId":"note","input":[{"type":"text","text":"回复需求 r1"}, image]}),
+    )
+    .await;
+    let records = peer.until(|record| record["id"] == "append").await;
+    let id = records.last().unwrap()["result"]["id"].clone();
+    assert!(id.is_string());
+    let completed = records
+        .iter()
+        .find(|record| record["method"] == "item/completed")
+        .unwrap();
+    assert_eq!(completed["params"]["item"]["input"][1], image);
+
+    peer.send("thread/forkPoints", "points", json!({"threadId":"note"}))
+        .await;
+    let points = peer.until(|record| record["id"] == "points").await;
+    let points = points.last().unwrap()["result"].as_array().unwrap();
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0]["id"], id);
+    peer.finish().await;
+}
+
+#[tokio::test]
 async fn one_actor_panic_reports_its_exit_while_another_actor_finishes() {
     let mut peer = Peer::new(Some("fault")).await;
     peer.open("fault", "/tmp/filo-actors/fault").await;

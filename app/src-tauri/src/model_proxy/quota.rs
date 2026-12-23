@@ -8,6 +8,7 @@ use hyper::HeaderMap;
 #[path = "quota_tests.rs"]
 mod tests;
 
+const CODEX_USAGE: &str = "https://chatgpt.com/backend-api/wham/usage";
 const MINUTE: i64 = 60_000;
 const MONTH: i64 = -1;
 const PERIODS: [i64; 4] = [300, 1440, 10080, MONTH];
@@ -121,6 +122,22 @@ impl Sample {
         let nil = &Value::Null;
         let data = &b["data"];
         match kind {
+            "codex" => {
+                for field in ["primary_window", "secondary_window"] {
+                    let window = &b["rate_limit"][field];
+                    if let Some(seconds) = num(&window["limit_window_seconds"])
+                        && let Some(row) = used(
+                            minutes(seconds / 60.),
+                            &window["used_percent"],
+                            &window["reset_at"],
+                            "",
+                        )
+                        && !self.windows.iter().any(|r| r["minutes"] == row["minutes"])
+                    {
+                        self.windows.push(row);
+                    }
+                }
+            }
             "deepseek" => {
                 for r in entries(&b["balance_infos"]) {
                     if let Some(unit @ ("CNY" | "USD")) = r["currency"].as_str()
@@ -510,6 +527,19 @@ async fn fetch(
     } else {
         req.header(AUTHORIZATION, auth)
     };
+    read_usage(req).await
+}
+
+async fn codex_usage(client: &Client, plan: &PlanSession) -> Result<Value, u16> {
+    if !plan.is_codex() {
+        return Err(0);
+    }
+    let access = plan.access().await.map_err(|_| 401u16)?;
+    let request = client.get(CODEX_USAGE).bearer_auth(access);
+    read_usage(plan.with_plan_headers(request)).await
+}
+
+async fn read_usage(req: reqwest::RequestBuilder) -> Result<Value, u16> {
     let mut res = req
         .header(ACCEPT, "application/json")
         .timeout(Duration::from_secs(8))
@@ -675,12 +705,19 @@ impl Quota {
     async fn query(&self, client: &Client, route: &Route, model: &str, force: bool) -> Value {
         let _guard = self.refresh.lock().await;
         let mut base = route.target.clone();
-        let root = base.path().strip_suffix(route.api.suffix()).unwrap_or("");
-        base.set_path(&root.to_owned());
+        let root = route
+            .target
+            .path()
+            .strip_suffix(route.api.suffix())
+            .unwrap_or("");
+        base.set_path(root);
         let header = route.key.to_str().unwrap_or_default();
         let key = header.strip_prefix("Bearer ").unwrap_or(header);
-        let target = account_endpoint(&base, key, matches!(route.cloud_auth, CloudAuth::Device(_)))
-            .filter(|_| route.plan.is_none());
+        let target = match route.plan.as_deref() {
+            Some(plan) if plan.is_codex() => Some(("codex", CODEX_USAGE)),
+            Some(_) => None,
+            None => account_endpoint(&base, key, matches!(route.cloud_auth, CloudAuth::Device(_))),
+        };
         let start = Utc::now().timestamp_millis();
         let (kind, path) = {
             let mut samples = self.samples.lock().unwrap();
@@ -721,13 +758,21 @@ impl Quota {
             None => key,
         };
         let mut next = Sample::default();
-        let (usage, wallet) = tokio::join!(fetch(client, &base, path, kind, key), async {
-            if kind == "nanogpt" {
-                fetch(client, &base, "/api/check-balance", "nanogpt-wallet", key).await
-            } else {
-                Err(0)
+        let (usage, wallet) = tokio::join!(
+            async {
+                match route.plan.as_deref() {
+                    Some(plan) => codex_usage(client, plan).await,
+                    None => fetch(client, &base, path, kind, key).await,
+                }
+            },
+            async {
+                if kind == "nanogpt" {
+                    fetch(client, &base, "/api/check-balance", "nanogpt-wallet", key).await
+                } else {
+                    Err(0)
+                }
             }
-        });
+        );
         if matches!(usage, Err(401)) {
             route
                 .check_access(StatusCode::UNAUTHORIZED, access.as_ref())
@@ -754,7 +799,9 @@ impl Quota {
             sample.issue = None;
         }
         if sample.updated < start {
-            if kind == "opencode-go" && next.windows.is_empty() {
+            if kind == "codex" && next.windows.is_empty() {
+                sample.issue = Some("codex-unavailable");
+            } else if kind == "opencode-go" && next.windows.is_empty() {
                 sample.issue = Some(match usage {
                     Err(401) => "auth",
                     Err(403) => "forbidden",

@@ -3,19 +3,28 @@
 
 fn main() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--filo-desktop-lease")) {
-        if hold_desktop().is_err() { std::process::exit(1); }
+        if hold_desktop().is_err() {
+            std::process::exit(1);
+        }
         return;
     }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--filo-cua-mcp")) {
-        if filo_agent_lib::cua_mcp::run().is_err() { std::process::exit(1); }
+        if filo_agent_lib::cua_mcp::run().is_err() {
+            std::process::exit(1);
+        }
         return;
     }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--filo-browser-mcp")) {
-        if filo_agent_lib::browser::mcp::run().is_err() { std::process::exit(1); }
+        if filo_agent_lib::browser::mcp::run().is_err() {
+            std::process::exit(1);
+        }
         return;
     }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--filo-browser-standalone")) {
-        let headless = std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--headless"));
+    if std::env::args_os().nth(1).as_deref()
+        == Some(std::ffi::OsStr::new("--filo-browser-standalone"))
+    {
+        let headless =
+            std::env::args_os().nth(2).as_deref() == Some(std::ffi::OsStr::new("--headless"));
         if let Err(error) = filo_agent_lib::browser::mcp::run_standalone(headless) {
             eprintln!("{error}");
             std::process::exit(1);
@@ -30,7 +39,12 @@ fn hold_desktop() -> std::io::Result<()> {
     use std::io::{self, Write};
     let setting = std::env::var_os("FILO_CUA_SETTING").ok_or(io::ErrorKind::InvalidInput)?;
     let path = std::path::Path::new(&setting).with_extension("lock");
-    let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
     file.lock()?;
     let mut out = io::stdout().lock();
     out.write_all(b"ready\n")?;

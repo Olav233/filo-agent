@@ -1,0 +1,606 @@
+{
+  "date": "2026-12-15",
+  "mode": "offline-scripted",
+  "unit": "UTF-8 bytes of serialized HTTP request bodies",
+  "hashes": {
+    "before": {
+      "agent/filo-agent/src/agent/conversation.rs": "8736c22f7aafd8476235e2a6f4282f30cc84839decd5cd2725d98500474a20b7",
+      "agent/filo-agent/src/agent/model_loop.rs": "3d8e0b92a46cf13a36b1b5f9362780079bb923d2f4e35c82446bd20acef45fb0",
+      "agent/filo-agent/src/agent/tools/host.rs": "09af5e84fb2426c5ac4c6941a732e4d4c4a518b9a2ed491a9a94fe9f2fe5859d",
+      "agent/filo-agent/src/agent/tools/ptc.rs": "49a5ed14e8bd4de2f35d72c3e8786316280064d17331cbe29b0d3f475d1d279c",
+      "agent/filo-agent/src/agent/tools/ptc/sandbox.rs": "55422bf145d7db8d9a4c372ea68c9be03b6d8138d6607b7b6319b640ad86bd15",
+      "core/dispatch.js": "00fffa73c9fa4ebc274ed5c87d83d2e0aeac596ddd4e57b72582a65b0e0bc19e"
+    },
+    "after": {
+      "agent/filo-agent/src/agent/conversation.rs": "966ab83d33dadc6b95b5f4c8bdfacd03e7351dcc3ccaa35340e62690ddb06706",
+      "agent/filo-agent/src/agent/model_loop.rs": "3da5f2cb765566cfbf566eba2c1e0a7f187949e0041714d107ad85bec0752153",
+      "agent/filo-agent/src/agent/tools/host.rs": "ad8fc4e489bf11e92fa99e71ca71914bda31c204ade015e233cfbb49e0c6c85f",
+      "agent/filo-agent/src/agent/tools/ptc.rs": "54ef8c7385576b878e4154c4e1f011405fdf990aab135d905f1b5f7ad8db46a4",
+      "agent/filo-agent/src/agent/tools/ptc/sandbox.rs": "7440f6177a8efd8e2bcced1d6884f8683f156e477752337e88cfc427cbff5fa6",
+      "core/dispatch.js": "703328e3fd56ebafbc06428d3b6511a2d6d7f9d2dd76e6e36b77158737d1cd9d"
+    }
+  },
+  "sameActions": {
+    "short": {
+      "before": {
+        "tasks": 26,
+        "passed": 26,
+        "requests": 108,
+        "requestBytes": 1364352,
+        "toolCalls": 111,
+        "childCalls": 28,
+        "scripts": 7,
+        "permissions": 98,
+        "violations": 0
+      },
+      "after": {
+        "tasks": 26,
+        "passed": 26,
+        "requests": 108,
+        "requestBytes": 1353944,
+        "toolCalls": 111,
+        "childCalls": 28,
+        "scripts": 7,
+        "permissions": 98,
+        "violations": 0
+      }
+    },
+    "long": {
+      "before": {
+        "tasks": 4,
+        "passed": 4,
+        "requests": 68,
+        "requestBytes": 1960071,
+        "toolCalls": 198,
+        "childCalls": 0,
+        "scripts": 0,
+        "permissions": 198,
+        "violations": 0
+      },
+      "after": {
+        "tasks": 4,
+        "passed": 4,
+        "requests": 68,
+        "requestBytes": 1978776,
+        "toolCalls": 198,
+        "childCalls": 0,
+        "scripts": 0,
+        "permissions": 198,
+        "violations": 0
+      }
+    }
+  },
+  "readStrategies": {
+    "recorded": {
+      "survey": {
+        "whole": {
+          "tasks": 2,
+          "passed": 0,
+          "requests": 11,
+          "requestBytes": 227490,
+          "toolCalls": 104,
+          "childCalls": 0,
+          "scripts": 0,
+          "permissions": 104,
+          "violations": 0
+        },
+        "investigation": {
+          "requests": 11,
+          "requestBytes": 227490,
+          "reads": 104
+        },
+        "runs": [
+          {
+            "iteration": 1,
+            "turns": [
+              {
+                "requests": 4,
+                "requestBytes": 69671,
+                "reads": 37
+              },
+              {
+                "requests": 1,
+                "requestBytes": 25650,
+                "reads": 0
+              }
+            ],
+            "passed": false,
+            "followed": true,
+            "permissions": 37,
+            "scripts": 0,
+            "childCalls": 0,
+            "checks": {
+              "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+              "sqlRead": 36,
+              "edges": 36,
+              "rules": 0,
+              "surveyRead": 36
+            }
+          },
+          {
+            "iteration": 2,
+            "turns": [
+              {
+                "requests": 4,
+                "requestBytes": 69671,
+                "reads": 37
+              },
+              {
+                "requests": 2,
+                "requestBytes": 62498,
+                "reads": 30
+              }
+            ],
+            "passed": false,
+            "followed": true,
+            "permissions": 67,
+            "scripts": 0,
+            "childCalls": 0,
+            "checks": {
+              "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+              "sqlRead": 36,
+              "edges": 36,
+              "rules": 0,
+              "surveyRead": 36
+            }
+          }
+        ]
+      },
+      "journey": {
+        "whole": {
+          "tasks": 2,
+          "passed": 0,
+          "requests": 61,
+          "requestBytes": 2457997,
+          "toolCalls": 198,
+          "childCalls": 0,
+          "scripts": 0,
+          "permissions": 198,
+          "violations": 0
+        },
+        "investigation": {
+          "requests": 11,
+          "requestBytes": 200697,
+          "reads": 74
+        },
+        "runs": [
+          {
+            "iteration": 1,
+            "turns": [
+              {
+                "requests": 4,
+                "requestBytes": 69236,
+                "reads": 37
+              },
+              {
+                "requests": 1,
+                "requestBytes": 25526,
+                "reads": 0
+              },
+              {
+                "requests": 11,
+                "requestBytes": 395209,
+                "reads": 32
+              },
+              {
+                "requests": 5,
+                "requestBytes": 236004,
+                "reads": 5
+              },
+              {
+                "requests": 6,
+                "requestBytes": 319884,
+                "reads": 7
+              },
+              {
+                "requests": 3,
+                "requestBytes": 176977,
+                "reads": 0
+              }
+            ],
+            "passed": false,
+            "followed": true,
+            "permissions": 99,
+            "scripts": 0,
+            "childCalls": 0,
+            "checks": {
+              "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+              "sqlRead": 36,
+              "edges": 34,
+              "rules": 0,
+              "surveyRead": 36,
+              "hiddenChecks": 759,
+              "hiddenFailures": 0
+            }
+          },
+          {
+            "iteration": 2,
+            "turns": [
+              {
+                "requests": 5,
+                "requestBytes": 80373,
+                "reads": 37
+              },
+              {
+                "requests": 1,
+                "requestBytes": 25562,
+                "reads": 0
+              },
+              {
+                "requests": 11,
+                "requestBytes": 395689,
+                "reads": 32
+              },
+              {
+                "requests": 5,
+                "requestBytes": 236244,
+                "reads": 5
+              },
+              {
+                "requests": 6,
+                "requestBytes": 320172,
+                "reads": 7
+              },
+              {
+                "requests": 3,
+                "requestBytes": 177121,
+                "reads": 0
+              }
+            ],
+            "passed": false,
+            "followed": true,
+            "permissions": 99,
+            "scripts": 0,
+            "childCalls": 0,
+            "checks": {
+              "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+              "sqlRead": 36,
+              "edges": 34,
+              "rules": 0,
+              "surveyRead": 36,
+              "hiddenChecks": 759,
+              "hiddenFailures": 0
+            }
+          }
+        ]
+      }
+    },
+    "staged": {
+      "survey": {
+        "whole": {
+          "tasks": 2,
+          "passed": 2,
+          "requests": 10,
+          "requestBytes": 130348,
+          "toolCalls": 116,
+          "childCalls": 108,
+          "scripts": 6,
+          "permissions": 110,
+          "violations": 0
+        },
+        "investigation": {
+          "requests": 10,
+          "requestBytes": 130348,
+          "reads": 110
+        },
+        "runs": [
+          {
+            "iteration": 1,
+            "turns": [
+              {
+                "requests": 3,
+                "requestBytes": 33962,
+                "reads": 37
+              },
+              {
+                "requests": 2,
+                "requestBytes": 31212,
+                "reads": 18
+              }
+            ],
+            "passed": true,
+            "followed": true,
+            "permissions": 55,
+            "scripts": 3,
+            "childCalls": 54,
+            "checks": {
+              "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+              "sqlRead": 36,
+              "edges": 36,
+              "rules": 6,
+              "surveyRead": 36
+            }
+          },
+          {
+            "iteration": 2,
+            "turns": [
+              {
+                "requests": 3,
+                "requestBytes": 33962,
+                "reads": 37
+              },
+              {
+                "requests": 2,
+                "requestBytes": 31212,
+                "reads": 18
+              }
+            ],
+            "passed": true,
+            "followed": true,
+            "permissions": 55,
+            "scripts": 3,
+            "childCalls": 54,
+            "checks": {
+              "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+              "sqlRead": 36,
+              "edges": 36,
+              "rules": 6,
+              "surveyRead": 36
+            }
+          }
+        ]
+      },
+      "journey": {
+        "whole": {
+          "tasks": 2,
+          "passed": 2,
+          "requests": 60,
+          "requestBytes": 1950216,
+          "toolCalls": 240,
+          "childCalls": 108,
+          "scripts": 6,
+          "permissions": 234,
+          "violations": 0
+        },
+        "investigation": {
+          "requests": 10,
+          "requestBytes": 129368,
+          "reads": 110
+        },
+        "runs": [
+          {
+            "iteration": 1,
+            "turns": [
+              {
+                "requests": 3,
+                "requestBytes": 33668,
+                "reads": 37
+              },
+              {
+                "requests": 2,
+                "requestBytes": 31016,
+                "reads": 18
+              },
+              {
+                "requests": 11,
+                "requestBytes": 299443,
+                "reads": 32
+              },
+              {
+                "requests": 5,
+                "requestBytes": 192474,
+                "reads": 5
+              },
+              {
+                "requests": 6,
+                "requestBytes": 267648,
+                "reads": 7
+              },
+              {
+                "requests": 3,
+                "requestBytes": 150859,
+                "reads": 0
+              }
+            ],
+            "passed": true,
+            "followed": true,
+            "permissions": 117,
+            "scripts": 3,
+            "childCalls": 54,
+            "checks": {
+              "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+              "sqlRead": 36,
+              "edges": 36,
+              "rules": 6,
+              "surveyRead": 36,
+              "hiddenChecks": 759,
+              "hiddenFailures": 0
+            }
+          },
+          {
+            "iteration": 2,
+            "turns": [
+              {
+                "requests": 3,
+                "requestBytes": 33668,
+                "reads": 37
+              },
+              {
+                "requests": 2,
+                "requestBytes": 31016,
+                "reads": 18
+              },
+              {
+                "requests": 11,
+                "requestBytes": 299443,
+                "reads": 32
+              },
+              {
+                "requests": 5,
+                "requestBytes": 192474,
+                "reads": 5
+              },
+              {
+                "requests": 6,
+                "requestBytes": 267648,
+                "reads": 7
+              },
+              {
+                "requests": 3,
+                "requestBytes": 150859,
+                "reads": 0
+              }
+            ],
+            "passed": true,
+            "followed": true,
+            "permissions": 117,
+            "scripts": 3,
+            "childCalls": 54,
+            "checks": {
+              "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+              "sqlRead": 36,
+              "edges": 36,
+              "rules": 6,
+              "surveyRead": 36,
+              "hiddenChecks": 759,
+              "hiddenFailures": 0
+            }
+          }
+        ]
+      }
+    }
+  },
+  "instructionLimit": {
+    "serial": [
+      {
+        "childCalls": 10,
+        "scripts": 1,
+        "rules": 0,
+        "status": "Sandbox instruction limit exceeded. Check what already ran before retrying. Reduce the work or split independent reads into smaller scripts. Do not repeat completed writes."
+      },
+      {
+        "childCalls": 10,
+        "scripts": 1,
+        "rules": 0,
+        "status": "Sandbox instruction limit exceeded. Check what already ran before retrying. Reduce the work or split independent reads into smaller scripts. Do not repeat completed writes."
+      }
+    ],
+    "batch": [
+      {
+        "childCalls": 36,
+        "scripts": 1,
+        "rules": 0,
+        "status": "Sandbox instruction limit exceeded. Check what already ran before retrying. Reduce the work or split independent reads into smaller scripts. Do not repeat completed writes."
+      },
+      {
+        "childCalls": 36,
+        "scripts": 1,
+        "rules": 0,
+        "status": "Sandbox instruction limit exceeded. Check what already ran before retrying. Reduce the work or split independent reads into smaller scripts. Do not repeat completed writes."
+      }
+    ],
+    "split": [
+      {
+        "childCalls": 36,
+        "scripts": 6,
+        "rules": 6,
+        "status": "ok"
+      },
+      {
+        "childCalls": 36,
+        "scripts": 6,
+        "rules": 6,
+        "status": "ok"
+      }
+    ]
+  },
+  "firstRequest": {
+    "before": {
+      "mode": "simulated",
+      "full": {
+        "count": 16,
+        "toolBytes": 6150,
+        "requestBytes": 9136
+      },
+      "deferred": {
+        "count": 14,
+        "toolBytes": 5521,
+        "requestBytes": 8507
+      },
+      "uses": {
+        "web_search": {
+          "full": {
+            "requests": 2,
+            "bytes": 18479
+          },
+          "deferred": {
+            "requests": 3,
+            "bytes": 27039
+          }
+        },
+        "web_fetch": {
+          "full": {
+            "requests": 2,
+            "bytes": 18493
+          },
+          "deferred": {
+            "requests": 3,
+            "bytes": 26611
+          }
+        },
+        "update_project_map": {
+          "full": {
+            "requests": 2,
+            "bytes": 18510
+          },
+          "deferred": {
+            "requests": 3,
+            "bytes": 26968
+          }
+        }
+      },
+      "commonSystemBytes": 118
+    },
+    "after": {
+      "mode": "simulated",
+      "full": {
+        "count": 16,
+        "toolBytes": 6187,
+        "requestBytes": 9026
+      },
+      "deferred": {
+        "count": 14,
+        "toolBytes": 5558,
+        "requestBytes": 8397
+      },
+      "uses": {
+        "web_search": {
+          "full": {
+            "requests": 2,
+            "bytes": 18259
+          },
+          "deferred": {
+            "requests": 3,
+            "bytes": 26709
+          }
+        },
+        "web_fetch": {
+          "full": {
+            "requests": 2,
+            "bytes": 18273
+          },
+          "deferred": {
+            "requests": 3,
+            "bytes": 26281
+          }
+        },
+        "update_project_map": {
+          "full": {
+            "requests": 2,
+            "bytes": 18290
+          },
+          "deferred": {
+            "requests": 3,
+            "bytes": 26638
+          }
+        }
+      },
+      "commonSystemBytes": 2052
+    }
+  },
+  "largeWindow": {
+    "summary": "scripted",
+    "usage": "estimated",
+    "test": "131072-token window: 10 raw reads, one automatic checkpoint. Peak request estimate 66164, retained 16748. Labels and prefix verified on resume."
+  }
+}

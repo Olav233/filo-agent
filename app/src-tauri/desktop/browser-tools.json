@@ -112,7 +112,7 @@
   },
   {
     "name": "screenshot",
-    "description": "Capture the viewport, full page or one element",
+    "description": "Check visual details. Prefer snapshot for reading and interaction. Defaults to the viewport. Choose at most one of full_page (overview), ref (element), or clip (detail).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -124,6 +124,18 @@
         },
         "full_page": {
           "type": "boolean"
+        },
+        "clip": {
+          "type": "object",
+          "description": "Detail region in document CSS pixels from the page top-left, independent of scroll and preview scale.",
+          "properties": {
+            "x": { "type": "integer", "minimum": 0 },
+            "y": { "type": "integer", "minimum": 0 },
+            "width": { "type": "integer", "minimum": 1, "maximum": 2000 },
+            "height": { "type": "integer", "minimum": 1, "maximum": 2000 }
+          },
+          "required": ["x", "y", "width", "height"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -271,7 +283,7 @@
   },
   {
     "name": "viewport",
-    "description": "Set a preset or explicit viewport dimensions",
+    "description": "Use mobile, tablet, desktop or explicit dimensions only for viewport testing. Restore the window size with preset auto after testing.",
     "inputSchema": {
       "type": "object",
       "properties": {

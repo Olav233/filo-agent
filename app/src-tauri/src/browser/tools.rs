@@ -183,14 +183,14 @@ async fn locate_action(p: &Page, a: &V) -> Res<String> {
                 "type",
                 &target,
                 &json!({"clear":true,"text":string(a, "text")?}),
+                &doc,
             )
             .await
         } else {
-            act(p, "click", &target, &json!({})).await
+            act(p, "click", &target, &json!({}), &doc).await
         };
         let _ = cdp::<rt::ReleaseObjectGroupParams>(p, json!({"objectGroup":"filo-browser"})).await;
         result?;
-        settle(p, &doc).await?;
     }
     Ok(format!(
         "{} {}",
@@ -377,10 +377,15 @@ impl Session {
                     .await
                     .map_err(err)?
             } else {
-                let p = self.browser.new_page("about:blank").await.map_err(err)?;
+                let p = self
+                    .browser
+                    .new_page(new_tab(self.headless))
+                    .await
+                    .map_err(err)?;
                 self.owners.claim(p.target_id().inner(), owner)?;
                 p
             };
+            self.last_tab = Some(p.target_id().clone());
             self.monitor(&p).await?;
             self.snapshots.remove(p.target_id().inner());
             let res = timeout(Duration::from_secs(10), async {
@@ -422,6 +427,7 @@ impl Session {
             .await
             .map_err(err)?;
         let first = header(&p).await?;
+        self.last_tab = Some(p.target_id().clone());
         self.monitor(&p).await?;
         if (matches!(
             tool,
@@ -438,6 +444,12 @@ impl Session {
             }
             "console" | "network" => {
                 self.monitors[id].read(tool, a["level"].as_str().unwrap_or("error"))?
+            }
+            "viewport" if a["preset"] == "auto" => {
+                use chromiumoxide::cdp::browser_protocol::emulation::*;
+                cdp::<ClearDeviceMetricsOverrideParams>(&p, json!({})).await?;
+                cdp::<SetTouchEmulationEnabledParams>(&p, json!({"enabled":false})).await?;
+                "已恢复跟随窗口大小".into()
             }
             "viewport" => {
                 use chromiumoxide::cdp::browser_protocol::emulation::*;
@@ -577,20 +589,29 @@ impl Session {
                 format!("{}\n{lines}", title(&p).await?)
             }
             "screenshot" => {
+                let full = a["full_page"] == true;
+                let region = a.get("clip");
+                if usize::from(full)
+                    + usize::from(region.is_some())
+                    + usize::from(a.get("ref").is_some())
+                    > 1
+                {
+                    return Err("整页、元素和局部截图只能选择一种".into());
+                }
+                let m = cdp::<GetLayoutMetricsParams>(&p, json!({})).await?;
+                let layout = &m["cssLayoutViewport"];
+                let beyond = full || region.is_some() || a["ref"].is_number();
                 let clip = if a["ref"].is_number() {
                     let it = self.item(&p, a).await?;
                     let rect = rect(&p, it.backend).await?;
-                    let m = cdp::<GetLayoutMetricsParams>(&p, json!({})).await?;
-                    let v = &m["cssLayoutViewport"];
-                    json!({"x":rect.0+v["pageX"].as_f64().unwrap_or(0.),"y":rect.1+v["pageY"].as_f64().unwrap_or(0.),"width":rect.2,"height":rect.3})
+                    json!({"x":rect.0+layout["pageX"].as_f64().unwrap_or(0.),"y":rect.1+layout["pageY"].as_f64().unwrap_or(0.),"width":rect.2,"height":rect.3})
+                } else if let Some(region) = region {
+                    detail_clip(region, &m["cssContentSize"])?
+                } else if full {
+                    m["cssContentSize"].clone()
                 } else {
-                    let m = cdp::<GetLayoutMetricsParams>(&p, json!({})).await?;
-                    if a["full_page"] == true {
-                        m["cssContentSize"].clone()
-                    } else {
-                        let v = &m["cssVisualViewport"];
-                        json!({"x":v["pageX"],"y":v["pageY"],"width":v["clientWidth"],"height":v["clientHeight"]})
-                    }
+                    let v = &m["cssVisualViewport"];
+                    json!({"x":v["pageX"],"y":v["pageY"],"width":v["clientWidth"],"height":v["clientHeight"]})
                 };
                 let height = clip["height"].as_f64().ok_or("截图高度无效")?;
                 let width = clip["width"].as_f64().ok_or("截图宽度无效")?;
@@ -601,18 +622,41 @@ impl Session {
                     .await?
                     .as_f64()
                     .unwrap_or(1.);
-                let scale = (1600. / (width * dpr)).min(1.);
-                let cap = height.min(10000.).min(10000. / (scale * dpr));
+                // Keep the whole page in the capture. A document clip can revisit
+                // details even beyond the old 10,000 CSS pixel cutoff.
+                let max_width = if region.is_some() { 2000. } else { 1600. };
+                let scale = (max_width / (width * dpr))
+                    .min(10000. / (height * dpr))
+                    .min(1.);
                 let mut clip = clip;
                 clip["scale"] = json!(scale);
-                clip["height"] = json!(cap);
+                // Chrome may resize the layout viewport for an offscreen capture,
+                // clamping a scrolled page even after it restores the device metrics.
+                let origin = if beyond { Some(frame(&p).await?) } else { None };
                 let shot = cdp::<CaptureScreenshotParams>(
                     &p,
-                    json!({"format":"jpeg","quality":80,"clip":clip,"captureBeyondViewport":true}),
+                    json!({"format":"jpeg","quality":80,"clip":clip,"captureBeyondViewport":beyond}),
                 )
-                .await?;
-                let note = if cap < height {
-                    format!("\n已在页面高度 {} 像素处截断", cap.floor())
+                .await;
+                if let Some(origin) = origin
+                    && frame(&p).await? == origin
+                {
+                    let x = layout["pageX"].as_f64().ok_or(STALE)?;
+                    let y = layout["pageY"].as_f64().ok_or(STALE)?;
+                    let restore = format!(
+                        "(() => {{
+                            if (Math.abs(scrollX - {x}) >= 1 || Math.abs(scrollY - {y}) >= 1)
+                                scrollTo({{left:{x}, top:{y}, behavior:'instant'}});
+                            return true;
+                        }})()"
+                    );
+                    eval(&p, &restore).await?;
+                }
+                let shot = shot?;
+                let note = if full {
+                    format!(
+                        "\n整页概览，文档 {width} × {height} CSS 像素。查看细节请用 ref 或 clip（从页面左上角算起的 x、y、width、height）。"
+                    )
                 } else {
                     String::new()
                 };
@@ -623,18 +667,39 @@ impl Session {
             "click" | "type" => {
                 let it = self.action_item(&p, a).await?;
                 let doc = frame(&p).await?;
-                let r = act(&p, tool, &it, a).await;
+                let r = act(&p, tool, &it, a, &doc).await;
                 let _ =
                     cdp::<rt::ReleaseObjectGroupParams>(&p, json!({"objectGroup":"filo-browser"}))
                         .await;
                 r?;
-                settle(&p, &doc).await?;
                 return Ok(text(format!("{}\n已操作 {}", header(&p).await?, it.label)));
             }
             _ => return Err("未知浏览器工具".into()),
         };
         Ok(text(format!("{first}\n{body}")))
     }
+}
+fn detail_clip(region: &V, page: &V) -> Res<V> {
+    let value = |field: &str| {
+        region[field]
+            .as_u64()
+            .ok_or("局部截图需要非负整数坐标和尺寸")
+    };
+    let (x, y) = (value("x")?, value("y")?);
+    let (w, h) = (value("width")?, value("height")?);
+    if !(1..=2000).contains(&w) || !(1..=2000).contains(&h) {
+        return Err("局部截图宽高应为 1 到 2000 CSS 像素".into());
+    }
+    let remaining = |field: &str, from: u64| {
+        let end = page[field].as_f64().unwrap_or_default().ceil() as u64;
+        end.saturating_sub(from)
+    };
+    let width = w.min(remaining("width", x));
+    let height = h.min(remaining("height", y));
+    if width == 0 || height == 0 {
+        return Err("局部截图起点超出文档范围".into());
+    }
+    Ok(json!({"x":x,"y":y,"width":width,"height":height}))
 }
 async fn rect(p: &Page, id: i64) -> Res<(f64, f64, f64, f64)> {
     let b = cdp::<GetBoxModelParams>(p, json!({"backendNodeId":id})).await?;
@@ -658,7 +723,7 @@ async fn rect(p: &Page, id: i64) -> Res<(f64, f64, f64, f64)> {
 const PASSWORD: &str =
     "不能代填密码。请用 ask_user（或直接告诉用户）请用户在浏览器里自己登录，登录后再继续";
 const FILE: &str = "暂不支持上传文件，请让用户手动完成这一步";
-async fn act(p: &Page, tool: &str, it: &tree::Item, a: &V) -> Res<()> {
+async fn act(p: &Page, tool: &str, it: &tree::Item, a: &V, doc: &(String, String)) -> Res<()> {
     let backend = it.backend;
     let id = obj(p, backend).await?;
     let kind = invoke(
@@ -685,12 +750,28 @@ async fn act(p: &Page, tool: &str, it: &tree::Item, a: &V) -> Res<()> {
         if a["submit"] == true {
             key(p, "Enter", 0).await?;
         }
-        return Ok(());
+        return settle(p, doc).await;
+    }
+    // In a hidden tab Chrome can acknowledge input without delivering it until
+    // the document has painted. Request one pixel before hit testing, never
+    // activate the tab, and discard the result without adding it to history.
+    if eval(p, "document.hidden").await? == true {
+        cdp::<CaptureScreenshotParams>(
+            p,
+            json!({"format":"jpeg","quality":1,"captureBeyondViewport":false,
+                "clip":{"x":0,"y":0,"width":1,"height":1,"scale":1}}),
+        )
+        .await?;
     }
     cdp::<ScrollIntoViewIfNeededParams>(p, json!({"backendNodeId":backend})).await?;
     let (x, y, w, h) = rect(p, backend).await?;
     let (x, y) = ((x + w / 2.).round() as i64, (y + h / 2.).round() as i64);
-    let hit = cdp::<GetNodeForLocationParams>(p, json!({"x":x,"y":y})).await?;
+    // DOM hit testing uses document coordinates. Mouse events use viewport coordinates.
+    let metrics = cdp::<GetLayoutMetricsParams>(p, json!({})).await?;
+    let layout = &metrics["cssLayoutViewport"];
+    let doc_x = x + layout["pageX"].as_i64().ok_or(STALE)?;
+    let doc_y = y + layout["pageY"].as_i64().ok_or(STALE)?;
+    let hit = cdp::<GetNodeForLocationParams>(p, json!({"x":doc_x,"y":doc_y})).await?;
     let other = hit["backendNodeId"].as_i64().ok_or(STALE)?;
     if other != backend {
         let actual = obj(p, other).await?;
@@ -713,7 +794,14 @@ async fn act(p: &Page, tool: &str, it: &tree::Item, a: &V) -> Res<()> {
             ));
         }
     }
-    for count in 1..=if a["double"] == true { 2 } else { 1 } {
+    let double = a["double"] == true;
+    let checkbox = "function(){return this.isConnected && this.tagName==='INPUT' && this.type==='checkbox' ? this.checked : null}";
+    let before = if !double && kind == "checkbox" {
+        invoke(p, &id, checkbox, json!([])).await?.as_bool()
+    } else {
+        None
+    };
+    for count in 1..=if double { 2 } else { 1 } {
         for ty in ["mousePressed", "mouseReleased"] {
             cdp::<DispatchMouseEventParams>(
                 p,
@@ -721,6 +809,17 @@ async fn act(p: &Page, tool: &str, it: &tree::Item, a: &V) -> Res<()> {
             )
             .await?;
         }
+    }
+    settle(p, doc).await?;
+    // Never retry a click: a page may cancel the toggle or handle it itself.
+    if let Some(checked) = before
+        && frame(p).await?.0 == doc.0
+        && invoke(p, &id, checkbox, json!([])).await?.as_bool() == Some(checked)
+    {
+        let state = if checked { "已选中" } else { "未选中" };
+        return Err(format!(
+            "点击后复选框状态未变化，仍为{state}。请检查页面状态。"
+        ));
     }
     Ok(())
 }
@@ -762,6 +861,7 @@ mod live {
             let profile = tempfile::tempdir().unwrap();
             let exe = std::env::var("FILO_TEST_BROWSER").expect("browser executable path");
             let cfg = BrowserConfig::builder()
+                .viewport(None)
                 .disable_default_args()
                 .args(["no-first-run", "no-default-browser-check"])
                 .chrome_executable(exe)
@@ -781,6 +881,9 @@ mod live {
                 observed: HashSet::new(),
                 monitors: HashMap::new(),
                 browser,
+                profile: profile.path().to_owned(),
+                headless: false,
+                last_tab: None,
                 owners: Owners::default(),
                 disconnected: Arc::new(AtomicBool::new(false)),
                 snapshots: HashMap::new(),

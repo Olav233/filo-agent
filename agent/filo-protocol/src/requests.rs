@@ -63,6 +63,7 @@ methods!(Command, CommandResult;
     ThreadCompact(ThreadCompactParams) => Value = "thread/compact",
     ThreadExport(ThreadExportParams) => String = "thread/export",
     ThreadStats(ThreadParams) => Value = "thread/stats",
+    ThreadAppend(ThreadAppendParams) => Value = "thread/append",
     ThreadConfigure(ThreadConfigureParams) => Value = "thread/configure",
     ThreadMcpConfigure(ThreadMcpConfigureParams) => Vec<McpServerStatus> = "thread/mcp/configure",
     ThreadMcpReconnect(ThreadMcpReconnectParams) => McpServerStatus = "thread/mcp/reconnect",
@@ -338,7 +339,18 @@ pub struct TurnStartParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub behavior: Option<TurnBehavior>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_turn_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback: Option<TurnFallback>,
+}
+
+/// Records a user message in an idle thread without running the model; the model sees it with
+/// the next turn. The core uses it to file a project report in its hub thread.
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadAppendParams {
+    pub thread_id: String,
+    pub input: Vec<InputPart>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -378,8 +390,6 @@ pub struct ShellRunParams {
 pub struct ToolPermissionParams {
     pub thread_id: String,
     pub tool_call_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_tool_call_id: Option<String>,
     pub tool: String,
     pub kind: ToolKind,
     pub input: JsonObject,

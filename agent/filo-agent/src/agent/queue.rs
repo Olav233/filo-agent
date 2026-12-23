@@ -53,8 +53,14 @@ impl TurnQueue {
         next.map(|input| (input, state.snapshot()))
     }
 
-    pub(super) fn has_steering(&self) -> bool {
-        !self.0.lock().unwrap().steering.is_empty()
+    pub(super) fn skip_batch(&self, completed_batch: bool) -> bool {
+        let state = self.0.lock().unwrap();
+        // A targeted correction may arrive during generation, before even
+        // the first tool has started. Preserve ordinary chat's batch policy.
+        state
+            .steering
+            .iter()
+            .any(|input| completed_batch || input.expected_turn_id.is_some())
     }
 
     pub(super) fn set_seed(&self, source: Option<SeedSource>) {

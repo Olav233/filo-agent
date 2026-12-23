@@ -1,6 +1,7 @@
 //! Model providers adapt their wire formats into the same stream events.
 
 mod completions;
+mod media;
 mod provider_stream;
 mod request;
 mod stream;

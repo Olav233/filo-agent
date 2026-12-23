@@ -2,12 +2,13 @@
 import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { presetModels, nativeFormats, resolveProviderUrl, supportsProviderLogin, isCopilotEndpoint } from "../lib/providerPresets.js";
+import { hasOnlineModels, serviceOf, updateModels } from "../lib/modelCatalog.js";
 import Icon from "./Icon.vue";
 import UiSelect from "./UiSelect.vue";
 import { state, navigationBusy, updateProviders, testProviderModel, toast } from "../lib/store.js";
 import { saveProvider, deleteProvider } from "../lib/pi.js";
 import {
-  core, coreDesktop, coreAuthorizeProvider, coreCancelProviderLogin, coreRemoveProvider, coreSaveProvider, coreSelectProvider, coreSignOutProvider, coreTestProviderModel, coreToast,
+  core, coreDesktop, coreAuthorizeProvider, coreCancelProviderLogin, coreOnlineModels, coreRemoveProvider, coreSaveProvider, coreSelectProvider, coreSignOutProvider, coreTestProviderModel, coreToast,
 } from "../lib/coreDesktop.js";
 
 // Presets and custom services use the same revision-checked save path.
@@ -128,6 +129,38 @@ function editCore(provider) {
     models:models.map(model => ({ ...model, uid:crypto.randomUUID() })),
   };
   original.value = JSON.stringify(payload());
+  online.value = null;
+  if (preset) void fetchModels();
+}
+// Adding a built-in provider starts from the bundled list and brings it up to date at once. For a
+// saved one the user asks, sees what changes, and saves it.
+const online = ref(null);
+const service = computed(() => {
+  const id = coreDesktop && (props.preset?.service || serviceOf(props.provider));
+  return hasOnlineModels(id) ? id : "";
+});
+function fetchModels() {
+  if (!service.value || online.value?.busy) return;
+  const target = form.value, state = { busy:true, note:"", failed:false };
+  online.value = state;
+  const own = () => !disposed && form.value === target;
+  state.done = coreOnlineModels(service.value).then(list => {
+    if (!own()) return;
+    const clean = !configDirty.value;
+    const { models, added, removed } = updateModels({
+      service:service.value, api:target.api, baseUrl:target.baseUrl.trim().replace(/\/+$/, ""), models:target.models,
+      mixed:props.provider ? target.models.some(m => m.api) : !!props.preset?.mixed && routeId.value === "auto",
+    }, list);
+    target.models = models.map(model => model.uid ? model : { ...model, uid:crypto.randomUUID() });
+    if (!props.provider) { if (clean) original.value = JSON.stringify(payload()); return; }
+    const names = added.slice(0, 3).map(model => model.name).join(tr('、'));
+    online.value.note = [
+      added.length > 3 ? tr('新增 {0} 等 {1} 个', names, added.length) : added.length && tr('新增 {0}', names),
+      removed.length && tr('移除已下线的 {0} 个', removed.length),
+    ].filter(Boolean).join(tr('，')) + (added.length || removed.length ? tr('，保存后生效') : tr('已是最新'));
+  }).catch(e => {
+    if (own()) Object.assign(online.value, { failed:true, note:props.provider ? tr(e?.message || String(e)) : tr('没能获取最新模型，先用内置列表') });
+  }).finally(() => { if (own()) online.value.busy = false; });
 }
 function changeRoute(id) {
   if (props.provider || id === routeId.value || !routeChoices.value.some(p => p.value === id)) return;
@@ -202,6 +235,8 @@ async function save(authorize = false) {
     if (saving.value || core.settingsLoading || stale.value || (!authorize && missingCredential.value)) return;
     error.value = ""; saving.value = true; emit("saving", true);
     try {
+      await online.value?.done;
+      if (disposed) return;
       if (authorize) attempt.value = { id:crypto.randomUUID(), started:false, cancelled:false };
       const result = authorize
         ? await coreAuthorizeProvider(corePayload(), attempt.value)
@@ -314,11 +349,14 @@ async function test(model) {
       <button v-if="builtIn && advanced" type="button" class="advanced" :aria-expanded="advanced" :disabled="changedPreset" @click="advanced = false">
         <Icon name="chevron" :size="12"/>{{ tr('高级设置') }}
       </button>
+      <div v-if="details || service" class="models-head">
+        <h5>{{ tr('模型') }} <span>{{ form.models.length }}</span></h5>
+        <span v-if="online?.busy || online?.note" class="online" :class="{ failed:online.failed }" role="status">{{ online.busy ? tr('正在获取最新模型…') : online.note }}</span>
+        <span v-else class="grow"></span>
+        <button v-if="service && (provider || online?.failed)" class="btn quiet" type="button" :disabled="online?.busy || stale" @click="fetchModels"><Icon name="refresh" :size="12"/>{{ online?.failed ? tr('重试') : tr('更新模型列表') }}</button>
+        <button v-if="details" class="btn quiet" type="button" @click="addModel"><Icon name="plus" :size="12"/>{{ tr('添加模型') }}</button>
+      </div>
       <template v-if="details">
-        <div class="models-head">
-          <h5>{{ tr('模型') }} <span>{{ form.models.length }}</span></h5>
-          <button class="btn quiet" type="button" @click="addModel"><Icon name="plus" :size="12"/>{{ tr('添加模型') }}</button>
-        </div>
         <input v-if="coreDesktop && (form.models.length > 12 || query)" v-model="query" class="input catalog-filter" type="search" :placeholder="tr('筛选此供应商的模型')" :aria-label="tr('筛选此供应商的模型')"/>
         <p v-if="query && !filtered.length">{{ tr('没有匹配的模型') }}</p>
         <div v-for="{m,i} in visible" :key="m.uid" class="model" :class="{ off:!m.enabled }">
@@ -392,10 +430,12 @@ fieldset { min-width:0;border:0;margin:0;padding:0; }
 .key-field { display:flex;align-items:center;position:relative; } .key-field .input { padding-right:48px; }
 .key-field button { position:absolute;right:8px;font-size:11.5px;color:var(--fg-2); } .key-field button:disabled { opacity:.4; }
 
-.models-head { display:flex;align-items:center;justify-content:space-between;margin:20px 0 8px;padding-top:16px;border-top:1px solid var(--line); }
+.models-head { display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:20px 0 8px;padding-top:16px;border-top:1px solid var(--line); }
 h5 { margin:0;font-size:13px;font-weight:600; }
 h5 span { margin-left:4px;padding:0 6px;border-radius:9px;background:var(--bg-soft);color:var(--fg-2);font-size:11px;font-weight:500; }
-.models-head .btn { height:26px;padding:0 8px;font-size:12px; }
+.models-head .btn { flex:none;height:26px;padding:0 8px;font-size:12px; }
+.online { flex:1 1 180px;min-width:0;color:var(--fg-3);font-size:12px;overflow-wrap:anywhere; }
+.online.failed { color:var(--err); }
 .model { padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-elev); }
 .model + .model { margin-top:8px; }
 .model.off .fields,.model.off .model-id { opacity:.55; }

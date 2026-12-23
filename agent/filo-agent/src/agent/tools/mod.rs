@@ -1,14 +1,18 @@
 mod bash;
+mod feedback;
 mod files;
 mod host;
 pub(crate) mod mcp;
 mod output;
 mod permission;
-mod ptc;
+mod repeated;
+mod reuse;
 mod search;
 mod shell_paths;
 
 pub(super) use bash::run_user_shell;
+pub(super) use feedback::Feedback;
+pub(super) use reuse::Reuse;
 
 use std::{
     io,
@@ -19,9 +23,10 @@ use std::{
 use filo_llm::{Image, ToolCall, ToolDefinition};
 use filo_protocol::{
     events::{FileChange, NotificationBody, ToolCompleted, ToolStarted, TurnEvent},
-    types::{HostTool, ToolKind, ToolOutput},
+    types::{HostTool, ModelRef, ToolKind, ToolOutput},
 };
 use filo_session::{Journal, index::content_text};
+use futures_util::future::join_all;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -82,7 +87,8 @@ impl Builtin {
         let (description, properties, required) = match self {
             Self::Read => (
                 "Read text from a file using its path and optional line range.",
-                json!({"path":path,"offset":{"type":"integer","minimum":1,"description":"Starting line, 1-indexed"},"limit":positive}),
+                json!({"path":path,"offset":{"type":"integer","minimum":1,"description":"Starting line, 1-indexed"},"limit":positive,
+                    "forceFull":{"type":"boolean","description":"Return the requested range even if already visible. Normal size limits apply."}}),
                 vec!["path"],
             ),
             Self::Write => (
@@ -115,8 +121,8 @@ impl Builtin {
                 vec!["pattern"],
             ),
             Self::History => (
-                "Search this conversation's original messages, or read one result by entry ID. Use an offset to page through large entries.",
-                json!({"query":string,"entryId":string,"offset":{"type":"integer","minimum":0}}),
+                "Search or page by entryId. results=true: list or get by ID/path.",
+                json!({"query":string,"entryId":string,"results":{"type":"boolean"},"path":string,"offset":{"type":"integer","minimum":0}}),
                 vec![],
             ),
             Self::List => (
@@ -137,7 +143,7 @@ pub(super) struct Tools {
     enabled: Vec<Builtin>,
     disabled: Vec<Builtin>,
     permission_kinds: Vec<ToolKind>,
-    ptc: bool,
+    pub(super) repeat_failure_threshold: u32,
     scratch: Arc<tempfile::TempDir>,
     host: Arc<host::HostTools>,
     mcp: mcp::McpTools,
@@ -146,19 +152,19 @@ pub(super) struct Tools {
 
 #[derive(Clone)]
 pub(super) struct ToolRun<'a> {
+    pub model: &'a ModelRef,
     pub connection: &'a Connection,
     pub turn: &'a TurnEvent,
     pub cwd: &'a Path,
     pub cancel: watch::Receiver<bool>,
     pub journal: &'a Journal,
-    pub parent_tool_call_id: Option<&'a str>,
+    pub reuse: &'a Reuse,
 }
 
 impl Tools {
     pub(super) fn new(
         enabled: Option<Vec<String>>,
         permission_kinds: Vec<ToolKind>,
-        ptc: bool,
     ) -> io::Result<Self> {
         let enabled = match enabled {
             Some(names) => {
@@ -181,7 +187,7 @@ impl Tools {
             enabled,
             disabled: Vec::new(),
             permission_kinds,
-            ptc,
+            repeat_failure_threshold: 2,
             scratch: Arc::new(scratch),
             host: Arc::new(host::HostTools::new(Vec::new())?),
             mcp: Default::default(),
@@ -251,6 +257,7 @@ impl Tools {
     }
 
     pub(super) fn copy_extensions(&mut self, source: &Self) {
+        self.repeat_failure_threshold = source.repeat_failure_threshold;
         self.host = Arc::clone(&source.host);
         self.copy_mcp(source);
         self.skills = Arc::clone(&source.skills);
@@ -265,8 +272,8 @@ impl Tools {
         self.host.specs()
     }
 
-    pub(super) fn host_prompt(&self) -> String {
-        self.host.prompt()
+    pub(super) fn host_prompt(&self, model: &ModelRef) -> String {
+        self.host.prompt(model)
     }
 
     pub(super) fn is_host(&self, name: &str) -> bool {
@@ -275,10 +282,6 @@ impl Tools {
 
     pub(super) fn names(&self) -> Vec<String> {
         self.enabled.iter().map(|tool| tool.name().into()).collect()
-    }
-
-    pub(super) fn ptc_enabled(&self) -> bool {
-        self.ptc
     }
 
     pub(super) fn defer_declarations(&mut self, requested: &Self) {
@@ -315,20 +318,12 @@ impl Tools {
         self.permission_kinds = kinds;
     }
 
-    pub(super) fn definitions(&self) -> Vec<ToolDefinition> {
+    pub(super) fn definitions(&self, model: &ModelRef) -> Vec<ToolDefinition> {
         self.enabled
             .iter()
             .map(|tool| tool.definition())
-            .chain(self.host.definitions())
+            .chain(self.host.definitions(model))
             .chain(self.mcp.definitions().iter().cloned())
-            .chain(self.ptc.then(|| {
-                ptc::definition(
-                    &self.enabled,
-                    self.mcp.browser_page(),
-                    self.mcp.desktop(),
-                    self.mcp.script_api(),
-                )
-            }))
             .collect()
     }
 
@@ -347,15 +342,20 @@ impl Tools {
             .find(|tool| tool.name() == name)
     }
 
-    pub(super) async fn run(&self, run: ToolRun<'_>, call: &ToolCall) -> io::Result<ToolExecution> {
-        if self.ptc && call.name == ptc::NAME {
-            self.started(&run, call).await?;
-            let result = ptc::execute(self, &run, call).await;
-            return self
-                .completed(&run, call, None, Vec::new(), None, result)
-                .await;
+    pub(super) async fn run_batch(
+        &self,
+        run: ToolRun<'_>,
+        calls: &[ToolCall],
+        feedback: &mut Feedback,
+    ) -> Vec<io::Result<ToolExecution>> {
+        let mut results = join_all(calls.iter().map(|call| self.run_tool(&run, call))).await;
+        for (call, result) in calls.iter().zip(&mut results) {
+            if let Ok(output) = result {
+                let hint = feedback.observe(output.observation);
+                feedback.finish(call, output, hint);
+            }
         }
-        self.run_tool(&run, call).await
+        results
     }
 
     async fn run_tool(&self, run: &ToolRun<'_>, call: &ToolCall) -> io::Result<ToolExecution> {
@@ -379,14 +379,40 @@ impl Tools {
         annotation: Option<String>,
         result: io::Result<Output>,
     ) -> io::Result<ToolExecution> {
+        let error_kind = result.as_ref().err().map(io::Error::kind);
         let mut output = result.unwrap_or_else(|error| Output {
             is_error: true,
             ..Output::text(error.to_string())
         });
+        let observation = if self.repeat_failure_threshold == 0 {
+            feedback::Observation::Other
+        } else {
+            feedback::observation(call, &paths, error_kind, &output, annotation.is_some())
+        };
         if let Some(change) = &mut output.change
             && let Some(path) = paths.first()
         {
             change.path.clone_from(path);
+        }
+        if !output.is_error
+            && let Some(path) = paths.first()
+        {
+            if let Some(stamp) = output.stamp.take()
+                && annotation.is_none()
+            {
+                output.details["filoWholeFile"] = json!(true);
+                output.details["filoReadPath"] = call.arguments["path"].clone();
+                if let Some(id) = run.reuse.register(
+                    path,
+                    stamp,
+                    &output.text,
+                    self.permission_kinds.contains(&ToolKind::Read),
+                ) {
+                    output.details["filoSources"] = json!([id]);
+                }
+            } else if output.change.is_some() {
+                run.reuse.written(path, output.saved.take());
+            }
         }
         let text = annotation.as_ref().map_or_else(
             || output.text.clone(),
@@ -403,6 +429,16 @@ impl Tools {
             details["kind"] = json!(kind);
             details["paths"] = json!(paths);
         }
+        if !output.is_error
+            && content.len() == 1
+            && super::dedup::large(&text)
+            && (matches!(
+                self.get(&call.name),
+                Some(Builtin::Read | Builtin::Grep | Builtin::Find | Builtin::List | Builtin::Bash)
+            ) || details["filoReadOnly"] == true)
+        {
+            details["filoDedup"] = json!(true);
+        }
         if let Some(change) = &output.change {
             details["fileChange"] = json!({
                 "path":change.path, "stats":{"add":change.add,"del":change.del},
@@ -414,7 +450,6 @@ impl Tools {
             .notify(&NotificationBody::ToolCompleted(ToolCompleted {
                 turn: run.turn.clone(),
                 tool_call_id: call.id.clone(),
-                parent_tool_call_id: run.parent_tool_call_id.map(str::to_owned),
                 tool: call.name.clone(),
                 result: ToolOutput {
                     content,
@@ -426,11 +461,10 @@ impl Tools {
             .await?;
         Ok(ToolExecution {
             text,
+            observation,
             images,
             is_error: output.is_error,
             record,
-            script_data: output.script_data,
-            desktop_state: output.desktop_state,
         })
     }
 
@@ -440,6 +474,13 @@ impl Tools {
         call: &ToolCall,
     ) -> (Vec<String>, Option<String>, io::Result<Output>) {
         if let Some(tool) = self.host.get(&call.name) {
+            if !tool.spec.supports(run.model) {
+                return (
+                    vec![],
+                    None,
+                    Err(io::Error::other("Tool unavailable for this model")),
+                );
+            }
             if let Err(error) = tool.validate(&Value::Object(call.arguments.clone())) {
                 return (vec![], None, Err(error));
             }
@@ -455,11 +496,7 @@ impl Tools {
             let result = self.perform(run, call, Action::Host).await;
             return (vec![], annotation, result);
         }
-        let script_kind = run
-            .parent_tool_call_id
-            .and_then(|_| ptc::available_remote(self, &call.name));
-        let script_mcp = run.parent_tool_call_id.is_some() && self.mcp.script_allows(&call.name);
-        if script_kind.is_some() || script_mcp || self.mcp.handles(&call.name) {
+        if self.mcp.handles(&call.name) {
             if mcp::McpTools::search_name(&call.name) {
                 let result = self.perform(run, call, Action::McpSearch).await;
                 return (vec![], None, result);
@@ -468,31 +505,7 @@ impl Tools {
                 Ok(value) => value,
                 Err(error) => return (vec![], None, Err(error)),
             };
-            if script_kind
-                .as_ref()
-                .is_some_and(|kind| kind != &tool.kind())
-            {
-                return (
-                    vec![],
-                    None,
-                    Err(io::Error::other("Script tool is unavailable")),
-                );
-            }
-            if run.parent_tool_call_id.is_some()
-                && script_kind.is_none()
-                && tool.kind() != ToolKind::Other
-            {
-                return (
-                    vec![],
-                    None,
-                    Err(io::Error::other(
-                        "Use the dedicated script interface for this tool",
-                    )),
-                );
-            }
-            let annotation = if run.parent_tool_call_id.is_some()
-                || self.permission_kinds.contains(&tool.kind())
-            {
+            let annotation = if self.permission_kinds.contains(&tool.kind()) {
                 let effective = tool.permission_call(call.id.clone());
                 match permission::ask(run, &effective, tool.kind(), &[]).await {
                     Ok(note) => note,
@@ -524,15 +537,14 @@ impl Tools {
             Ok(prepared) => prepared,
             Err(error) => return (vec![], None, Err(error)),
         };
-        let annotation =
-            if run.parent_tool_call_id.is_some() || self.permission_kinds.contains(&tool.kind()) {
-                match permission::ask(run, call, tool.kind(), &paths).await {
-                    Ok(annotation) => annotation,
-                    Err(error) => return (paths, None, Err(error)),
-                }
-            } else {
-                None
-            };
+        let annotation = if self.permission_kinds.contains(&tool.kind()) {
+            match permission::ask(run, call, tool.kind(), &paths).await {
+                Ok(annotation) => annotation,
+                Err(error) => return (paths, None, Err(error)),
+            }
+        } else {
+            None
+        };
         let result = self.perform(run, call, action).await;
         (paths, annotation, result)
     }
@@ -551,7 +563,13 @@ impl Tools {
             Action::McpSearch => self.mcp.search(&call.arguments),
             Action::History(args) => {
                 abort::check(&run.cancel)?;
-                history(run.journal, args)
+                if args.results {
+                    reuse::history(run.journal, run.cwd, run.reuse, args)
+                } else if args.path.is_some() {
+                    Err(io::Error::other("Use results=true with a path"))
+                } else {
+                    history(run.journal, args)
+                }
             }
             Action::Bash(args) => bash::execute(run, args, scratch, &call.id).await,
             Action::File {
@@ -570,7 +588,13 @@ impl Tools {
                     }
                     match action {
                         FileAction::Read(args) => {
-                            let output = files::read(&path,args,&cancel)?;
+                            let direct = std::fs::canonicalize(&cwd)
+                                .is_ok_and(|dir| path.starts_with(&dir) && dir.join(&given) == path);
+                            let mut output = files::read(&path,args,&cancel)?;
+                            // A redirected or external read is a historical snapshot only.
+                            if !direct {
+                                output.stamp = None;
+                            }
                             skills.record_read(&path);
                             Ok(output)
                         },
@@ -591,7 +615,6 @@ impl Tools {
             .notify(&NotificationBody::ToolStarted(ToolStarted {
                 turn: run.turn.clone(),
                 tool_call_id: call.id.clone(),
-                parent_tool_call_id: run.parent_tool_call_id.map(str::to_owned),
                 tool: call.name.clone(),
                 input: call.arguments.clone(),
             }))
@@ -675,6 +698,9 @@ fn path_text(path: &Path) -> io::Result<String> {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct HistoryArgs {
+    #[serde(default)]
+    results: bool,
+    path: Option<String>,
     entry_id: Option<String>,
     query: Option<String>,
     #[serde(default)]
@@ -691,11 +717,11 @@ fn history(journal: &Journal, args: HistoryArgs) -> io::Result<Output> {
         {
             return None;
         }
-        Some((entry["id"].as_str()?, role, &message["content"]))
+        Some((entry["id"].as_str()?, role, message))
     });
     match (args.entry_id, args.query) {
         (Some(id), None) => {
-            let (_, role, content) = visible
+            let (_, role, message) = visible
                 .into_iter()
                 .find(|(entry, _, _)| *entry == id)
                 .ok_or_else(|| {
@@ -704,21 +730,26 @@ fn history(journal: &Journal, args: HistoryArgs) -> io::Result<Output> {
                         "No visible entry on this branch has that ID",
                     )
                 })?;
-            let text = content_text(content);
+            let text = content_text(&message["content"]);
             let start = text.ceil_char_boundary(args.offset.min(text.len()));
             let end = text.floor_char_boundary((start + 16_000).min(text.len()));
             let next = (end < text.len()).then_some(end);
+            let mut details = json!({"entryId":id,"nextOffset":next});
+            let sources = reuse::sources(&message["details"]);
+            if !sources.is_empty() {
+                details["filoSources"] = json!(sources);
+            }
             Ok(Output::with_details(
                 format!("{role} {id}\n{}", &text[start..end]),
-                json!({"entryId":id,"nextOffset":next}),
+                details,
             ))
         }
         (None, Some(query)) if !query.trim().is_empty() => {
             let query = query.trim().to_lowercase();
             let matches = visible
                 .into_iter()
-                .filter_map(|(id, role, content)| {
-                    let text = content_text(content);
+                .filter_map(|(id, role, message)| {
+                    let text = content_text(&message["content"]);
                     let line = text
                         .lines()
                         .find(|line| line.to_lowercase().contains(&query))?;
@@ -747,21 +778,40 @@ fn decode<T: DeserializeOwned>(args: Value) -> io::Result<T> {
 
 pub(super) struct ToolExecution {
     pub text: String,
+    observation: feedback::Observation,
     pub images: Vec<Image>,
     pub is_error: bool,
     pub record: Value,
-    script_data: Option<Value>,
-    desktop_state: Option<mcp::DesktopState>,
+}
+
+impl ToolExecution {
+    fn add_feedback(&mut self, hint: Option<String>) {
+        if let Some(hint) = hint {
+            self.text.push_str("\n\n");
+            self.text.push_str(&hint);
+            let mut note = json!({"type":"text","text":hint});
+            if matches!(self.observation, feedback::Observation::Read(_))
+                || self.record["message"]["details"]["filoDedup"] == true
+            {
+                note["filoReadReminder"] = json!(true);
+            }
+            self.record["message"]["content"]
+                .as_array_mut()
+                .expect("tool content array")
+                .push(note);
+        }
+    }
 }
 
 struct Output {
+    stamp: Option<reuse::Stamp>,
+    written: Option<u64>,
+    saved: Option<(reuse::Stamp, String)>,
     text: String,
     extra: Vec<Value>,
     details: Value,
     change: Option<FileChange>,
     is_error: bool,
-    script_data: Option<Value>,
-    desktop_state: Option<mcp::DesktopState>,
 }
 
 impl Output {
@@ -771,13 +821,14 @@ impl Output {
 
     fn with_details(text: String, details: Value) -> Self {
         Self {
+            stamp: None,
+            written: None,
+            saved: None,
             text,
             extra: Vec::new(),
             details,
             change: None,
             is_error: false,
-            script_data: None,
-            desktop_state: None,
         }
     }
 }

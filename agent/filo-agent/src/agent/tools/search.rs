@@ -12,6 +12,10 @@ use super::{
     output::{MAX_LINES, Spool},
 };
 
+pub(super) const FIND_LIMIT: usize = 1000;
+pub(super) const LIST_LIMIT: usize = 500;
+pub(super) const GREP_LIMIT: usize = 100;
+
 #[derive(Deserialize)]
 pub(super) struct FindArgs {
     pattern: String,
@@ -92,7 +96,7 @@ pub(super) fn find(
     list_paths(
         root,
         None,
-        limit(args.limit, 1000)?,
+        limit(args.limit, FIND_LIMIT)?,
         scratch,
         cancel,
         Some(&filter),
@@ -108,7 +112,7 @@ pub(super) fn list(
     list_paths(
         root,
         Some(1),
-        limit(args.limit, 500)?,
+        limit(args.limit, LIST_LIMIT)?,
         scratch,
         cancel,
         None,
@@ -179,7 +183,7 @@ pub(super) fn grep(
         .binary_detection(BinaryDetection::quit(0))
         .build();
     let mut out = Spool::new(scratch)?;
-    let mut remaining = limit(args.limit, 100)?;
+    let mut remaining = limit(args.limit, GREP_LIMIT)?;
     let original = remaining;
     let mut limited = false;
     for entry in walk(root, None) {

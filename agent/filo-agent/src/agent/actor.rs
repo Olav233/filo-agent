@@ -28,6 +28,7 @@ pub(super) struct TurnInput {
     pub input: Vec<InputPart>,
     pub context: Context,
     pub behavior: Option<TurnBehavior>,
+    pub expected_turn_id: Option<String>,
     pub fallback: Option<TurnFallback>,
 }
 
@@ -48,6 +49,7 @@ pub(super) enum Management {
     Fork(Agent, ThreadForkParams),
     Seed(Agent, Box<ThreadStartParams>, Seed),
     Stats,
+    Append(Vec<InputPart>),
     Configure(Arc<Catalog>, ThreadConfigureParams),
     ConfigureMcp(Arc<tools::mcp::Pool>, BTreeMap<String, McpServer>),
     ReconnectMcp(String),
@@ -95,7 +97,14 @@ impl Actor {
         while let Some(command) = inbox.recv().await {
             match command {
                 Mail::Start(input, reply) => {
-                    if !self.run_turn(input, reply, &mut inbox).await? {
+                    if input.expected_turn_id.is_some() {
+                        let _ =
+                            reply.send(Err(error(-32000, "The requested turn has ended")).into());
+                        continue;
+                    }
+                    let running = self.run_turn(input, reply, &mut inbox).await;
+                    self.conversation.stop_live();
+                    if !running? {
                         break;
                     }
                 }
@@ -288,6 +297,21 @@ impl Actor {
                     )
                     .await
             }
+            Management::Append(input) => {
+                let id = format!("append-{}", filo_session::entry_id());
+                self.conversation
+                    .append_user(&id, &input)
+                    .await
+                    .map_err(session_error)?;
+                let turn = TurnEvent {
+                    thread_id: self.id.clone(),
+                    turn_id: id.clone(),
+                };
+                echo::emit_user(&self.connection, &turn, &id, &input)
+                    .await
+                    .map_err(session_error)?;
+                Ok(json!({"id": id}))
+            }
             Management::Stats => {
                 let tokens = super::compaction::estimate(&self.conversation.history);
                 let window = self.engine.as_ref().and_then(ModelLoop::context_window);
@@ -308,15 +332,9 @@ impl Actor {
                         id: model.id.clone(),
                     };
                     let tools =
-                        super::tools::Tools::new(None, Vec::new(), false).map_err(session_error)?;
-                    let mut engine = ModelLoop::new(
-                        model,
-                        catalog,
-                        tools,
-                        true,
-                        ThinkingLevel::Off,
-                        Default::default(),
-                    );
+                        super::tools::Tools::new(None, Vec::new()).map_err(session_error)?;
+                    let mut engine =
+                        ModelLoop::new(model, catalog, tools, true, ThinkingLevel::Off);
                     let result = engine.configure(params).map_err(session_error)?;
                     self.engine = Some(engine);
                     result
@@ -406,6 +424,8 @@ impl Actor {
             return Ok(true);
         }
 
+        let window = self.engine.as_ref().and_then(ModelLoop::context_window);
+        let live = self.conversation.start_live(window);
         let (cancel, signal) = watch::channel(false);
         let event = TurnEvent {
             thread_id: self.id.clone(),
@@ -463,6 +483,10 @@ impl Actor {
                 outcome = &mut turn => return outcome.map(|_| true),
                 command = inbox.recv() => match command {
                     Some(Mail::Start(input, reply)) => {
+                        if input.expected_turn_id.as_ref().is_some_and(|id| id != &event.turn_id) {
+                            let _ = reply.send(Err(error(-32000, "The requested turn has changed")).into());
+                            continue;
+                        }
                         match queued.push(input) {
                             Ok(state) => {
                                 let result = json!({"turnId":event.turn_id});
@@ -497,6 +521,10 @@ impl Actor {
                         } else {
                             let _ = reply.send(Err(error(-32000, "The source thread does not have a tool checkpoint")).into());
                         }
+                    }
+                    Some(Mail::Manage(command, reply)) if matches!(&*command, Management::Stats) => {
+                        let stats = live.get().ok_or_else(|| error(-32000, "Thread is busy; retry after the turn settles"));
+                        let _ = reply.send(stats.into());
                     }
                     Some(Mail::Manage(_, reply)) => {
                         let _ = reply.send(Err(error(-32000, "Thread is busy; retry after the turn settles")).into());

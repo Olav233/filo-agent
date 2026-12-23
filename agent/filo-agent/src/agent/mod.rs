@@ -6,10 +6,12 @@ mod catalog;
 mod compaction;
 mod context_recovery;
 mod conversation;
+mod dedup;
 mod echo;
 mod export;
 mod model_loop;
 mod queue;
+mod repetition;
 mod sessions;
 mod skills;
 mod tools;
@@ -217,6 +219,9 @@ impl Agent {
                 )))
             }),
             Command::ThreadStats(params) => self.manage(&params.thread_id, Management::Stats),
+            Command::ThreadAppend(params) => {
+                self.manage(&params.thread_id, Management::Append(params.input))
+            }
             Command::ThreadConfigure(params) => self.manage(
                 &params.thread_id.clone(),
                 Management::Configure(Arc::clone(&self.catalog), params),
@@ -241,6 +246,7 @@ impl Agent {
                         input: params.input,
                         context: params.context,
                         behavior: params.behavior,
+                        expected_turn_id: params.expected_turn_id,
                         fallback: params.fallback,
                     },
                     reply,
@@ -379,6 +385,12 @@ impl Agent {
         let model = options.settings.model.unwrap_or_else(echo::model);
         let echo_selected = model.provider == echo::PROVIDER && model.id == echo::MODEL;
         let thinking = options.settings.thinking.unwrap_or(ThinkingLevel::Off);
+        if options.repeat_failure_threshold == Some(1) {
+            return Err(error(
+                -32602,
+                "repeatFailureThreshold must be zero or at least two",
+            ));
+        }
         let (cwd, engine) = if echo_selected {
             (cwd, None)
         } else {
@@ -395,9 +407,11 @@ impl Agent {
             let mut tools = Tools::new(
                 options.settings.tools,
                 options.settings.permission_kinds.unwrap_or_default(),
-                options.ptc.unwrap_or_default(),
             )
             .map_err(|failure| error(-32602, &failure.to_string()))?;
+            if let Some(threshold) = options.repeat_failure_threshold {
+                tools.repeat_failure_threshold = threshold;
+            }
             tools
                 .set_host_tools(options.host_tools.unwrap_or_default())
                 .map_err(|failure| error(-32602, &failure.to_string()))?;
@@ -420,9 +434,6 @@ impl Agent {
                 tools,
                 !matches!(options.base_prompt, Some(BasePrompt::None)),
                 thinking,
-                options
-                    .compaction
-                    .map_or_else(Default::default, |option| option.mode),
             );
             (cwd, Some(engine))
         };

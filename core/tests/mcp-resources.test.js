@@ -32,7 +32,7 @@ function completion(delta) {
 const text = value => typeof value.content === "string" ? value.content :
   (value.content ?? []).map(block => block.text ?? "").join("\n");
 
-test.skipIf(!agent)("MCP resources preserve server scope, paging, and approval for ordinary and scripted reads", async () => {
+test.skipIf(!agent)("MCP resources preserve server scope, paging, and approval for direct reads", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "filo-mcp-resource-")));
   const project = { id: "project", name: "Fixture", cwd: root };
   const calls = [];
@@ -78,7 +78,6 @@ test.skipIf(!agent)("MCP resources preserve server scope, paging, and approval f
     ] });
     if (method === "resources/read" && alias === "docs") {
       if (params.uri === "file:///remote-only/guide" && retries++ === 0) return new Response("unavailable", { status: 503 });
-      if (params.uri === "docs://script-text") return respond({ contents: [{ uri: params.uri, text: "script fixture text" }] });
       if (params.uri === "docs://stale") {
         const session = request.headers.get("mcp-session-id");
         if (!expiredSession) {
@@ -116,18 +115,10 @@ test.skipIf(!agent)("MCP resources preserve server scope, paging, and approval f
     ["Hidden read", [resource, { server: "hidden", uri: "hidden://item" }]],
     ["Hold read", [resource, { server: "docs", uri: "docs://held" }]],
     ["Linked result", ["mcp__notes__get_link", {}]],
-    ["Run script", ["run_code", { code: `
-      const result = await tools.list_mcp_resources({server: "docs"});
-      if (!result.ok || result.data.nextCursor !== ${JSON.stringify(cursor)}) throw Error("Missing resource page");
-      const linked = await tools.mcp_invoke({name: "mcp__notes__get_link", arguments: {}});
-      if (!linked.ok || linked.data.structuredContent.note !== "from tool") throw Error("Missing MCP result");
-      const read = await tools.read_mcp_resource({server: "docs", uri: "docs://script-text"});
-      if (!read.ok || read.data.contents[0].text !== "script fixture text") throw Error("Missing resource body");
-      return "script saw " + result.data.resources[0].name + ", the link, and the text";
-    ` }]],
   ]);
   const llm = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const body = await request.json();
+    expect(body.tools.some(t=>t.function.name==="run_code")).toBe(false);
     requests.push(body);
     const latest = body.messages.at(-1);
     const input = text(latest);
@@ -170,7 +161,7 @@ test.skipIf(!agent)("MCP resources preserve server scope, paging, and approval f
       dispatch: { hub: { cwd: root, model }, leadModel: model, workerModel: model, projects: [project] },
       capabilities: { user: { skills: [], prompts: [], mcp: [] }, projects: [{ ...project, skills: [], prompts: [], mcp: catalog }] },
     });
-    await rpc("ui/thread/start", { threadId: "project", role: "act", projectId: project.id });
+    await rpc("ui/thread/start", { threadId: "project", role: "act", projectId: project.id, toolset: "basic" });
     const all = JSON.parse(text({ content: await prompt("Everything") }));
     expect(all.resources.map(item => item.name)).toEqual(["Guide", "docs item", "notes item"]);
     expect(approvals[0].params.input.servers).toEqual(["docs", "notes"]);
@@ -206,34 +197,6 @@ test.skipIf(!agent)("MCP resources preserve server scope, paging, and approval f
     await rpc("ui/turn/abort", { threadId: "project" });
     await waitFor(() => cancelled.includes(reading.id), Boolean);
     expect(calls.filter(call => call.params?.uri === "docs://held")).toHaveLength(1);
-
-    // A host opting this thread into the script sandbox still receives one permission request per remote child.
-    const { AgentHost } = await import("../agent-host.js");
-    const children = [];
-    const events = [];
-    const script = new AgentHost({ binary: agent, dataDir: join(root, "script-agent"), sessionsDir: join(root, "script-sessions") }, {
-      onRequest: (request, channel) => {
-        children.push(request);
-        channel.send({ id: request.id, result: { decision: "allow" } });
-      },
-      onEvent: event => events.push(event),
-    });
-    try {
-      await script.setProviders([provider]);
-      await script.call("thread/start", { threadId: "script", cwd: root, model, tools: [], ptc: true,
-        mcpServers: Object.fromEntries(catalog.map(item => [item.name,
-          item.name === "hidden" ? item.spec : { ...item.spec, exposure: "deferred" }])) });
-      await script.call("turn/start", { threadId: "script", input: [{ type: "text", text: "Run script" }], context: { sections: {} } });
-      await waitFor(() => events.find(event => event.method === "turn/settled"), Boolean);
-      const parent = events.find(event => event.method === "tool/completed" && event.params.tool === "run_code");
-      expect(text(parent.params.result)).toContain("script saw Guide, the link, and the text");
-      const scriptTools = requests.find(request => text(request.messages.at(-1)).includes("Run script")).tools;
-      expect(scriptTools.map(tool => tool.function.name)).not.toContain(list);
-      expect(children.map(child => child.params.tool)).toEqual([list, "mcp__notes__get_link", resource]);
-      expect(children.every(child => child.method === "tool/permission" && child.params.parentToolCallId === parent.params.toolCallId)).toBe(true);
-    } finally {
-      await script.stop();
-    }
   } finally {
     await core.stop();
     llm.stop(true);

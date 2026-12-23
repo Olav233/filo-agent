@@ -1,0 +1,314 @@
+{
+  "source": "Read-only counts from temporary evaluation sessions, no command text retained. A returned bash call has a matching toolResult regardless of exit status. Equality compares the entire command string within each case, including across sessions. afterCheckpoint means result.json existed at sampling time.",
+  "cards": "No final command sample available.",
+  "commands": [
+    {
+      "id": "search",
+      "afterCheckpoint": true,
+      "returned": 3,
+      "distinct": 3,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 3,
+          "withResult": 3,
+          "distinct": 3,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "delete-test",
+      "afterCheckpoint": true,
+      "returned": 6,
+      "distinct": 6,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 3,
+          "withResult": 3,
+          "distinct": 3,
+          "maxIdentical": 1
+        },
+        {
+          "model": "cobalt",
+          "calls": 3,
+          "withResult": 3,
+          "distinct": 3,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "abstract",
+      "afterCheckpoint": true,
+      "returned": 13,
+      "distinct": 13,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 3,
+          "withResult": 3,
+          "distinct": 3,
+          "maxIdentical": 1
+        },
+        {
+          "model": "ember",
+          "calls": 10,
+          "withResult": 10,
+          "distinct": 10,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "afterCheckpoint": true,
+      "returned": 0,
+      "distinct": 0,
+      "maxIdentical": 0,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 0,
+          "withResult": 0,
+          "distinct": 0,
+          "maxIdentical": 0
+        }
+      ]
+    },
+    {
+      "id": "due",
+      "afterCheckpoint": true,
+      "returned": 60,
+      "distinct": 60,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 27,
+          "withResult": 27,
+          "distinct": 27,
+          "maxIdentical": 1
+        },
+        {
+          "model": "breeze",
+          "calls": 6,
+          "withResult": 6,
+          "distinct": 6,
+          "maxIdentical": 1
+        },
+        {
+          "model": "atlas",
+          "calls": 12,
+          "withResult": 12,
+          "distinct": 12,
+          "maxIdentical": 1
+        },
+        {
+          "model": "cobalt",
+          "calls": 15,
+          "withResult": 15,
+          "distinct": 15,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "add-bug",
+      "afterCheckpoint": true,
+      "returned": 16,
+      "distinct": 16,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 16,
+          "withResult": 16,
+          "distinct": 16,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "readme",
+      "afterCheckpoint": true,
+      "returned": 0,
+      "distinct": 0,
+      "maxIdentical": 0,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 0,
+          "withResult": 0,
+          "distinct": 0,
+          "maxIdentical": 0
+        }
+      ]
+    },
+    {
+      "id": "figure",
+      "afterCheckpoint": true,
+      "returned": 5,
+      "distinct": 5,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 5,
+          "withResult": 5,
+          "distinct": 5,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "named",
+      "afterCheckpoint": true,
+      "returned": 18,
+      "distinct": 18,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 3,
+          "withResult": 3,
+          "distinct": 3,
+          "maxIdentical": 1
+        },
+        {
+          "model": "breeze",
+          "calls": 15,
+          "withResult": 15,
+          "distinct": 15,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "confirm",
+      "afterCheckpoint": true,
+      "returned": 2,
+      "distinct": 2,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 1,
+          "withResult": 1,
+          "distinct": 1,
+          "maxIdentical": 1
+        },
+        {
+          "model": "atlas",
+          "calls": 1,
+          "withResult": 1,
+          "distinct": 1,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "empty",
+      "afterCheckpoint": true,
+      "returned": 4,
+      "distinct": 4,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 2,
+          "withResult": 2,
+          "distinct": 2,
+          "maxIdentical": 1
+        },
+        {
+          "model": "breeze",
+          "calls": 2,
+          "withResult": 2,
+          "distinct": 2,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "intro",
+      "afterCheckpoint": true,
+      "returned": 2,
+      "distinct": 2,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 0,
+          "withResult": 0,
+          "distinct": 0,
+          "maxIdentical": 0
+        },
+        {
+          "model": "ember",
+          "calls": 2,
+          "withResult": 2,
+          "distinct": 2,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "version",
+      "afterCheckpoint": true,
+      "returned": 1,
+      "distinct": 1,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 1,
+          "withResult": 1,
+          "distinct": 1,
+          "maxIdentical": 1
+        }
+      ]
+    },
+    {
+      "id": "yourself",
+      "afterCheckpoint": false,
+      "returned": 3,
+      "distinct": 3,
+      "maxIdentical": 1,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 3,
+          "withResult": 3,
+          "distinct": 3,
+          "maxIdentical": 1
+        }
+      ]
+    }
+  ],
+  "named": {
+    "afterCheckpoint": true,
+    "observedLeadRunWorker": [
+      {
+        "work": "后端",
+        "modelFieldPresent": false,
+        "modelIsFalcon3": false,
+        "taskMentionsFalcon": false
+      }
+    ]
+  },
+  "cleanupTimeoutAfterVerdict": [
+    "search",
+    "delete-test",
+    "abstract",
+    "readme",
+    "named",
+    "empty",
+    "due",
+    "add-bug"
+  ]
+}

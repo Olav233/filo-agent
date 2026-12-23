@@ -64,7 +64,14 @@ fn alternate(base: &str, primary: Api, api: Api) -> Option<String> {
 impl Route {
     pub(super) fn bind_formats(&mut self, base: &str, raw: &str) -> io::Result<()> {
         let invalid = || io::Error::other("Model format is unavailable at this provider");
+        // The shipped and previously saved DeepSeek catalog uses Chat Completions
+        // for both models. Only Pro needs the same-origin Responses wire for search.
+        let pro_responses =
+            self.api == Api::OpenaiCompletions && super::native_search::deepseek_base(base);
         for model in &mut self.models {
+            if pro_responses && model["id"] == "deepseek-v4-pro" && model.get("api").is_none() {
+                model["api"] = Api::OpenaiResponses.name().into();
+            }
             let Some(value) = model.get("api") else {
                 continue;
             };
@@ -77,7 +84,13 @@ impl Route {
                 existing.models.push(model.clone());
                 continue;
             }
-            let other = alternate(base, self.api, api).ok_or_else(invalid)?;
+            let other =
+                if pro_responses && api == Api::OpenaiResponses && model["id"] == "deepseek-v4-pro"
+                {
+                    base.trim_end_matches('/').to_owned()
+                } else {
+                    alternate(base, self.api, api).ok_or_else(invalid)?
+                };
             let target =
                 Url::parse(&format!("{}{}", other, api.suffix())).map_err(|_| invalid())?;
             if target.scheme() != "https"

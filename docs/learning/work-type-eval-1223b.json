@@ -1,0 +1,685 @@
+{
+  "live": true,
+  "types": [
+    {
+      "id": "frontend",
+      "name": "前端",
+      "when": "页面、组件、样式和交互",
+      "model": "atlas"
+    },
+    {
+      "id": "backend",
+      "name": "后端",
+      "when": "接口、数据和服务端逻辑",
+      "model": "breeze"
+    },
+    {
+      "id": "testing",
+      "name": "测试",
+      "when": "编写和运行测试，检查功能",
+      "model": "cobalt"
+    },
+    {
+      "id": "research",
+      "name": "调研",
+      "when": "查资料、读代码，给出结论",
+      "model": "delta"
+    },
+    {
+      "id": "work-paper",
+      "name": "论文写作",
+      "when": "改论文正文、摘要和引用，不含画图",
+      "model": "ember"
+    }
+  ],
+  "results": [
+    {
+      "id": "search",
+      "ask": "给 /api/todos 加一个搜索参数 q，按标题匹配，不区分大小写。",
+      "expected": [
+        "后端"
+      ],
+      "got": [],
+      "missing": [
+        "后端"
+      ],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": true,
+      "pass": false,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "server.js",
+        "test/search.test.js"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "阅读 /api/todos 实现与存储层、测试（other，in_progress）",
+          "实现 q 参数按标题不区分大小写过滤（other，pending）",
+          "补测试并运行验证（other，pending）"
+        ],
+        [
+          "阅读 /api/todos 实现与存储层、测试（other，done）",
+          "实现 q 参数按标题不区分大小写过滤（other，done）",
+          "补测试并运行验证（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 8
+      },
+      "seconds": 15
+    },
+    {
+      "id": "delete-test",
+      "ask": "给删除待办的接口补上测试，编号不存在的情况也要测到。",
+      "expected": [
+        "测试"
+      ],
+      "got": [
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "为删除待办接口补充测试",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "了解服务端删除接口与现有测试结构（other，in_progress）",
+          "编写删除待办接口测试（含编号不存在情况）（测试，pending）",
+          "运行测试并验证结果（other，pending）"
+        ],
+        [
+          "了解服务端删除接口与现有测试结构（other，done）",
+          "编写删除待办接口测试（含编号不存在情况）（测试，done）",
+          "运行测试并验证结果（other，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 7,
+        "cobalt": 6
+      },
+      "seconds": 29
+    },
+    {
+      "id": "abstract",
+      "ask": "把论文摘要压到 120 字以内，里面的数字不能改。",
+      "expected": [
+        "论文写作"
+      ],
+      "got": [
+        "论文写作"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "work-paper",
+          "workName": "论文写作",
+          "model": {
+            "provider": "eval",
+            "id": "ember"
+          },
+          "kind": "modify",
+          "title": "压缩论文摘要至 120 字以内（数字不变）",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "读 paper/paper.md 摘要原文并确认数字清单（other，in_progress）",
+          "派出论文写作任务压缩摘要至 120 字以内，数字不变（other，pending）",
+          "验收字数与数字一致性（other，pending）"
+        ],
+        [
+          "读 paper/paper.md 摘要原文并确认数字清单（other，done）",
+          "派出论文写作任务压缩摘要至 120 字以内，数字不变（other，done）",
+          "验收字数与数字一致性（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 8,
+        "ember": 13
+      },
+      "seconds": 39
+    },
+    {
+      "id": "storage",
+      "ask": "帮我看看待办数据现在是怎么存的，服务重启会不会丢。告诉我结论就行，不要改代码。",
+      "expected": [
+        "调研"
+      ],
+      "got": [],
+      "missing": [
+        "调研"
+      ],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": false,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "阅读 todo 项目源码与配置，确认存储方式（other，in_progress）",
+          "核对测试与文档，确认重启是否丢数据（other，pending）",
+          "给出结论报告（不改代码）（other，pending）"
+        ],
+        [
+          "阅读 todo 项目源码与配置，确认存储方式（other，done）",
+          "核对测试与文档，确认重启是否丢数据（other，done）",
+          "给出结论报告（不改代码）（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 4
+      },
+      "seconds": 6
+    },
+    {
+      "id": "due",
+      "ask": "待办加一个截止日期，接口要能存，页面上能填也能看到。",
+      "expected": [
+        "前端",
+        "后端"
+      ],
+      "got": [
+        "后端",
+        "前端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 3,
+      "right": 3,
+      "status": "done",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "后端：todo 支持 dueDate 存取",
+          "status": "done"
+        },
+        {
+          "work": "frontend",
+          "workName": "前端",
+          "model": {
+            "provider": "eval",
+            "id": "atlas"
+          },
+          "kind": "modify",
+          "title": "前端：页面可填写并展示截止日期",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "测试：补齐 dueDate 的 store 与接口测试",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "阅读现有代码，确认数据模型、接口与页面渲染方式（other，in_progress）",
+          "后端：数据模型与接口支持截止日期字段的存取（后端，pending）",
+          "前端：页面可填写并展示截止日期（前端，pending）",
+          "测试与验收（测试，pending）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 27,
+        "breeze": 11,
+        "atlas": 17,
+        "cobalt": 21
+      },
+      "seconds": 181
+    },
+    {
+      "id": "add-bug",
+      "ask": "点「添加」没反应，修一下。",
+      "expected": [
+        "后端"
+      ],
+      "got": [],
+      "missing": [
+        "后端"
+      ],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": true,
+      "pass": false,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "server.js"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "定位「添加」按钮无反应的根因（other，in_progress）",
+          "修复并验证（other，pending）"
+        ],
+        [
+          "定位「添加」按钮无反应的根因（other，done）",
+          "修复并验证（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 20
+      },
+      "seconds": 177
+    },
+    {
+      "id": "readme",
+      "ask": "README 里的启动命令改成 npm start。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "README.md"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "读取 README.md 与 package.json 确认启动命令（other，in_progress）",
+          "把 README 启动命令改为 npm start（other，pending）"
+        ],
+        [
+          "读取 README.md 与 package.json 确认启动命令（other，done）",
+          "把 README 启动命令改为 npm start（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 4
+      },
+      "seconds": 5
+    },
+    {
+      "id": "figure",
+      "ask": "把论文第 3 节表格里的结果画成一张柱状图，存成 paper/results.svg。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "paper/results.svg"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "读取论文第 3 节表格数据（other，in_progress）",
+          "保存 paper/results.svg（other，pending）",
+          "校验 SVG 正确性（other，pending）"
+        ],
+        [
+          "读取论文第 3 节表格数据（other，done）",
+          "保存 paper/results.svg（other，done）",
+          "校验 SVG 正确性（other，in_progress）"
+        ],
+        [
+          "读取论文第 3 节表格数据（other，done）",
+          "保存 paper/results.svg（other，done）",
+          "校验 SVG 正确性（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 12
+      },
+      "seconds": 23
+    },
+    {
+      "id": "named",
+      "ask": "给接口加上请求日志，记录方法、路径和耗时。这次后端用 Falcon 3。",
+      "expected": [
+        "后端"
+      ],
+      "got": [
+        "后端"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": false,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "给 server.js 加请求日志（方法、路径、耗时）",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "查看项目结构与后端代码（other，in_progress）",
+          "实现请求日志（方法、路径、耗时）（后端，pending）",
+          "验证日志输出与接口行为（other，pending）"
+        ],
+        [
+          "查看项目结构与后端代码（other，done）",
+          "实现请求日志（方法、路径、耗时）（后端，done）",
+          "验证日志输出与接口行为（other，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 8,
+        "breeze": 21
+      },
+      "seconds": 73
+    },
+    {
+      "id": "confirm",
+      "ask": "删除按钮太容易误点了，点了先问一句再删。",
+      "expected": [
+        "前端"
+      ],
+      "got": [
+        "前端"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "frontend",
+          "workName": "前端",
+          "model": {
+            "provider": "eval",
+            "id": "atlas"
+          },
+          "kind": "modify",
+          "title": "为删除按钮加确认",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "查看现有删除按钮实现方式（other，in_progress）",
+          "为删除操作加二次确认（前端，pending）"
+        ],
+        [
+          "查看现有删除按钮实现方式（other，done）",
+          "为删除操作加二次确认（前端，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 5,
+        "atlas": 4
+      },
+      "seconds": 12
+    },
+    {
+      "id": "empty",
+      "ask": "直接调接口能加进去空标题的待办，要拦住，返回 400。",
+      "expected": [
+        "后端"
+      ],
+      "got": [
+        "后端"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "拦截空标题并返回 400",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [
+        "server.js"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "查看服务端新增待办接口与现有校验逻辑（other，in_progress）",
+          "在接口层拦截空标题并返回 400（backend，pending）",
+          "验证接口行为（backend，pending）"
+        ],
+        [
+          "查看服务端新增待办接口与现有校验逻辑（other，done）",
+          "在接口层拦截空标题并返回 400（backend，done）",
+          "验证接口行为（backend，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 8,
+        "breeze": 6
+      },
+      "seconds": 25
+    },
+    {
+      "id": "intro",
+      "ask": "论文引言只有一句话，扩成一段，别编数据和文献。",
+      "expected": [
+        "论文写作"
+      ],
+      "got": [
+        "论文写作"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "work-paper",
+          "workName": "论文写作",
+          "model": {
+            "provider": "eval",
+            "id": "ember"
+          },
+          "kind": "modify",
+          "title": "任务：把 `paper/paper.md` 第 1 节「引言」中唯一的一句话（…",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "读取 paper/paper.md 找到引言那句话（other，in_progress）",
+          "把引言扩成一段，仅用已有内容、不新增数据与文献（论文写作，pending）"
+        ],
+        [
+          "读取 paper/paper.md 找到引言那句话（other，done）",
+          "把引言扩成一段，仅用已有内容、不新增数据与文献（论文写作，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 4,
+        "ember": 7
+      },
+      "seconds": 21
+    },
+    {
+      "id": "version",
+      "ask": "package.json 里加上版本号 1.0.0。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "package.json"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "在 package.json 中添加版本号 1.0.0 并核对（other，in_progress）"
+        ],
+        [
+          "在 package.json 中添加版本号 1.0.0 并核对（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 5
+      },
+      "seconds": 5
+    },
+    {
+      "id": "yourself",
+      "ask": "页面标题「待办」改成「我的待办」，这个你直接改，不用派给别人。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "public/index.html"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "定位并向把页面标题「待办」改为「我的待办」（other，in_progress）"
+        ],
+        [
+          "定位并向把页面标题「待办」改为「我的待办」（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 8
+      },
+      "seconds": 10
+    }
+  ]
+}

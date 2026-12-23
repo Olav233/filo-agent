@@ -1,0 +1,48 @@
+{
+  "source": "http://127.0.0.1:4790/status",
+  "unit": "CNY",
+  "basis": "转发器按高峰价和上游返回用量累计，非账户实扣凭证",
+  "model": "deepseek-flash",
+  "thinking": "disabled",
+  "snapshots": [
+    {
+      "checkpoint": "开始前",
+      "requests": 0,
+      "cost": 0,
+      "input": 0,
+      "cached": 0,
+      "output": 0,
+      "limit": 3
+    },
+    {
+      "checkpoint": "cards 完成",
+      "time": "2026-12-23 11:43:34 +0800",
+      "requests": 5,
+      "cost": 0.017122400000000003,
+      "input": 20066,
+      "cached": 15360,
+      "output": 887,
+      "limit": 3
+    },
+    {
+      "checkpoint": "首批三题终态已留存，驱动停止",
+      "time": "2026-12-23 11:46:54 +0800",
+      "requests": 97,
+      "cost": 0.3473002399999998,
+      "input": 1773821,
+      "cached": 1744256,
+      "output": 27300,
+      "limit": 3
+    },
+    {
+      "checkpoint": "剩余六题完成",
+      "time": "2026-12-23 11:51:28 +0800",
+      "requests": 277,
+      "cost": 1.0144539999999995,
+      "input": 5068295,
+      "cached": 4988800,
+      "output": 81989,
+      "limit": 3
+    }
+  ]
+}

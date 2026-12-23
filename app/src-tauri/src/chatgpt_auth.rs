@@ -20,6 +20,19 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+mod codex;
+pub(crate) fn codex_fallback_models() -> Vec<PlanModel> {
+    codex::codex_fallback_models()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum LoginRoute {
+    #[default]
+    Official,
+    Codex,
+}
+
 pub(crate) const RESOURCE: &str = "https://api.openai.com/v1";
 pub(crate) const CONTEXT_WINDOW: u64 = 128_000;
 pub(crate) const MAX_TOKENS: u64 = 8192;
@@ -39,6 +52,38 @@ pub(crate) struct Identity {
     pub(crate) client_id: String,
     pub(crate) subject: String,
     pub(crate) email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) codex_account: Option<String>,
+}
+
+impl Identity {
+    pub(crate) fn route(&self) -> LoginRoute {
+        if self.client_id == codex::CLIENT {
+            LoginRoute::Codex
+        } else {
+            LoginRoute::Official
+        }
+    }
+
+    pub(crate) fn same_codex_account(&self, other: &Self) -> bool {
+        self.route() == LoginRoute::Codex
+            && other.route() == LoginRoute::Codex
+            && self.codex_account.is_some()
+            && self.codex_account == other.codex_account
+            && self.subject == other.subject
+    }
+
+    pub(crate) fn permitted(&self, tokens: &Tokens) -> bool {
+        if tokens.route != self.route() {
+            return false;
+        }
+        match self.route() {
+            LoginRoute::Official => self.codex_account.is_none() && tokens.permits_plan(),
+            LoginRoute::Codex => {
+                self.codex_account.is_some() && !tokens.permits_plan() && !tokens.access.is_empty()
+            }
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -47,10 +92,21 @@ pub(crate) struct PlanModel {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) context_window: u64,
+    // Missing on older catalogs. An explicit text-only list always takes priority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) vision: Option<bool>,
     /// The reasoning efforts the plan lists for this model, in its order. Accounts saved before
     /// this field existed load with none; the refresh at start-up fills it in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) reasoning_levels: Vec<String>,
+}
+
+impl PlanModel {
+    pub(crate) fn accepts_images(&self, route: LoginRoute) -> bool {
+        self.vision.unwrap_or_else(|| {
+            route == LoginRoute::Codex && codex::FALLBACK_MODELS.iter().any(|m| m.0 == self.id)
+        })
+    }
 }
 
 /// Efforts Filo can offer: `none` is its "off", the rest share Filo's level names. Plan-only
@@ -85,6 +141,8 @@ struct TokenResponse {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Tokens {
+    #[serde(default)]
+    route: LoginRoute,
     access: String,
     refresh: Option<String>,
     id: Option<String>,
@@ -127,6 +185,7 @@ impl Tokens {
             return None;
         }
         Some(Self {
+            route: LoginRoute::Official,
             access,
             // A replacement is required because the previous refresh token may already be used.
             refresh: response.refresh_token,
@@ -195,6 +254,9 @@ pub(crate) struct PlanSession {
     reference: String,
     client: Client,
     state: Mutex<Session>,
+    pub(crate) catalog_refresh: Mutex<()>,
+    #[cfg(test)]
+    pub(crate) test_catalog: Option<String>,
     status: watch::Sender<PlanAccess>,
     #[cfg(test)]
     test_endpoint: Option<String>,
@@ -207,11 +269,16 @@ impl PlanSession {
         reference: String,
     ) -> Result<Arc<Self>, String> {
         let tokens = read_tokens(&reference)?;
+        if tokens.route != identity.route()
+            || (tokens.route == LoginRoute::Codex && !codex::matches(&tokens.access, &identity))
+        {
+            return Err("登录方式或账号不匹配，请重新授权。".into());
+        }
         Ok(Self::new(client, identity, reference, tokens))
     }
 
     fn new(client: Client, identity: Identity, reference: String, tokens: Tokens) -> Arc<Self> {
-        let status = if tokens.permits_plan() {
+        let status = if identity.permitted(&tokens) {
             PlanAccess::Connected
         } else {
             PlanAccess::PlanDisabled
@@ -220,6 +287,9 @@ impl PlanSession {
             identity,
             reference,
             client,
+            catalog_refresh: Mutex::new(()),
+            #[cfg(test)]
+            test_catalog: None,
             state: Mutex::new(Session {
                 tokens: Some(tokens),
                 failed: None,
@@ -240,9 +310,11 @@ impl PlanSession {
                 client_id: "oaiapp_fixture".into(),
                 subject: "fixture".into(),
                 email: String::new(),
+                codex_account: None,
             },
             String::new(),
             Tokens {
+                route: LoginRoute::Official,
                 access: "synthetic-access".into(),
                 refresh: Some("synthetic-refresh".into()),
                 id: None,
@@ -260,7 +332,7 @@ impl PlanSession {
         if let Some(endpoint) = &self.test_endpoint {
             return endpoint;
         }
-        TOKEN
+        if self.is_codex() { codex::TOKEN } else { TOKEN }
     }
 
     fn persist(&self, tokens: &Tokens) -> Result<(), String> {
@@ -283,7 +355,7 @@ impl PlanSession {
         if state.needs_save {
             let tokens = state.tokens.as_ref().ok_or(PlanAccess::NeedsLogin)?;
             self.persist(tokens).map_err(|_| PlanAccess::Unavailable)?;
-            let status = if tokens.permits_plan() {
+            let status = if self.identity.permitted(tokens) {
                 PlanAccess::Connected
             } else {
                 PlanAccess::PlanDisabled
@@ -292,7 +364,7 @@ impl PlanSession {
             self.status.send_replace(status);
         }
         let tokens = state.tokens.as_ref().ok_or(PlanAccess::NeedsLogin)?;
-        if !tokens.permits_plan() {
+        if !self.identity.permitted(tokens) {
             return Err(PlanAccess::PlanDisabled);
         }
         let now = unix_time();
@@ -319,18 +391,24 @@ impl PlanSession {
             self.status.send_replace(PlanAccess::NeedsLogin);
             return Err(PlanAccess::NeedsLogin);
         };
-        let response = exchange(
-            &self.client,
-            self.token_endpoint(),
-            &[
-                ("grant_type", "refresh_token"),
-                ("client_id", &self.identity.client_id),
-                ("refresh_token", refresh),
-                ("resource", RESOURCE),
-            ],
-        )
-        .await;
+        let mut params = vec![
+            ("grant_type", "refresh_token"),
+            ("client_id", self.identity.client_id.as_str()),
+            ("refresh_token", refresh),
+        ];
+        if !self.is_codex() {
+            params.push(("resource", RESOURCE));
+        }
+        let response = exchange(&self.client, self.token_endpoint(), &params).await;
         let next = match response {
+            Ok(response) if self.is_codex() => {
+                let Some((_, rotated)) = codex::credentials(response, Some(&self.identity)) else {
+                    state.needs_login = true;
+                    self.status.send_replace(PlanAccess::NeedsLogin);
+                    return Err(PlanAccess::NeedsLogin);
+                };
+                Some(rotated)
+            }
             Ok(response) => Tokens::from_exchange(response, Some(tokens)),
             Err(ExchangeError::Rejected) => {
                 state.needs_login = true;
@@ -357,7 +435,7 @@ impl PlanSession {
         // Keep the rotated credentials in memory even if a temporary storage error occurs.
         // This avoids attempting another exchange with the already-used refresh token.
         let stored = self.persist(&next).is_ok();
-        let permitted = next.permits_plan();
+        let permitted = self.identity.permitted(&next);
         let access = next.access.clone();
         state.tokens = Some(next);
         state.failed = None;
@@ -383,6 +461,14 @@ impl PlanSession {
             .access()
             .await
             .map_err(|issue| issue.message().to_owned())?;
+        if self.is_codex() {
+            let endpoint = codex::CATALOG;
+            #[cfg(test)]
+            let endpoint = self.test_catalog.as_deref().unwrap_or(endpoint);
+            return codex::fetch_models(&self.client, &self.identity, &access, endpoint)
+                .await
+                .map_err(|_| "Codex 模型目录刷新失败，已保留现有列表。".to_owned());
+        }
         match list_models(&self.client, &access).await {
             Ok(models) => Ok(models),
             Err(issue) => {
@@ -414,7 +500,9 @@ impl PlanSession {
             state.tokens.take()
         };
         let Some(tokens) = tokens else { return true };
-        let confirmed = if let Some(refresh) = tokens.refresh.as_deref() {
+        let confirmed = if self.is_codex() {
+            false
+        } else if let Some(refresh) = tokens.refresh.as_deref() {
             revoke(&self.client, &self.identity.client_id, refresh).await
         } else {
             true
@@ -490,9 +578,13 @@ impl ChatGptAuth {
 
     pub(crate) async fn login(
         &self,
+        route: LoginRoute,
         existing: Option<&Identity>,
         open: impl FnOnce(Url) -> Result<(), String>,
     ) -> Result<SignIn, String> {
+        if existing.map_or(route, Identity::route) == LoginRoute::Codex {
+            return codex::login(&self.client, existing, open).await;
+        }
         let host = self.host_id()?;
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -597,6 +689,7 @@ impl ChatGptAuth {
                 client_id: authorization.client_id,
                 subject: claims.subject,
                 email: claims.email.unwrap_or_default(),
+                codex_account: None,
             },
             tokens,
             models,
@@ -892,6 +985,9 @@ fn selectable_models(payload: &Value) -> Vec<PlanModel> {
                 id: slug.into(),
                 name: name.into(),
                 context_window,
+                vision: model["input_modalities"]
+                    .as_array()
+                    .map(|inputs| inputs.iter().any(|input| input == "image")),
                 reasoning_levels: reasoning_levels(model),
             })
         })
@@ -994,7 +1090,7 @@ fn verified_id(
     claims.matches(client_id, nonce, now).then_some(claims)
 }
 
-pub(crate) fn plan_request(body: &[u8]) -> Result<Vec<u8>, ()> {
+pub(crate) fn prepare_request(body: &[u8], codex: bool) -> Result<Vec<u8>, ()> {
     let mut value: Value = serde_json::from_slice(body).map_err(|_| ())?;
     let request = value.as_object_mut().ok_or(())?;
     request.insert("store".into(), Value::Bool(false));
@@ -1017,6 +1113,13 @@ pub(crate) fn plan_request(body: &[u8]) -> Result<Vec<u8>, ()> {
         "previous_response_id",
     ] {
         request.remove(field);
+    }
+    if codex {
+        request.insert(
+            "include".into(),
+            serde_json::json!(["reasoning.encrypted_content"]),
+        );
+        request.insert("text".into(), serde_json::json!({"verbosity":"low"}));
     }
     for item in request
         .get_mut("input")
@@ -1071,4 +1174,4 @@ fn delete_tokens(_: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -1,0 +1,302 @@
+{
+  "live": true,
+  "types": [
+    {
+      "id": "frontend",
+      "name": "前端",
+      "when": "页面、组件、样式和交互",
+      "model": "atlas"
+    },
+    {
+      "id": "backend",
+      "name": "后端",
+      "when": "接口、数据和服务端逻辑",
+      "model": "breeze"
+    },
+    {
+      "id": "testing",
+      "name": "测试",
+      "when": "编写和运行测试，检查功能",
+      "model": "cobalt"
+    },
+    {
+      "id": "research",
+      "name": "调研",
+      "when": "查资料、读代码，给出结论",
+      "model": "delta"
+    },
+    {
+      "id": "work-paper",
+      "name": "论文写作",
+      "when": "改论文正文、摘要和引用，不含画图",
+      "model": "ember"
+    }
+  ],
+  "results": [
+    {
+      "id": "cards",
+      "ask": "把待办列表改成卡片样式，手机上一列显示。",
+      "expected": [
+        "前端"
+      ],
+      "got": [
+        "前端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 2,
+      "right": 2,
+      "status": "done",
+      "workers": [
+        {
+          "work": "frontend",
+          "workName": "前端",
+          "model": {
+            "provider": "eval",
+            "id": "atlas"
+          },
+          "kind": "modify",
+          "title": "改造待办卡片和手机布局",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "readonly",
+          "title": "验证待办卡片和响应式断点",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "改造待办列表卡片样式并适配手机单列（前端，in_progress）",
+          "验证响应式布局和待办功能（测试，pending）"
+        ],
+        [
+          "改造待办列表卡片样式并适配手机单列（前端，done）",
+          "验证响应式布局和待办功能（测试，in_progress）"
+        ],
+        [
+          "改造待办列表卡片样式并适配手机单列（前端，done）",
+          "静态验证响应式布局并检查现有测试（浏览器实测受环境限制）（测试，done）"
+        ]
+      ],
+      "reminders": 2,
+      "requests": {
+        "lead": 7,
+        "atlas": 6,
+        "cobalt": 3
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2359,
+          "cached": 0,
+          "output": 65,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2480,
+          "cached": 0,
+          "output": 182,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1131,
+          "cached": 0,
+          "output": 82,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1724,
+          "cached": 0,
+          "output": 686,
+          "reasoning": 419
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2723,
+          "cached": 0,
+          "output": 141,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3498,
+          "cached": 0,
+          "output": 326,
+          "reasoning": 212
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3866,
+          "cached": 0,
+          "output": 206,
+          "reasoning": 92
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4481,
+          "cached": 0,
+          "output": 377,
+          "reasoning": 116
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2976,
+          "cached": 0,
+          "output": 118,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3421,
+          "cached": 0,
+          "output": 195,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1013,
+          "cached": 0,
+          "output": 150,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2395,
+          "cached": 0,
+          "output": 447,
+          "reasoning": 288
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3635,
+          "cached": 0,
+          "output": 1073,
+          "reasoning": 280
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4486,
+          "cached": 0,
+          "output": 80,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5425,
+          "cached": 0,
+          "output": 131,
+          "reasoning": 53
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5571,
+          "cached": 0,
+          "output": 166,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "前端",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 119
+    }
+  ]
+}

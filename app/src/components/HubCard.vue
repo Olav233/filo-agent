@@ -5,11 +5,12 @@ import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
 import UiSelect from "./UiSelect.vue";
+import SkillPicker from "./SkillPicker.vue";
 import { state, answerHubCard, createHubProject, capabilitiesFor, loadHubCapabilities } from "../lib/store.js";
 import { preferences, choices } from "../lib/preferences.js";
 import { dispatch } from "../lib/dispatch.js";
 import { catalogFor, loadCapabilities } from "../lib/coreCapabilities.js";
-import { core, coreActiveDraftRequests, coreConfirmRequirement, coreDesktop, coreDismissRequirement } from "../lib/coreDesktop.js";
+import { core, coreActiveDraftRequests, coreConfirmRequirement, coreDesktop, coreDismissRequirement, coreHubSource } from "../lib/coreDesktop.js";
 
 const props = defineProps({ card: Object });
 const c = computed(() => props.card);
@@ -25,7 +26,8 @@ const submitting = ref(false);
 const busy = computed(() => submitting.value || (coreDesktop && core.pendingRequirementRequests.has(String(c.value.coreRequest?.id))));
 const error = ref("");
 const primary = ref(null);
-onMounted(() => nextTick(() => primary.value?.focus()));
+const source = computed(() => coreDesktop ? coreHubSource(c.value.coreRequest) : "");
+onMounted(() => nextTick(() => { if (!source.value) primary.value?.focus(); }));
 
 // Skills and MCP servers the user named for the project lead; editable before the card goes out.
 const skills = ref([...(c.value.skills || [])]);
@@ -37,15 +39,15 @@ const pinItems = computed(() => [
   ...skills.value.map(name => ({ kind: "skill", name, known: available.value.skills.some(s => s.name === name) })),
   ...mcp.value.map(name => ({ kind: "mcp", name, known: available.value.mcp.some(s => s.name === name && s.enabled !== false) })),
 ]);
-const addable = computed(() => [
-  ...available.value.skills.filter(s => !skills.value.includes(s.name)).map(s => ({ kind: "skill", name: s.name })),
-  ...available.value.mcp.filter(s => s.enabled !== false && !mcp.value.includes(s.name)).map(s => ({ kind: "mcp", name: s.name })),
+const pickable = computed(() => [
+  ...available.value.skills.map(s => ({ kind: "skill", name: s.name, description: s.description || "" })),
+  ...available.value.mcp.filter(s => s.enabled !== false).map(s => ({ kind: "mcp", name: s.name, description: s.description || "" })),
 ]);
 const pinList = kind => kind === "skill" ? skills.value : mcp.value;
 const unpin = p => { const list = pinList(p.kind); list.splice(list.indexOf(p.name), 1); };
-function addPin(value) {
-  const [kind, name] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)];
-  if (name && !pinList(kind).includes(name)) pinList(kind).push(name);
+function togglePin(item) {
+  const list = pinList(item.kind);
+  if (list.includes(item.name)) unpin(item); else list.push(item.name);
 }
 const pins = () => ({ skills: [...skills.value], mcp: [...mcp.value] });
 
@@ -71,7 +73,7 @@ const warningRows = computed(() => [
 ]);
 const owner = o => o?.kind === "project" ? (o.whole ? tr('{0}（整个项目）', o.name) : o.name) : o?.kind === "workspace" ? tr('workspace 内') : o?.kind === "external" ? tr('workspace 外') : o?.kind === "clipboard" ? tr('剪贴板') : tr('不存在');
 const confidence = computed(() => ({ medium: tr('把握一般'), low: tr('把握不足') }));
-const statusText = computed(() => ({ queued: tr('排队中'), starting: tr('启动中'), running: tr('进行中'), done: tr('已回报'), failed: tr('失败'), stopped: tr('已停止'), interrupted: tr('已中断') }));
+const statusText = computed(() => ({ queued: tr('排队中'), starting: tr('启动中'), running: tr('进行中'), done: tr('已完成'), failed: tr('失败'), stopped: tr('已停止'), interrupted: tr('已中断') }));
 const location = computed(() => c.value.root ? `${c.value.root.replace(/\/$/, "")}/${name.value.trim() || "…"}` : "");
 const canStart = computed(() => !busy.value && !!requirement.value.trim() &&
   (isFollow.value ? !!target.value : isNew.value ? !!name.value.trim() : !!chosen.value));
@@ -83,7 +85,7 @@ const others = computed(() => {
   ];
   return candidates.filter((p, i) => p.path !== project.value && candidates.findIndex(other => other.path === p.path) === i);
 });
-const heading = computed(() => isFollow.value ? tr('追加到需求') : isNew.value ? tr('没有匹配的项目，新建一个？') : tr('需求卡'));
+const heading = computed(() => c.value.steer ? tr('调整当前需求') : isFollow.value ? tr('追加到需求') : isNew.value ? tr('没有匹配的项目，新建一个？') : tr('需求卡'));
 const primaryLabel = computed(() => busy.value ? (isNew.value ? tr('正在创建…') : tr('正在启动…')) : isFollow.value ? tr('发送') : isNew.value ? tr('创建并开始') : tr('开始'));
 const moreCount = computed(() => coreDesktop ? coreActiveDraftRequests.value.length : state.hubCards.length);
 const constraintText = computed(() => Array.isArray(c.value.constraints) ? c.value.constraints.join("\n") : c.value.constraints || "");
@@ -135,6 +137,7 @@ function useExisting(path) {
       <span class="icon" aria-hidden="true"><Icon :name="isNew ? 'folder-plus' : 'hub'" :size="14"/></span>
       <strong>{{ heading }}</strong>
       <span v-if="kind === 'requirement' && confidence[c.confidence]" class="badge">{{ confidence[c.confidence] }}</span>
+      <span v-if="source" class="hub-source" :title="source">{{ source }}</span>
       <span v-if="moreCount > 1" class="more">{{ tr('还有 {0} 张', moreCount - 1) }}</span>
     </div>
 
@@ -164,15 +167,14 @@ function useExisting(path) {
       <textarea id="hub-constraints" :value="constraintText" rows="2" readonly />
     </div>
 
-    <div v-if="pinItems.length || (coreDesktop && addable.length)" class="row pins">
-      <label>{{ tr('指定') }}</label>
+    <div v-if="pinItems.length || (coreDesktop && pickable.length)" class="row pins">
+      <label>{{ tr('技能') }}</label>
       <span v-for="p in pinItems" :key="p.kind + p.name" class="pin" :class="[p.kind, { unknown: !p.known }]"
         :title="p.known ? (p.kind === 'skill' ? tr('项目主控会加载这个技能') : tr('项目主控会使用这个 MCP 服务器')) : (p.kind === 'skill' ? tr('这个项目里没有这个技能') : tr('这个项目里没有可用的这个 MCP 服务器'))">
-        {{ p.kind === 'skill' ? tr('技能') : 'MCP' }} · {{ p.name }}
+        <template v-if="p.kind === 'mcp'">MCP · </template>{{ p.name }}
         <button type="button" :aria-label="tr('移除 ') + p.name" :disabled="busy" @click="unpin(p)"><Icon name="x" :size="10"/></button>
       </span>
-      <UiSelect v-if="addable.length" class="choice add-pin" size="sm" model-value="" :placeholder="tr('添加…')" :label="tr('添加技能或 MCP')" :disabled="busy"
-        :options="addable.map(a => ({ value: `${a.kind}:${a.name}`, label: a.name, group: a.kind === 'skill' ? tr('技能') : 'MCP' }))" @change="addPin"/>
+      <SkillPicker v-if="coreDesktop && pickable.length" :items="pickable" :selected="pinItems.map(p => `${p.kind}:${p.name}`)" :disabled="busy" @toggle="togglePin"/>
     </div>
 
     <div v-if="!isFollow" class="row concurrency">
@@ -206,6 +208,7 @@ function useExisting(path) {
 <style scoped>
 .hub-card { max-width:800px;margin:0 auto 8px;padding:12px 14px;border:1px solid var(--line-strong);border-radius:16px;background:var(--bg-elev);box-shadow:var(--shadow); }
 .head { display:flex;align-items:center;gap:8px;font-size:13px; }
+.hub-source { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--fg-2); }
 .icon { display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--bg-soft);color:var(--fg-2); }
 .badge { padding:1px 7px;border-radius:99px;background:color-mix(in srgb, var(--warn) 16%, transparent);color:var(--warn);font-size:11.5px; }
 .more { margin-left:auto;font-size:12px;color:var(--fg-3); }
@@ -242,7 +245,6 @@ textarea { flex:1;resize:vertical;min-height:62px;max-height:220px;line-height:1
 .pin.unknown { color:var(--warn);background:color-mix(in srgb, var(--warn) 14%, transparent); }
 .pin button { display:grid;place-items:center;width:16px;height:16px;border-radius:50%;color:inherit; }
 .pin button:hover { background:color-mix(in srgb, currentColor 18%, transparent); }
-.add-pin { width:130px; }
 .chip { padding:3px 9px;border:1px dashed var(--line-strong);border-radius:99px;font-size:12px;color:var(--fg-2); }
 .chip:hover { color:var(--fg);border-color:var(--focus-line); }
 .error { margin:8px 0 0 40px;color:var(--err);font-size:12px; }

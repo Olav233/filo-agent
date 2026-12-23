@@ -3,11 +3,11 @@ use std::io;
 use filo_llm::{ToolCall, ToolDefinition};
 use filo_protocol::{
     requests::{HostRequest, HostResult, HostToolCallParams},
-    types::{HostTool, ToolKind},
+    types::{HostTool, ModelRef, ToolKind},
 };
 use serde_json::{Value, json};
 
-use super::{Builtin, Output, ToolRun, permission, ptc};
+use super::{Builtin, Output, ToolRun, permission};
 
 pub(super) struct HostTools(Vec<Registered>);
 pub(super) struct Registered {
@@ -27,7 +27,7 @@ impl HostTools {
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
                 || Builtin::ALL.iter().any(|tool| tool.name() == spec.name)
-                || spec.name == ptc::NAME
+                || spec.name == "run_code" // Reserved for historical sessions.
                 || matches!(spec.name.as_str(), "tool_search" | "mcp_invoke")
                 || registered.iter().any(|tool| tool.spec.name == spec.name)
                 || !spec.parameters.is_object()
@@ -56,23 +56,32 @@ impl HostTools {
         self.0.iter().map(|tool| &tool.spec)
     }
 
-    pub fn definitions(&self) -> impl Iterator<Item = ToolDefinition> + '_ {
-        self.specs().map(|spec| ToolDefinition {
-            name: spec.name.clone(),
-            description: Some(spec.description.clone()),
-            parameters: spec.parameters.clone(),
-        })
+    pub fn definitions<'a>(
+        &'a self,
+        model: &'a ModelRef,
+    ) -> impl Iterator<Item = ToolDefinition> + 'a {
+        self.specs()
+            .filter(|tool| tool.supports(model))
+            .map(|spec| ToolDefinition {
+                name: spec.name.clone(),
+                description: Some(spec.description.clone()),
+                parameters: spec.parameters.clone(),
+            })
     }
 
-    pub fn prompt(&self) -> String {
+    pub fn prompt(&self, model: &ModelRef) -> String {
         self.specs()
-            .map(|spec| {
-                format!(
-                    "{}: {}\n{}",
-                    spec.name,
-                    spec.prompt_snippet,
-                    spec.prompt_guidelines.join("\n")
-                )
+            .filter(|tool| tool.supports(model))
+            .filter_map(|spec| {
+                // The model already receives the description in the tool definition.
+                let extra = (spec.prompt_snippet != spec.description)
+                    .then_some(&spec.prompt_snippet)
+                    .into_iter()
+                    .chain(&spec.prompt_guidelines)
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                (!extra.is_empty()).then(|| format!("{}: {extra}", spec.name))
             })
             .collect::<Vec<_>>()
             .join("\n\n")

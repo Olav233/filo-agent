@@ -187,7 +187,9 @@ const INSET: (f64, f64) = (6., 44.); // from the main window's right edge and to
 static ANCHORED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn corner(app: &AppHandle) -> Option<(f64, f64)> {
-    let main = app.get_webview_window("main").or_else(|| app.get_webview_window("preview"))?;
+    let main = app
+        .get_webview_window("main")
+        .or_else(|| app.get_webview_window("preview"))?;
     let scale = main.scale_factor().ok()?;
     let pos = main.outer_position().ok()?.to_logical::<f64>(scale);
     let size = main.outer_size().ok()?.to_logical::<f64>(scale);
@@ -223,13 +225,19 @@ pub fn show(app: &AppHandle, manual: bool) -> Result<(), String> {
     if let Some((x, y)) = corner(app) {
         builder = builder.position(x, y);
     }
-    if let Some(main) = app.get_webview_window("main").or_else(|| app.get_webview_window("preview")) {
+    if let Some(main) = app
+        .get_webview_window("main")
+        .or_else(|| app.get_webview_window("preview"))
+    {
         builder = builder.parent(&main).map_err(|e| e.to_string())?;
         // Keep the corner when the main window is resized; moving is handled by the parent.
         if !ANCHORED.swap(true, std::sync::atomic::Ordering::SeqCst) {
             let handle = app.clone();
             main.on_window_event(move |event| {
-                if matches!(event, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }) {
+                if matches!(
+                    event,
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+                ) {
                     place(&handle);
                 }
             });

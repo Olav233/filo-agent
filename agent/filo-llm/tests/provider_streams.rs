@@ -169,3 +169,25 @@ async fn ollama_recordings_replay_all_three_protocols() {
         );
     }
 }
+
+#[tokio::test]
+async fn responses_keeps_server_search_for_followup_without_running_it_locally() {
+    let web = json!({"type":"web_search_call","id":"s1","status":"completed","action":{"type":"search","queries":["example"]}});
+    let wire = sse(&[
+        json!({"type":"response.completed","response":{"status":"completed","output":[web,
+        {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Answer","annotations":[
+            {"type":"url_citation","url":"https://example.org/"}]}]}]}}),
+    ]);
+    let out = replay(ModelFormat::OpenaiResponses, &wire).await;
+    assert!(
+        out.iter()
+            .any(|e| matches!(e,Ok(StreamEvent::ProviderOutput(items)) if items[0]==web))
+    );
+    assert!(out.iter().any(
+        |e| matches!(e,Ok(StreamEvent::TextDelta(text)) if text.contains("https://example.org/"))
+    ));
+    assert_eq!(
+        out.last(),
+        Some(&Ok(StreamEvent::Finished(FinishReason::Stop)))
+    );
+}

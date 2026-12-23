@@ -85,6 +85,7 @@ pub enum ToolChoice {
     None,
 }
 
+#[derive(Clone)]
 pub struct CompletionsRequest {
     pub model: String,
     pub messages: Vec<ChatMessage>,
@@ -140,7 +141,13 @@ impl CompletionsRequest {
             } else {
                 flush(&mut messages, &mut tool_images);
             }
-            messages.push(message.encode());
+            let mut encoded = message.encode();
+            if let ChatMessage::Assistant { state, .. } = message
+                && let Some(steps) = self.provider_items(ModelFormat::OpenaiCompletions, state)
+            {
+                encoded["server_tool_calls"] = json!(steps);
+            }
+            messages.push(encoded);
         }
         flush(&mut messages, &mut tool_images);
         let mut request = json!({"model":self.model,"messages":messages,"stream":true});
@@ -290,6 +297,7 @@ impl CompletionsEndpoint {
 /// Reuse a client across requests to share the HTTP connection pool.
 pub struct CompletionsClient {
     client: Client,
+    previews: std::sync::Arc<crate::media::PreviewCache>,
 }
 
 impl CompletionsClient {
@@ -301,7 +309,10 @@ impl CompletionsClient {
             .read_timeout(Duration::from_secs(60))
             .build()
             .map_err(|_| ModelError::InvalidConfiguration("could not initialize HTTP client"))?;
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            previews: Default::default(),
+        })
     }
 
     pub async fn stream(
@@ -309,12 +320,51 @@ impl CompletionsClient {
         endpoint: &CompletionsEndpoint,
         request: &CompletionsRequest,
     ) -> Result<impl Stream<Item = Result<StreamEvent, ModelError>> + use<>, ModelError> {
-        let body = request.encode_for(endpoint.format)?;
+        self.stream_request(endpoint, request, false).await
+    }
+
+    /// Only interactive turns may opt into server tools at the desktop proxy.
+    pub async fn stream_turn(
+        &self,
+        endpoint: &CompletionsEndpoint,
+        request: &CompletionsRequest,
+    ) -> Result<impl Stream<Item = Result<StreamEvent, ModelError>> + use<>, ModelError> {
+        self.stream_request(endpoint, request, true).await
+    }
+
+    async fn stream_request(
+        &self,
+        endpoint: &CompletionsEndpoint,
+        request: &CompletionsRequest,
+        turn: bool,
+    ) -> Result<impl Stream<Item = Result<StreamEvent, ModelError>> + use<>, ModelError> {
+        let format = endpoint.format;
+        let body = if request.has_images() {
+            // Decoding and scaling must not block the turn's cancellation or input.
+            let mut copy = request.clone();
+            let previews = self.previews.clone();
+            tokio::task::spawn_blocking(move || {
+                copy.prepare_images(&previews)?;
+                copy.request_bytes(format)
+            })
+            .await
+            .map_err(|_| ModelError::ImageInput)??
+        } else {
+            request.request_bytes(format)?
+        };
+        let mut headers = endpoint.headers.clone();
+        headers.remove("x-filo-turn");
+        if turn
+            && endpoint.url.host_str() == Some("127.0.0.1")
+            && endpoint.url.path().starts_with("/providers/")
+        {
+            headers.insert("x-filo-turn", HeaderValue::from_static("1"));
+        }
         let response = self
             .client
             .post(endpoint.url.clone())
-            .headers(endpoint.headers.clone())
-            .json(&body)
+            .headers(headers)
+            .body(body)
             .send()
             .await
             .map_err(|_| ModelError::Transport)?;

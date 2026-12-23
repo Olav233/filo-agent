@@ -292,7 +292,7 @@ async def run(options, root, server):
         print("Quota failed without retry. Aborting during a 10-second backoff stopped the next request.")
 
         restored = await open_thread(process,work,"overflow","compatible","overflow",persist=True)
-        await start(process,"overflow","Remember this older exchange.")
+        await start(process,"overflow","Remember this older exchange. Do not publish.")
         await read_events(process)
         await start(process,"overflow","Continue this turn after reducing context.")
         events = await read_events(process)
@@ -304,6 +304,7 @@ async def run(options, root, server):
         body = request(log,3,"/v1/chat/completions")
         expect(body["reasoning_effort"] == "high"
                and any("Summary of earlier conversation" in message.get("content","") for message in body["messages"])
+               and any("Do not publish." in message.get("content","") for message in body["messages"])
                and all(message.get("content") != "Earlier exchange received." for message in body["messages"]),
                "Overflow replay did not replace earlier context with a summary")
         await rpc(process,"thread/close",threadId="overflow")
@@ -313,7 +314,8 @@ async def run(options, root, server):
         await start(process,"overflow-restored","Use the saved summary.")
         expect(one(await read_events(process),"turn/settled")["status"] == "done","Compacted session could not resume")
         resumed = request(log,4,"/v1/chat/completions")
-        expect(any("Summary of earlier conversation" in message.get("content","") for message in resumed["messages"]),
+        expect(any("Summary of earlier conversation" in message.get("content","")
+                   and "Do not publish." in message.get("content","") for message in resumed["messages"]),
                "Resumed conversation lost its compaction entry")
         await rpc(process,"thread/close",threadId="overflow-restored")
         print("Context overflow used a summary and one retry. Original records remained readable and the summary survived reopening.")

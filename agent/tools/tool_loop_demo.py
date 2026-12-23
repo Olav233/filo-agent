@@ -129,7 +129,8 @@ async def run(agent, replay, folder, trace):
         expect(replay.requests[3]["messages"][-1]["content"] == "verified", "Missing bash output")
         first_request = replay.requests[0]["messages"]
         expect(first_request[1] == {"role": "system", "content": "Fixture instruction."}
-               and first_request[2]["content"].endswith("Fixture note."), "Supplied context was not sent")
+               and first_request[2] == {"role": "system", "content": f"Working directory: {folder.resolve()}"}
+               and first_request[3]["content"].endswith("Fixture note."), "Supplied context was not sent")
         print(f"Read + ls → edit → bash → done. Model requests: 4; replay input tokens: {reported_tokens}.")
 
         await start_turn(process, "tools", "Run a long command.", "long")

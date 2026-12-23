@@ -66,7 +66,7 @@ fn documented_thread_options_and_host_tool_round_trip() {
             "tools": ["read","edit","write","bash","grep","find","ls"], "hostTools": [host_tool],
             "mcpServers": {"filo_browser":{"command":"...","args":[],"env":{}}},
             "skills": ["/path/to/skill"], "permissionKinds": ["write","exec","browser","computer"],
-            "ptc": true,
+            "repeatFailureThreshold": 3,
             "seed": {"fromThread":"lead-r42","upToItem":"a1b2c3d4","mode":"summary"},
             "platform": {"shell":"git-bash"}
         }),
@@ -82,8 +82,8 @@ fn documented_thread_options_and_host_tool_round_trip() {
 }
 
 #[test]
-fn programmatic_tool_calls_preserve_the_optional_parent() {
-    let turn = json!({"threadId":"chat", "turnId":"turn", "toolCallId":"child", "parentToolCallId":"script"});
+fn ordinary_tool_events_and_permissions_round_trip() {
+    let turn = json!({"threadId":"chat", "turnId":"turn", "toolCallId":"read-1"});
     let mut started = turn.clone();
     started["tool"] = json!("read");
     started["input"] = json!({"path":"file.txt"});
@@ -100,7 +100,7 @@ fn programmatic_tool_calls_preserve_the_optional_parent() {
     notification("tool/completed", completed);
     request(
         "tool/permission",
-        json!({"threadId":"chat", "toolCallId":"child", "parentToolCallId":"script",
+        json!({"threadId":"chat", "toolCallId":"read-1",
         "tool":"read", "kind":"read", "input":{"path":"file.txt"}, "paths":["/project/file.txt"]}),
     );
 }
@@ -123,6 +123,15 @@ fn documented_context_and_input_variants_round_trip() {
             json!({"threadId":"t","input":[],"context":{"sections":{}},"behavior":behavior}),
         );
     }
+}
+
+#[test]
+fn targeted_steering_round_trips() {
+    request(
+        "turn/start",
+        json!({"threadId":"lead","input":[],"context":{"sections":{}},
+        "behavior":"steer","expectedTurnId":"turn-1"}),
+    );
 }
 
 #[test]
@@ -552,6 +561,12 @@ fn edit_approval_fixture_round_trips_in_both_directions() {
 
 #[test]
 fn compaction_options_are_typed_and_round_trip() {
+    use filo_protocol::types::CompactionMode;
+    assert_eq!(CompactionMode::default(), CompactionMode::Blocking);
+    request(
+        "thread/configure",
+        json!({"threadId":"session","compaction":{"mode":"background"}}),
+    );
     request(
         "thread/start",
         json!({
@@ -577,4 +592,19 @@ fn compaction_options_are_typed_and_round_trip() {
         }))
         .is_err()
     );
+}
+
+#[test]
+fn thread_schema_has_no_program_execution_switch() {
+    let schema = serde_json::to_value(filo_protocol::message_schema()).unwrap();
+    assert!(!schema.to_string().contains("\"ptc\""));
+}
+
+#[test]
+fn model_scoped_host_tool_round_trips() {
+    let tool = json!({"name":"web_search","label":"Search","description":"Search",
+        "parameters":{"type":"object"},"promptSnippet":"Search","promptGuidelines":[],
+        "readOnly":true,"sequential":false,"models":[{"provider":"ds","id":"deepseek-flash"}]});
+    let parsed: filo_protocol::types::HostTool = serde_json::from_value(tool.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), tool);
 }

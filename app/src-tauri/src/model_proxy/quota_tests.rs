@@ -323,3 +323,28 @@ async fn quota_stream_handles_fragmentation_and_skips_invalid_events() -> io::Re
     assert_eq!(view["windows"][0]["percent"], 68.);
     Ok(())
 }
+
+#[test]
+fn codex_windows_are_remaining_percent_and_require_a_plan_session() {
+    let mut sample = Sample::default();
+    sample.read(
+        "codex",
+        &json!({"rate_limit":{
+            "primary_window":{"limit_window_seconds":18000,"used_percent":23,"reset_at":2000000000},
+            "secondary_window":{"limit_window_seconds":604800,"used_percent":42}
+        }}),
+        "fixture",
+    );
+    assert_eq!(sample.windows[0]["minutes"], 300);
+    assert_eq!(sample.windows[0]["percent"], 77.0);
+    assert_eq!(sample.windows[1]["minutes"], 10080);
+    assert_eq!(sample.windows[1]["percent"], 58.0);
+    assert!(
+        account_endpoint(
+            &Url::parse("https://chatgpt.com/backend-api/codex").unwrap(),
+            "fake",
+            false
+        )
+        .is_none()
+    );
+}

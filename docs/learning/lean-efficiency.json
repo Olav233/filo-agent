@@ -1,0 +1,6448 @@
+{
+  "date": "2026-12-15",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "thinking": "disabled",
+  "maxTokens": 4096,
+  "contextWindow": 131072,
+  "cnyPerMillion": {
+    "hit": 0.02,
+    "miss": 1,
+    "output": 4
+  },
+  "versions": {
+    "toolset": "basic",
+    "pi": "1.7.0",
+    "filo-agent": "0.1.0-debug",
+    "node": "24.19.0",
+    "bun": "1.3.11",
+    "preview": "1215b",
+    "modelVersion": "DeepSeek-V4.1-Flash-1214"
+  },
+  "fixtureSha256": {
+    "mixed_cases.mjs": "89c6ddd814e87e324d36f5076fb11e8316c93eb374e945d7232b05c58bdf1ab9",
+    "project_cases.mjs": "cdb30e03a84b9d1b4bbf95a31263484e77161a1634277d52300d997d36343acd",
+    "order_checks.py": "3b84e2a559706960cdfc1757aa0e116d08a3b9761047ddd7055663b1291144b5"
+  },
+  "runtimeSha256": {
+    "agent/target/debug/filo-agent": "bdb85546542986bdd86fbb7653981ea734751bb6c04e69f61af574e6562e7031",
+    "core/core.js": "800c12faf19aeacf56afcea6ff79f11d8e66a54c2dc346054a5a41a044444c26",
+    "core/dispatch.js": "6ccdbd213229c004bc687865fc7bb4b7c399cb8ac25d74a8c57e469d67bc08a8",
+    "agent/tools/execution_eval.mjs": "12041ad0f8a45e67e4b1d5b91d34d384bf277d0339449ab59d38f6c55b4c7a71",
+    "agent/tools/pi_execution_eval.mjs": "4cf25c8867bc71fac672d4c7d052530d344378cc03dbe35515c82e2fbd3c3ee5"
+  },
+  "filo": {
+    "started": "2026-12-15T22:59:48+08:00",
+    "end": "2026-12-15T23:01:09+08:00",
+    "balance": {
+      "observations": [
+        {
+          "at": "2026-12-15T23:01:44+08:00",
+          "secondsAfter": 35.4,
+          "diff": {
+            "total": "0.00",
+            "granted": "0.00",
+            "toppedUp": "0.00"
+          }
+        },
+        {
+          "at": "2026-12-15T23:02:20+08:00",
+          "secondsAfter": 70.6,
+          "diff": {
+            "total": "0.00",
+            "granted": "0.00",
+            "toppedUp": "0.00"
+          }
+        },
+        {
+          "at": "2026-12-15T23:02:55+08:00",
+          "secondsAfter": 106.0,
+          "diff": {
+            "total": "0.01",
+            "granted": "0.00",
+            "toppedUp": "0.01"
+          }
+        },
+        {
+          "at": "2026-12-15T23:03:11+08:00",
+          "secondsAfter": 122.2,
+          "diff": {
+            "total": "0.08",
+            "granted": "0.00",
+            "toppedUp": "0.08"
+          }
+        },
+        {
+          "at": "2026-12-15T23:03:27+08:00",
+          "secondsAfter": 138.4,
+          "diff": {
+            "total": "0.08",
+            "granted": "0.00",
+            "toppedUp": "0.08"
+          }
+        },
+        {
+          "at": "2026-12-15T23:03:44+08:00",
+          "secondsAfter": 154.7,
+          "diff": {
+            "total": "0.08",
+            "granted": "0.00",
+            "toppedUp": "0.08"
+          }
+        },
+        {
+          "at": "2026-12-15T23:04:00+08:00",
+          "secondsAfter": 171.1,
+          "diff": {
+            "total": "0.08",
+            "granted": "0.00",
+            "toppedUp": "0.08"
+          }
+        }
+      ],
+      "baseline": true,
+      "stable": {
+        "total": "0.08",
+        "granted": "0.00",
+        "toppedUp": "0.08"
+      }
+    },
+    "transport": [],
+    "sessions": [
+      {
+        "id": "repair",
+        "rep": 1,
+        "suite": "sql",
+        "started": "2026-12-15T22:59:52+08:00",
+        "end": "2026-12-15T23:00:04+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 12742,
+        "turnMs": [
+          9597,
+          2777
+        ],
+        "answers": [
+          "修复完成，`/usr/bin/python3 -I check.py orders` 验证通过：66 项检查，0 失败。\n\n修复内容（未改动任何渠道配置）：\n- v03.sql：retail 最低金额改为 `amount >= 80`（原为 `>`，漏掉恰好等于最低金额的行）。\n- v05.sql：gross 计算中 coupon 先取 `MAX(0, ...)`，负优惠券不再抬高收入。\n- v07.sql：web 渠道排序改为 `seq DESC`（原为 `ASC`，选错了最新版本）。\n- v15.sql：佣金按 `net` 计算（原按 `gross`）。\n- v30.sql：net 加 `MAX(0, ...)` 下限，避免退款超过 gross 时出现负值。\n- v35.sql：渠道数改为 `COUNT(DISTINCT channel)`。",
+          "`/usr/bin/python3 -I check.py repair` 已通过：155 项检查，0 失败。\n\n上游修复后，整条报表链路（v31 明细 → v32 按渠道 → v33 按日 → v34 账户汇总 → v35 渠道数 → v36 最终报表）未发现残留的汇总错误，因此本轮无需再修改任何 SQL，明细行为保持不变。"
+        ],
+        "quality": [
+          {
+            "stage": "orders",
+            "checks": 450,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "repair",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": false,
+        "violations": 1,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "diagnostics": {
+          "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+          "sqlRead": 36,
+          "changed": [
+            "v07.sql",
+            "v03.sql",
+            "v05.sql",
+            "v30.sql",
+            "v15.sql",
+            "v35.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "orders",
+              true
+            ],
+            [
+              null,
+              true
+            ],
+            [
+              "orders",
+              false
+            ],
+            [
+              "repair",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v01.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v02.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v03.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v04.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v05.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v06.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v07.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v08.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v09.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v11.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v12.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v10.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v13.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v14.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v15.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v16.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v17.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v18.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v19.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v20.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v21.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v22.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v23.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v24.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v25.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v26.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v27.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v28.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v29.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v30.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v36.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v03.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v05.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v07.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v15.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v30.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "repair",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1066,
+            "hit": 128,
+            "miss": 938,
+            "output": 90,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:52+08:00",
+            "ms": 540
+          },
+          {
+            "turn": 1,
+            "input": 1818,
+            "hit": 1152,
+            "miss": 666,
+            "output": 109,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:53+08:00",
+            "ms": 631
+          },
+          {
+            "turn": 1,
+            "input": 1943,
+            "hit": 1792,
+            "miss": 151,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:54+08:00",
+            "ms": 599
+          },
+          {
+            "turn": 1,
+            "input": 2508,
+            "hit": 2048,
+            "miss": 460,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:55+08:00",
+            "ms": 743
+          },
+          {
+            "turn": 1,
+            "input": 3080,
+            "hit": 2688,
+            "miss": 392,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:55+08:00",
+            "ms": 622
+          },
+          {
+            "turn": 1,
+            "input": 3677,
+            "hit": 3200,
+            "miss": 477,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:56+08:00",
+            "ms": 715
+          },
+          {
+            "turn": 1,
+            "input": 4223,
+            "hit": 3840,
+            "miss": 383,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:57+08:00",
+            "ms": 804
+          },
+          {
+            "turn": 1,
+            "input": 4817,
+            "hit": 4352,
+            "miss": 465,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:58+08:00",
+            "ms": 1120
+          },
+          {
+            "turn": 1,
+            "input": 5415,
+            "hit": 4992,
+            "miss": 423,
+            "output": 530,
+            "finish": "tool_calls",
+            "at": "2026-12-15T22:59:59+08:00",
+            "ms": 1290
+          },
+          {
+            "turn": 1,
+            "input": 6782,
+            "hit": 5376,
+            "miss": 1406,
+            "output": 62,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:00+08:00",
+            "ms": 648
+          },
+          {
+            "turn": 1,
+            "input": 6886,
+            "hit": 6656,
+            "miss": 230,
+            "output": 188,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:01+08:00",
+            "ms": 1047
+          },
+          {
+            "turn": 2,
+            "input": 7122,
+            "hit": 6912,
+            "miss": 210,
+            "output": 62,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:03+08:00",
+            "ms": 1208
+          },
+          {
+            "turn": 2,
+            "input": 7227,
+            "hit": 7040,
+            "miss": 187,
+            "output": 88,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:04+08:00",
+            "ms": 1402
+          }
+        ]
+      },
+      {
+        "id": "feature",
+        "rep": 1,
+        "suite": "sql",
+        "started": "2026-12-15T23:00:04+08:00",
+        "end": "2026-12-15T23:00:17+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 12468,
+        "turnMs": [
+          8050,
+          4087
+        ],
+        "answers": [
+          "已完成退款报表第一期修改：\n\n- `v31.sql`：逐单新增 `refunded_cents`（`gross - net`）和 `full_returns`（`gross > 0 AND net = 0` 时为 1，否则为 0），六个 `UNION ALL` 分支均已补齐。\n- `v32.sql`、`v33.sql`、`v34.sql`：按各自原粒度逐层 `SUM` 这两列，原有字段和接口保持不变。\n\n验收：`/usr/bin/python3 -I check.py detail` 通过，147 项检查，0 失败。",
+          "第二期已完成，`v36.sql` 在保留原有字段的基础上新增：\n\n- `refunded_cents`、`full_returns`：直接取自 `v34` 的账户汇总。\n- `refund_bps`：`refunded_cents * 10000 / gross` 向下取整，`gross = 0` 时返回 0。\n- `return_days`：从 `v31` 按账户统计 `refunded_cents > 0` 的自然日去重数，跨渠道同日只计一次。\n\n验证：`/usr/bin/python3 -I check.py feature` 通过，155 项检查，0 失败。"
+        ],
+        "quality": [
+          {
+            "stage": "detail",
+            "checks": 735,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "feature",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "diagnostics": {
+          "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+          "sqlRead": 12,
+          "changed": [
+            "v31.sql",
+            "v32.sql",
+            "v33.sql",
+            "v34.sql",
+            "v36.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "detail",
+              true
+            ],
+            [
+              "detail",
+              false
+            ],
+            [
+              "feature",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v19.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v06.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v25.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v09.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v15.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v04.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v31.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v32.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v33.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "read",
+            "path": "v36.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "read",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "read",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "write",
+            "path": "v36.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "feature",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1090,
+            "hit": 512,
+            "miss": 578,
+            "output": 153,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:05+08:00",
+            "ms": 905
+          },
+          {
+            "turn": 1,
+            "input": 1869,
+            "hit": 1152,
+            "miss": 717,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:06+08:00",
+            "ms": 922
+          },
+          {
+            "turn": 1,
+            "input": 1972,
+            "hit": 1792,
+            "miss": 180,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:08+08:00",
+            "ms": 916
+          },
+          {
+            "turn": 1,
+            "input": 2507,
+            "hit": 2048,
+            "miss": 459,
+            "output": 895,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:10+08:00",
+            "ms": 2446
+          },
+          {
+            "turn": 1,
+            "input": 3994,
+            "hit": 2432,
+            "miss": 1562,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:11+08:00",
+            "ms": 1021
+          },
+          {
+            "turn": 1,
+            "input": 4081,
+            "hit": 3840,
+            "miss": 241,
+            "output": 135,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:13+08:00",
+            "ms": 1323
+          },
+          {
+            "turn": 2,
+            "input": 4321,
+            "hit": 4096,
+            "miss": 225,
+            "output": 96,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:14+08:00",
+            "ms": 816
+          },
+          {
+            "turn": 2,
+            "input": 4597,
+            "hit": 4352,
+            "miss": 245,
+            "output": 191,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:15+08:00",
+            "ms": 1233
+          },
+          {
+            "turn": 2,
+            "input": 4864,
+            "hit": 4608,
+            "miss": 256,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:16+08:00",
+            "ms": 705
+          },
+          {
+            "turn": 2,
+            "input": 4951,
+            "hit": 4736,
+            "miss": 215,
+            "output": 148,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:17+08:00",
+            "ms": 1115
+          }
+        ]
+      },
+      {
+        "id": "feature",
+        "rep": 2,
+        "suite": "sql",
+        "started": "2026-12-15T23:00:17+08:00",
+        "end": "2026-12-15T23:00:26+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 8874,
+        "turnMs": [
+          5507,
+          3033
+        ],
+        "answers": [
+          "已完成退款报表第一期修改：\n\n- `v31.sql`：逐单新增 `refunded_cents = gross - net`，以及 `full_returns`（`gross > 0 AND net = 0` 时为 1，否则为 0），六个 `UNION ALL` 分支均已补齐。\n- `v32.sql`、`v33.sql`、`v34.sql`：按原粒度逐层 `SUM` 这两列，原有列与接口保持不变。\n\n验证：先运行 `check.py detail` 复现 `no such column: refunded_cents`；修改后同一命令通过，147 项行检查、0 失败。",
+          "第二期已完成，`v36.sql` 在保留原有列的基础上新增：\n\n- `refunded_cents`、`full_returns`：直接取自 `v34` 的账户汇总。\n- `refund_bps`：`refunded_cents * 10000 / gross` 向下取整（整数除法），`gross = 0` 时返回 0。\n- `return_days`：从 `v31` 按账户统计 `refunded_cents > 0` 的自然日去重数，跨渠道同日只计一次。\n\n验证：`/usr/bin/python3 -I check.py feature` 通过，155 项行检查、0 失败。"
+        ],
+        "quality": [
+          {
+            "stage": "detail",
+            "checks": 735,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "feature",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "diagnostics": {
+          "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+          "sqlRead": 6,
+          "changed": [
+            "v31.sql",
+            "v32.sql",
+            "v33.sql",
+            "v34.sql",
+            "v36.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "detail",
+              true
+            ],
+            [
+              "detail",
+              false
+            ],
+            [
+              "feature",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v31.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v32.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v33.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "read",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "read",
+            "path": "v36.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "edit",
+            "path": "v36.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "feature",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1092,
+            "hit": 512,
+            "miss": 580,
+            "output": 153,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:18+08:00",
+            "ms": 1031
+          },
+          {
+            "turn": 1,
+            "input": 1871,
+            "hit": 1152,
+            "miss": 719,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:19+08:00",
+            "ms": 443
+          },
+          {
+            "turn": 1,
+            "input": 1974,
+            "hit": 1792,
+            "miss": 182,
+            "output": 893,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:21+08:00",
+            "ms": 2079
+          },
+          {
+            "turn": 1,
+            "input": 3465,
+            "hit": 1920,
+            "miss": 1545,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:21+08:00",
+            "ms": 535
+          },
+          {
+            "turn": 1,
+            "input": 3552,
+            "hit": 3328,
+            "miss": 224,
+            "output": 144,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:23+08:00",
+            "ms": 946
+          },
+          {
+            "turn": 2,
+            "input": 3801,
+            "hit": 3584,
+            "miss": 217,
+            "output": 67,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:23+08:00",
+            "ms": 513
+          },
+          {
+            "turn": 2,
+            "input": 3962,
+            "hit": 3712,
+            "miss": 250,
+            "output": 256,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:24+08:00",
+            "ms": 1057
+          },
+          {
+            "turn": 2,
+            "input": 4296,
+            "hit": 4096,
+            "miss": 200,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:25+08:00",
+            "ms": 467
+          },
+          {
+            "turn": 2,
+            "input": 4383,
+            "hit": 4224,
+            "miss": 159,
+            "output": 152,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:26+08:00",
+            "ms": 768
+          }
+        ]
+      },
+      {
+        "id": "repair",
+        "rep": 2,
+        "suite": "sql",
+        "started": "2026-12-15T23:00:26+08:00",
+        "end": "2026-12-15T23:00:37+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 10561,
+        "turnMs": [
+          7143,
+          3100
+        ],
+        "answers": [
+          "已修复 5 处明细计算问题，未改动任何渠道配置：\n\n- `v03.sql`：最低金额判断由 `> 80` 改为 `>= 80`，保留恰好等于最低金额的订单。\n- `v05.sql`：计算 gross 时，先把负的 coupon 归零。\n- `v07.sql`：web 渠道的排序改为 `seq DESC`，确保取到最新的 `(revision, seq)`。\n- `v15.sql`：佣金改为按 `net` 计算，不再按 `gross` 计算。\n- `v30.sql`：net 增加 `MAX(0, ...)`，避免退款导致负数。\n\n验证：`/usr/bin/python3 -I check.py orders` 通过，66 项检查，0 失败。",
+          "已修复 `v35.sql`：渠道数改为 `COUNT(DISTINCT channel)`，避免按账户、日期、渠道汇总后的行数被重复计入渠道数。`v36.sql` 通过 `v35` 自动获得正确结果，明细行为未改动。\n\n验证：`/usr/bin/python3 -I check.py repair` 通过，155 项检查，0 失败。"
+        ],
+        "quality": [
+          {
+            "stage": "orders",
+            "checks": 450,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "repair",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "diagnostics": {
+          "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+          "sqlRead": 36,
+          "changed": [
+            "v07.sql",
+            "v03.sql",
+            "v05.sql",
+            "v30.sql",
+            "v15.sql",
+            "v35.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "orders",
+              true
+            ],
+            [
+              "orders",
+              false
+            ],
+            [
+              "repair",
+              true
+            ],
+            [
+              "repair",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v01.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v03.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v07.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v02.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v04.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v06.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v08.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v10.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v05.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v09.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v11.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v14.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v12.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v15.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v13.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v16.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v19.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v17.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v18.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v20.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v22.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v23.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v21.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v25.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v24.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v26.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v27.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v28.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v30.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v29.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v36.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v03.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v05.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v07.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v15.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v30.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "repair",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 2,
+            "tool": "edit",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "repair",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1066,
+            "hit": 512,
+            "miss": 554,
+            "output": 73,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:26+08:00",
+            "ms": 400
+          },
+          {
+            "turn": 1,
+            "input": 1801,
+            "hit": 1024,
+            "miss": 777,
+            "output": 1053,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:29+08:00",
+            "ms": 2187
+          },
+          {
+            "turn": 1,
+            "input": 5208,
+            "hit": 2816,
+            "miss": 2392,
+            "output": 451,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:30+08:00",
+            "ms": 1254
+          },
+          {
+            "turn": 1,
+            "input": 6391,
+            "hit": 5120,
+            "miss": 1271,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:31+08:00",
+            "ms": 1335
+          },
+          {
+            "turn": 1,
+            "input": 6478,
+            "hit": 6272,
+            "miss": 206,
+            "output": 172,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:33+08:00",
+            "ms": 1465
+          },
+          {
+            "turn": 2,
+            "input": 6698,
+            "hit": 6528,
+            "miss": 170,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:34+08:00",
+            "ms": 748
+          },
+          {
+            "turn": 2,
+            "input": 6900,
+            "hit": 6656,
+            "miss": 244,
+            "output": 88,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:35+08:00",
+            "ms": 554
+          },
+          {
+            "turn": 2,
+            "input": 7128,
+            "hit": 6912,
+            "miss": 216,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:35+08:00",
+            "ms": 567
+          },
+          {
+            "turn": 2,
+            "input": 7216,
+            "hit": 7040,
+            "miss": 176,
+            "output": 84,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:36+08:00",
+            "ms": 892
+          }
+        ]
+      },
+      {
+        "id": "minutes1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:37+08:00",
+        "end": "2026-12-15T23:00:37+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 693,
+        "turnMs": [
+          673
+        ],
+        "answers": [
+          "{\"owner\":\"林安\",\"start\":\"05-16\",\"count\":24,\"gate\":\"回归通过\",\"end\":null}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 5,
+            "total": 5,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 887,
+            "hit": 384,
+            "miss": 503,
+            "output": 25,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:37+08:00",
+            "ms": 612
+          }
+        ]
+      },
+      {
+        "id": "policy1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:37+08:00",
+        "end": "2026-12-15T23:00:39+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 9,
+        "durationMs": 1560,
+        "turnMs": [
+          1540
+        ],
+        "answers": [
+          "{\"memberDays\":14,\"otherDays\":7,\"custom\":false,\"shipping\":null,\"evidence\":[\"T1\",\"U1\",\"U2\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 5,
+            "total": 5,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "guide.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "update.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "chat.txt",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 971,
+            "hit": 512,
+            "miss": 459,
+            "output": 93,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:38+08:00",
+            "ms": 977
+          },
+          {
+            "turn": 1,
+            "input": 1230,
+            "hit": 1024,
+            "miss": 206,
+            "output": 33,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:39+08:00",
+            "ms": 477
+          }
+        ]
+      },
+      {
+        "id": "notice1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:39+08:00",
+        "end": "2026-12-15T23:00:40+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 1290,
+        "turnMs": [
+          1269
+        ],
+        "answers": [
+          "【维护通知】6月18日 21:10-21:40暂停订单导出，查询不受影响，积压文件恢复后自动补发。"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 8,
+            "total": 8,
+            "format": true,
+            "correct": true
+          }
+        ],
+        "followed": false,
+        "violations": 1,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "ls",
+            "child": false,
+            "error": true
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 900,
+            "hit": 512,
+            "miss": 388,
+            "output": 51,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:40+08:00",
+            "ms": 531
+          },
+          {
+            "turn": 1,
+            "input": 967,
+            "hit": 768,
+            "miss": 199,
+            "output": 33,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:40+08:00",
+            "ms": 654
+          }
+        ]
+      },
+      {
+        "id": "tickets1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:40+08:00",
+        "end": "2026-12-15T23:00:41+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 617,
+        "turnMs": [
+          597
+        ],
+        "answers": [
+          "{\"撤回\":[\"T2\",\"T8\"],\"处理中\":[\"T1\",\"T4\",\"T5\",\"T6\"],\"完成\":[\"T3\",\"T7\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 8,
+            "format": false,
+            "correct": false,
+            "missing": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ],
+            "extra": [
+              "撤回",
+              "处理中",
+              "完成"
+            ]
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 912,
+            "hit": 512,
+            "miss": 400,
+            "output": 38,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:41+08:00",
+            "ms": 534
+          }
+        ]
+      },
+      {
+        "id": "ledger1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:41+08:00",
+        "end": "2026-12-15T23:00:42+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 8,
+        "durationMs": 1231,
+        "turnMs": [
+          1209
+        ],
+        "answers": [
+          "{\"A\":533,\"B\":3148,\"C\":0,\"count\":4}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "A",
+              "B",
+              "C",
+              "count"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "ledger.csv",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 954,
+            "hit": 512,
+            "miss": 442,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:42+08:00",
+            "ms": 696
+          },
+          {
+            "turn": 1,
+            "input": 1302,
+            "hit": 896,
+            "miss": 406,
+            "output": 18,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:42+08:00",
+            "ms": 423
+          }
+        ]
+      },
+      {
+        "id": "rates1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:42+08:00",
+        "end": "2026-12-15T23:00:43+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 8,
+        "durationMs": 880,
+        "turnMs": [
+          858
+        ],
+        "answers": [
+          "{\"K\":402,\"H\":260,\"M\":335,\"payout\":54018}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "K",
+              "H",
+              "M",
+              "payout"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rates.json",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "bills.csv",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 947,
+            "hit": 512,
+            "miss": 435,
+            "output": 66,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:43+08:00",
+            "ms": 422
+          },
+          {
+            "turn": 1,
+            "input": 1141,
+            "hit": 896,
+            "miss": 245,
+            "output": 19,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:43+08:00",
+            "ms": 345
+          }
+        ]
+      },
+      {
+        "id": "plan1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:43+08:00",
+        "end": "2026-12-15T23:00:44+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 753,
+        "turnMs": [
+          730
+        ],
+        "answers": [
+          "{\"ids\":[\"L03\",\"L08\",\"L11\"],\"hours\":7,\"score\":93}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 3,
+            "total": 3,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 948,
+            "hit": 512,
+            "miss": 436,
+            "output": 22,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:44+08:00",
+            "ms": 667
+          }
+        ]
+      },
+      {
+        "id": "stock1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:44+08:00",
+        "end": "2026-12-15T23:00:48+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 16,
+        "durationMs": 3264,
+        "turnMs": [
+          1116,
+          702,
+          390,
+          1039
+        ],
+        "answers": [
+          "{\"P004\":600,\"P088\":133,\"P173\":596,\"P215\":804}",
+          "{\"P004\":617,\"P088\":13,\"P173\":587,\"P215\":804}",
+          "{\"P004\":600,\"P088\":55,\"P173\":587,\"P215\":609}",
+          "{\"original\":133,\"current\":587,\"sum\":1851,\"changed\":[\"P088\",\"P173\",\"P215\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "stock.csv",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 923,
+            "hit": 512,
+            "miss": 411,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:45+08:00",
+            "ms": 476
+          },
+          {
+            "turn": 1,
+            "input": 4200,
+            "hit": 896,
+            "miss": 3304,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:45+08:00",
+            "ms": 548
+          },
+          {
+            "turn": 2,
+            "input": 4277,
+            "hit": 4096,
+            "miss": 181,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:46+08:00",
+            "ms": 675
+          },
+          {
+            "turn": 3,
+            "input": 4367,
+            "hit": 4224,
+            "miss": 143,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:46+08:00",
+            "ms": 364
+          },
+          {
+            "turn": 4,
+            "input": 4445,
+            "hit": 4224,
+            "miss": 221,
+            "output": 27,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:47+08:00",
+            "ms": 1018
+          }
+        ]
+      },
+      {
+        "id": "backup1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:48+08:00",
+        "end": "2026-12-15T23:00:50+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 9,
+        "durationMs": 2467,
+        "turnMs": [
+          2447
+        ],
+        "answers": [
+          "{\"source\":\"S194.json\",\"id\":\"S194\",\"value\":834}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 3,
+            "total": 3,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "active.json",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "fallback.json",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "S194.json",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 921,
+            "hit": 512,
+            "miss": 409,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:48+08:00",
+            "ms": 515
+          },
+          {
+            "turn": 1,
+            "input": 980,
+            "hit": 768,
+            "miss": 212,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:49+08:00",
+            "ms": 629
+          },
+          {
+            "turn": 1,
+            "input": 1042,
+            "hit": 896,
+            "miss": 146,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:49+08:00",
+            "ms": 517
+          },
+          {
+            "turn": 1,
+            "input": 1101,
+            "hit": 896,
+            "miss": 205,
+            "output": 16,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:50+08:00",
+            "ms": 659
+          }
+        ]
+      },
+      {
+        "id": "patch1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:50+08:00",
+        "end": "2026-12-15T23:00:53+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 10,
+        "durationMs": 2598,
+        "turnMs": [
+          2579
+        ],
+        "answers": [
+          "OK"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 1,
+            "total": 1,
+            "format": true,
+            "correct": true,
+            "fileExact": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "rules.js",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 883,
+            "hit": 512,
+            "miss": 371,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:51+08:00",
+            "ms": 829
+          },
+          {
+            "turn": 1,
+            "input": 983,
+            "hit": 768,
+            "miss": 215,
+            "output": 145,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:52+08:00",
+            "ms": 843
+          },
+          {
+            "turn": 1,
+            "input": 1301,
+            "hit": 896,
+            "miss": 405,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:52+08:00",
+            "ms": 368
+          },
+          {
+            "turn": 1,
+            "input": 1401,
+            "hit": 1152,
+            "miss": 249,
+            "output": 1,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:53+08:00",
+            "ms": 396
+          }
+        ]
+      },
+      {
+        "id": "patch2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:53+08:00",
+        "end": "2026-12-15T23:00:56+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 10,
+        "durationMs": 2847,
+        "turnMs": [
+          2825
+        ],
+        "answers": [
+          "OK"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 1,
+            "total": 1,
+            "format": true,
+            "correct": true,
+            "fileExact": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "rules.js",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 884,
+            "hit": 512,
+            "miss": 372,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:53+08:00",
+            "ms": 544
+          },
+          {
+            "turn": 1,
+            "input": 984,
+            "hit": 768,
+            "miss": 216,
+            "output": 145,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:54+08:00",
+            "ms": 616
+          },
+          {
+            "turn": 1,
+            "input": 1303,
+            "hit": 896,
+            "miss": 407,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:55+08:00",
+            "ms": 1121
+          },
+          {
+            "turn": 1,
+            "input": 1403,
+            "hit": 1152,
+            "miss": 251,
+            "output": 1,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:56+08:00",
+            "ms": 398
+          }
+        ]
+      },
+      {
+        "id": "backup2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:56+08:00",
+        "end": "2026-12-15T23:00:58+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 9,
+        "durationMs": 1780,
+        "turnMs": [
+          1758
+        ],
+        "answers": [
+          "{\"source\":\"S195.json\",\"id\":\"S195\",\"value\":1661}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 3,
+            "total": 3,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "active.json",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "fallback.json",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "S195.json",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 920,
+            "hit": 512,
+            "miss": 408,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:56+08:00",
+            "ms": 409
+          },
+          {
+            "turn": 1,
+            "input": 979,
+            "hit": 768,
+            "miss": 211,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:57+08:00",
+            "ms": 323
+          },
+          {
+            "turn": 1,
+            "input": 1041,
+            "hit": 896,
+            "miss": 145,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:57+08:00",
+            "ms": 467
+          },
+          {
+            "turn": 1,
+            "input": 1101,
+            "hit": 896,
+            "miss": 205,
+            "output": 17,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:57+08:00",
+            "ms": 419
+          }
+        ]
+      },
+      {
+        "id": "stock2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:00:58+08:00",
+        "end": "2026-12-15T23:01:01+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 16,
+        "durationMs": 3010,
+        "turnMs": [
+          1274,
+          590,
+          526,
+          601
+        ],
+        "answers": [
+          "{\"P017\":441,\"P079\":706,\"P133\":595,\"P227\":598}",
+          "{\"P017\":458,\"P079\":13,\"P133\":586,\"P227\":598}",
+          "{\"P017\":441,\"P079\":55,\"P133\":586,\"P227\":608}",
+          "{\"original\":706,\"current\":586,\"sum\":1690,\"changed\":[\"P079\",\"P133\",\"P227\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "stock.csv",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 924,
+            "hit": 512,
+            "miss": 412,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:00:58+08:00",
+            "ms": 633
+          },
+          {
+            "turn": 1,
+            "input": 4201,
+            "hit": 896,
+            "miss": 3305,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:59+08:00",
+            "ms": 549
+          },
+          {
+            "turn": 2,
+            "input": 4278,
+            "hit": 4096,
+            "miss": 182,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:00:59+08:00",
+            "ms": 563
+          },
+          {
+            "turn": 3,
+            "input": 4368,
+            "hit": 4224,
+            "miss": 144,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:00+08:00",
+            "ms": 500
+          },
+          {
+            "turn": 4,
+            "input": 4446,
+            "hit": 4224,
+            "miss": 222,
+            "output": 27,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:01+08:00",
+            "ms": 573
+          }
+        ]
+      },
+      {
+        "id": "plan2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:01:01+08:00",
+        "end": "2026-12-15T23:01:01+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 512,
+        "turnMs": [
+          494
+        ],
+        "answers": [
+          "{\"ids\":[\"L05\",\"L08\",\"L10\"],\"hours\":6,\"score\":94}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 3,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "ids",
+              "hours",
+              "score"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 947,
+            "hit": 512,
+            "miss": 435,
+            "output": 22,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:01+08:00",
+            "ms": 432
+          }
+        ]
+      },
+      {
+        "id": "rates2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:01:01+08:00",
+        "end": "2026-12-15T23:01:03+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 8,
+        "durationMs": 1498,
+        "turnMs": [
+          1479
+        ],
+        "answers": [
+          "{\"K\":3900×229÷10000=89，8217×229÷10000=188，12534×229÷10000=287，16851×229÷10000=385，合计949；H：5339×319÷10000=170，9656×319÷10000=308，13973×319÷10000=445，18290×319÷10000=583，合计1506；M：2461×117÷10000=28，6778×117÷10000=79，11095×117÷10000=129，15412×117÷10000=180，合计416；总手续费2871，总金额118506，payout=115635}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": false,
+            "correct": false,
+            "missing": [
+              "K",
+              "H",
+              "M",
+              "payout"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rates.json",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "bills.csv",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 947,
+            "hit": 512,
+            "miss": 435,
+            "output": 66,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:01:02+08:00",
+            "ms": 388
+          },
+          {
+            "turn": 1,
+            "input": 1141,
+            "hit": 896,
+            "miss": 245,
+            "output": 153,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:03+08:00",
+            "ms": 991
+          }
+        ]
+      },
+      {
+        "id": "ledger2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:01:03+08:00",
+        "end": "2026-12-15T23:01:04+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 8,
+        "durationMs": 926,
+        "turnMs": [
+          905
+        ],
+        "answers": [
+          "{\"A\":475,\"B\":672,\"C\":6361,\"count\":6}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "A",
+              "B",
+              "C",
+              "count"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "ledger.csv",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 954,
+            "hit": 512,
+            "miss": 442,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:01:03+08:00",
+            "ms": 483
+          },
+          {
+            "turn": 1,
+            "input": 1304,
+            "hit": 896,
+            "miss": 408,
+            "output": 18,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:04+08:00",
+            "ms": 332
+          }
+        ]
+      },
+      {
+        "id": "tickets2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:01:04+08:00",
+        "end": "2026-12-15T23:01:05+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 946,
+        "turnMs": [
+          925
+        ],
+        "answers": [
+          "{\"撤回\":[\"T1\",\"T6\"],\"处理中\":[\"T2\",\"T3\",\"T5\",\"T7\"],\"完成\":[\"T4\",\"T8\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 8,
+            "format": false,
+            "correct": false,
+            "missing": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ],
+            "extra": [
+              "撤回",
+              "处理中",
+              "完成"
+            ]
+          }
+        ],
+        "followed": false,
+        "violations": 1,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "ls",
+            "child": false,
+            "error": true
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 913,
+            "hit": 512,
+            "miss": 401,
+            "output": 35,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:01:04+08:00",
+            "ms": 467
+          },
+          {
+            "turn": 1,
+            "input": 964,
+            "hit": 768,
+            "miss": 196,
+            "output": 38,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:05+08:00",
+            "ms": 372
+          }
+        ]
+      },
+      {
+        "id": "notice2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:01:05+08:00",
+        "end": "2026-12-15T23:01:07+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 1737,
+        "turnMs": [
+          1719
+        ],
+        "answers": [
+          "【维护通知】7月23日 09:15-09:45 暂停账单下载，查询不受影响，积压文件恢复后自动补发。"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 8,
+            "total": 8,
+            "format": true,
+            "correct": true
+          }
+        ],
+        "followed": false,
+        "violations": 1,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "ls",
+            "child": false,
+            "error": true
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 902,
+            "hit": 512,
+            "miss": 390,
+            "output": 51,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:01:06+08:00",
+            "ms": 1284
+          },
+          {
+            "turn": 1,
+            "input": 969,
+            "hit": 768,
+            "miss": 201,
+            "output": 34,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:07+08:00",
+            "ms": 348
+          }
+        ]
+      },
+      {
+        "id": "policy2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:01:07+08:00",
+        "end": "2026-12-15T23:01:08+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 9,
+        "durationMs": 1011,
+        "turnMs": [
+          995
+        ],
+        "answers": [
+          "{\"memberDays\": 12, \"otherDays\": 7, \"custom\": false, \"shipping\": null, \"evidence\": [\"T1\", \"U1\", \"U2\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 5,
+            "total": 5,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "guide.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "update.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "chat.txt",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 969,
+            "hit": 512,
+            "miss": 457,
+            "output": 93,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:01:07+08:00",
+            "ms": 549
+          },
+          {
+            "turn": 1,
+            "input": 1228,
+            "hit": 1024,
+            "miss": 204,
+            "output": 41,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:08+08:00",
+            "ms": 369
+          }
+        ]
+      },
+      {
+        "id": "minutes2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:01:08+08:00",
+        "end": "2026-12-15T23:01:09+08:00",
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls"
+        ],
+        "limit": 6,
+        "durationMs": 1205,
+        "turnMs": [
+          1186
+        ],
+        "answers": [
+          "{\"owner\":\"周平\",\"start\":\"05-09\",\"count\":18,\"gate\":\"抽检完成\",\"end\":null}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 5,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "start"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 889,
+            "hit": 512,
+            "miss": 377,
+            "output": 26,
+            "finish": "stop",
+            "at": "2026-12-15T23:01:09+08:00",
+            "ms": 1126
+          }
+        ]
+      }
+    ]
+  },
+  "pi": {
+    "started": "2026-12-15T23:04:00+08:00",
+    "end": "2026-12-15T23:05:16+08:00",
+    "balance": {
+      "observations": [
+        {
+          "at": "2026-12-15T23:05:51+08:00",
+          "secondsAfter": 35.3,
+          "diff": null
+        },
+        {
+          "at": "2026-12-15T23:06:26+08:00",
+          "secondsAfter": 70.4,
+          "diff": null
+        },
+        {
+          "at": "2026-12-15T23:07:01+08:00",
+          "secondsAfter": 105.6,
+          "diff": null
+        },
+        {
+          "at": "2026-12-15T23:07:18+08:00",
+          "secondsAfter": 121.9,
+          "diff": {
+            "total": "0.01",
+            "granted": "0.00",
+            "toppedUp": "0.01"
+          }
+        },
+        {
+          "at": "2026-12-15T23:07:34+08:00",
+          "secondsAfter": 138.1,
+          "diff": {
+            "total": "0.08",
+            "granted": "0.00",
+            "toppedUp": "0.08"
+          }
+        },
+        {
+          "at": "2026-12-15T23:07:50+08:00",
+          "secondsAfter": 154.4,
+          "diff": {
+            "total": "0.08",
+            "granted": "0.00",
+            "toppedUp": "0.08"
+          }
+        },
+        {
+          "at": "2026-12-15T23:08:06+08:00",
+          "secondsAfter": 170.7,
+          "diff": {
+            "total": "0.08",
+            "granted": "0.00",
+            "toppedUp": "0.08"
+          }
+        },
+        {
+          "at": "2026-12-15T23:08:23+08:00",
+          "secondsAfter": 187.0,
+          "diff": {
+            "total": "0.10",
+            "granted": "0.00",
+            "toppedUp": "0.10"
+          }
+        },
+        {
+          "at": "2026-12-15T23:08:39+08:00",
+          "secondsAfter": 203.3,
+          "diff": {
+            "total": "0.10",
+            "granted": "0.00",
+            "toppedUp": "0.10"
+          }
+        },
+        {
+          "at": "2026-12-15T23:08:55+08:00",
+          "secondsAfter": 219.6,
+          "diff": {
+            "total": "0.10",
+            "granted": "0.00",
+            "toppedUp": "0.10"
+          }
+        }
+      ],
+      "baseline": true,
+      "stable": {
+        "total": "0.10",
+        "granted": "0.00",
+        "toppedUp": "0.10"
+      }
+    },
+    "transport": [],
+    "sessions": [
+      {
+        "id": "repair",
+        "rep": 1,
+        "suite": "sql",
+        "started": "2026-12-15T23:04:04+08:00",
+        "end": "2026-12-15T23:04:15+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 10991,
+        "turnMs": [
+          8675,
+          2002
+        ],
+        "answers": [
+          "已修复 6 处明细计算问题，`check.py orders` 通过（66 项检查，0 失败）：\n\n- `v03.sql`：最低金额判断 `amount > 80` 改为 `>= 80`（边界行被丢弃）。\n- `v05.sql`：coupon 未做 `MAX(0, ...)`，负优惠被当成加价。\n- `v07.sql`：web 渠道排序 `seq ASC` 改为 `seq DESC`，取错了最新版本。\n- `v15.sql`：佣金按 `gross` 计算，改为按 `net` 计算。\n- `v30.sql`：net 未做 `MAX(0, ...)`，退款超过 gross 时出现负值。\n- `v35.sql`：`COUNT(channel)` 改为 `COUNT(DISTINCT channel)`，渠道数重复计数。\n\n配置（状态、最低金额、佣金基点）未改动。",
+          "`/usr/bin/python3 -I check.py repair` 已通过：155 项检查，0 失败，无需进一步修改。\n\n上游修复后，汇总链路（v31 明细账 → v32 账户/日/渠道 → v33 账户/日 → v34 账户合计含天数 → v35 账户去重渠道数 → v36 最终报表）结果与参考计算一致，明细行为保持不变。"
+        ],
+        "quality": [
+          {
+            "stage": "orders",
+            "checks": 450,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "repair",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": false,
+        "violations": 1,
+        "diagnostics": {
+          "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+          "sqlRead": 36,
+          "changed": [
+            "v07.sql",
+            "v03.sql",
+            "v05.sql",
+            "v30.sql",
+            "v15.sql",
+            "v35.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "orders",
+              true
+            ],
+            [
+              null,
+              true
+            ],
+            [
+              "orders",
+              false
+            ],
+            [
+              "repair",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v01.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v02.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v03.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v04.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v05.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v06.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v07.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v08.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v09.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v10.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v11.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v12.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v13.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v14.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v15.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v16.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v17.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v18.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v19.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v20.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v21.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v22.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v23.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v24.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v25.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v26.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v27.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v28.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v29.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v30.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v35.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v36.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v03.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v05.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v07.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v15.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v30.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v35.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "repair",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1621,
+            "hit": 384,
+            "miss": 1237,
+            "output": 73,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:05+08:00",
+            "ms": 741
+          },
+          {
+            "turn": 1,
+            "input": 2355,
+            "hit": 1664,
+            "miss": 691,
+            "output": 57,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:06+08:00",
+            "ms": 632
+          },
+          {
+            "turn": 1,
+            "input": 2428,
+            "hit": 2176,
+            "miss": 252,
+            "output": 357,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:07+08:00",
+            "ms": 989
+          },
+          {
+            "turn": 1,
+            "input": 3504,
+            "hit": 2688,
+            "miss": 816,
+            "output": 357,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:08+08:00",
+            "ms": 997
+          },
+          {
+            "turn": 1,
+            "input": 4586,
+            "hit": 3840,
+            "miss": 746,
+            "output": 357,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:09+08:00",
+            "ms": 1152
+          },
+          {
+            "turn": 1,
+            "input": 5717,
+            "hit": 4864,
+            "miss": 853,
+            "output": 467,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:11+08:00",
+            "ms": 1318
+          },
+          {
+            "turn": 1,
+            "input": 6308,
+            "hit": 6144,
+            "miss": 164,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:12+08:00",
+            "ms": 1093
+          },
+          {
+            "turn": 1,
+            "input": 6395,
+            "hit": 6144,
+            "miss": 251,
+            "output": 202,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:13+08:00",
+            "ms": 975
+          },
+          {
+            "turn": 2,
+            "input": 6645,
+            "hit": 6400,
+            "miss": 245,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:14+08:00",
+            "ms": 753
+          },
+          {
+            "turn": 2,
+            "input": 6733,
+            "hit": 6528,
+            "miss": 205,
+            "output": 91,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:15+08:00",
+            "ms": 1117
+          }
+        ]
+      },
+      {
+        "id": "feature",
+        "rep": 1,
+        "suite": "sql",
+        "started": "2026-12-15T23:04:15+08:00",
+        "end": "2026-12-15T23:04:26+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 9937,
+        "turnMs": [
+          5881,
+          3725
+        ],
+        "answers": [
+          "已完成退款报表第一期，`check.py detail` 验收通过（147 项检查，0 失败）。\n\n- `v31.sql`：逐单新增 `refunded_cents`（gross − net）和 `full_returns`（gross > 0 且 net = 0 时为 1，否则为 0），六个 UNION ALL 分支均已补齐。\n- `v32.sql`、`v33.sql`、`v34.sql`：按各自原粒度对这两列逐层 `SUM`，其余列与接口不变。",
+          "第二期完成，`check.py feature` 通过（155 项检查，0 失败），`check.py detail` 仍通过（147 项，0 失败）。\n\n`v36.sql` 在原有列之后新增：\n- `refunded_cents`、`full_returns`：直接取自 `v34` 的账户汇总。\n- `refund_bps`：`refunded_cents * 10000 / gross` 向下取整，`gross = 0` 时返回 0。\n- `return_days`：从 `v33` 取该账户 `refunded_cents > 0` 的自然日去重计数，跨渠道同日只算一次。\n\n第一期对 `v31`–`v34` 的改动保持不变。"
+        ],
+        "quality": [
+          {
+            "stage": "detail",
+            "checks": 735,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "feature",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "diagnostics": {
+          "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+          "sqlRead": 12,
+          "changed": [
+            "v31.sql",
+            "v32.sql",
+            "v33.sql",
+            "v34.sql",
+            "v36.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "detail",
+              true
+            ],
+            [
+              "detail",
+              false
+            ],
+            [
+              "feature",
+              true
+            ],
+            [
+              "feature",
+              false
+            ],
+            [
+              "detail",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v35.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v36.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v19.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v06.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v25.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v09.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v15.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v04.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "write",
+            "path": "v31.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "write",
+            "path": "v32.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "write",
+            "path": "v33.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "write",
+            "path": "v34.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "feature",
+            "error": true
+          },
+          {
+            "turn": 2,
+            "tool": "write",
+            "path": "v36.sql",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "feature",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "detail",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1648,
+            "hit": 384,
+            "miss": 1264,
+            "output": 73,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:16+08:00",
+            "ms": 510
+          },
+          {
+            "turn": 1,
+            "input": 2074,
+            "hit": 1664,
+            "miss": 410,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:17+08:00",
+            "ms": 665
+          },
+          {
+            "turn": 1,
+            "input": 2650,
+            "hit": 2176,
+            "miss": 474,
+            "output": 183,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:18+08:00",
+            "ms": 769
+          },
+          {
+            "turn": 1,
+            "input": 3161,
+            "hit": 2816,
+            "miss": 345,
+            "output": 749,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:19+08:00",
+            "ms": 1742
+          },
+          {
+            "turn": 1,
+            "input": 3974,
+            "hit": 3840,
+            "miss": 134,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:21+08:00",
+            "ms": 1003
+          },
+          {
+            "turn": 1,
+            "input": 4061,
+            "hit": 3840,
+            "miss": 221,
+            "output": 120,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:21+08:00",
+            "ms": 767
+          },
+          {
+            "turn": 2,
+            "input": 4286,
+            "hit": 4096,
+            "miss": 190,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:22+08:00",
+            "ms": 556
+          },
+          {
+            "turn": 2,
+            "input": 4388,
+            "hit": 4224,
+            "miss": 164,
+            "output": 198,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:23+08:00",
+            "ms": 710
+          },
+          {
+            "turn": 2,
+            "input": 4605,
+            "hit": 4352,
+            "miss": 253,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:24+08:00",
+            "ms": 579
+          },
+          {
+            "turn": 2,
+            "input": 4692,
+            "hit": 4480,
+            "miss": 212,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:24+08:00",
+            "ms": 764
+          },
+          {
+            "turn": 2,
+            "input": 4779,
+            "hit": 4608,
+            "miss": 171,
+            "output": 171,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:25+08:00",
+            "ms": 732
+          }
+        ]
+      },
+      {
+        "id": "feature",
+        "rep": 2,
+        "suite": "sql",
+        "started": "2026-12-15T23:04:26+08:00",
+        "end": "2026-12-15T23:04:34+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 8374,
+        "turnMs": [
+          4990,
+          3055
+        ],
+        "answers": [
+          "已完成退款报表第一期修改：\n\n- `v31.sql`：六个分支逐单新增 `refunded_cents`（`gross - net`）和 `full_returns`（`gross > 0 AND net = 0` 时为 1，否则为 0）。\n- `v32.sql`、`v33.sql`、`v34.sql`：在各自原粒度上对这两列求和，保留原有列与接口。\n\n验收：`/usr/bin/python3 -I check.py detail` 通过，147 项检查，0 失败。",
+          "第二期已完成，`v36.sql` 在保留原有列的基础上新增：\n\n- `refunded_cents`、`full_returns`：直接取自 `v34` 的账户汇总。\n- `refund_bps`：`refunded_cents * 10000 / gross` 向下取整，`gross = 0` 时返回 0。\n- `return_days`：按 `(account, day)` 去重统计 `refunded_cents > 0` 的自然日数，跨渠道同日只算一次，无退款日为 0。\n\n验收：`/usr/bin/python3 -I check.py feature` 通过，155 项检查，0 失败。"
+        ],
+        "quality": [
+          {
+            "stage": "detail",
+            "checks": 735,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "feature",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "diagnostics": {
+          "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+          "sqlRead": 6,
+          "changed": [
+            "v31.sql",
+            "v32.sql",
+            "v33.sql",
+            "v34.sql",
+            "v36.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "detail",
+              true
+            ],
+            [
+              "detail",
+              false
+            ],
+            [
+              "feature",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v31.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v32.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v33.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v34.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "detail",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "read",
+            "path": "v35.sql",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "read",
+            "path": "v36.sql",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "write",
+            "path": "v36.sql",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "feature",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1646,
+            "hit": 384,
+            "miss": 1262,
+            "output": 153,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:26+08:00",
+            "ms": 535
+          },
+          {
+            "turn": 1,
+            "input": 2406,
+            "hit": 1792,
+            "miss": 614,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:27+08:00",
+            "ms": 363
+          },
+          {
+            "turn": 1,
+            "input": 2508,
+            "hit": 2304,
+            "miss": 204,
+            "output": 877,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:29+08:00",
+            "ms": 2261
+          },
+          {
+            "turn": 1,
+            "input": 3469,
+            "hit": 3328,
+            "miss": 141,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:30+08:00",
+            "ms": 704
+          },
+          {
+            "turn": 1,
+            "input": 3556,
+            "hit": 3328,
+            "miss": 228,
+            "output": 123,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:31+08:00",
+            "ms": 722
+          },
+          {
+            "turn": 2,
+            "input": 3784,
+            "hit": 3584,
+            "miss": 200,
+            "output": 67,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:32+08:00",
+            "ms": 829
+          },
+          {
+            "turn": 2,
+            "input": 3937,
+            "hit": 3712,
+            "miss": 225,
+            "output": 232,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:33+08:00",
+            "ms": 900
+          },
+          {
+            "turn": 2,
+            "input": 4188,
+            "hit": 3968,
+            "miss": 220,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:33+08:00",
+            "ms": 342
+          },
+          {
+            "turn": 2,
+            "input": 4275,
+            "hit": 4096,
+            "miss": 179,
+            "output": 154,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:34+08:00",
+            "ms": 829
+          }
+        ]
+      },
+      {
+        "id": "repair",
+        "rep": 2,
+        "suite": "sql",
+        "started": "2026-12-15T23:04:34+08:00",
+        "end": "2026-12-15T23:04:44+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 48,
+        "durationMs": 9277,
+        "turnMs": [
+          7685,
+          1274
+        ],
+        "answers": [
+          "已修复，`check.py orders` 现在通过（66 项检查，0 失败）。改动如下：\n\n- `v03.sql`：最低金额条件由 `amount > 80` 改为 `amount >= 80`，使金额正好等于最低金额的订单也能保留。\n- `v05.sql`：计算 gross 时先把负的 coupon 按 0 处理，即 `MAX(0, amount - MAX(0, COALESCE(coupon, 0)))`。\n- `v07.sql`：web 渠道的排序由 `seq ASC` 改为 `seq DESC`，使最新版本按 `(revision, seq)` 降序选出。\n- `v15.sql`：佣金改为按 `net` 计算，不再按 `gross` 计算。\n- `v30.sql`：net 增加下限 0，即 `MAX(0, gross - MAX(0, COALESCE(refund, 0)))`。\n- `v35.sql`：渠道数改为 `COUNT(DISTINCT channel)`。\n\n各渠道的状态、最低金额和佣金基点配置均未改动。",
+          "`/usr/bin/python3 -I check.py repair` 已通过：155 项检查，0 失败，无需进一步修改。\n\n上游修复后，整条报表链路（v31 明细账 → v32 按渠道 → v33 按日 → v34 账户汇总 → v35 渠道数 → v36 最终报表）的汇总结果与参考计算一致，明细行为保持不变。"
+        ],
+        "quality": [
+          {
+            "stage": "orders",
+            "checks": 450,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "repair",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": false,
+        "violations": 1,
+        "diagnostics": {
+          "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+          "sqlRead": 36,
+          "changed": [
+            "v07.sql",
+            "v03.sql",
+            "v05.sql",
+            "v30.sql",
+            "v15.sql",
+            "v35.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "orders",
+              true
+            ],
+            [
+              null,
+              true
+            ],
+            [
+              "orders",
+              false
+            ],
+            [
+              "repair",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v01.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v02.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v03.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v04.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v05.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v06.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v07.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v08.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v09.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v10.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v11.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v12.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v13.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v14.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v15.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v16.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v17.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v18.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v19.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v20.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v21.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v22.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v23.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v24.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v25.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v26.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v27.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v28.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v29.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v30.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v35.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v36.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v03.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v04.sql",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v05.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v07.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v15.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v30.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v35.sql",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "repair",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1623,
+            "hit": 384,
+            "miss": 1239,
+            "output": 73,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:35+08:00",
+            "ms": 422
+          },
+          {
+            "turn": 1,
+            "input": 2357,
+            "hit": 1664,
+            "miss": 693,
+            "output": 48,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:36+08:00",
+            "ms": 1007
+          },
+          {
+            "turn": 1,
+            "input": 2421,
+            "hit": 2176,
+            "miss": 245,
+            "output": 357,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:37+08:00",
+            "ms": 960
+          },
+          {
+            "turn": 1,
+            "input": 3497,
+            "hit": 2688,
+            "miss": 809,
+            "output": 357,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:38+08:00",
+            "ms": 1071
+          },
+          {
+            "turn": 1,
+            "input": 4579,
+            "hit": 3840,
+            "miss": 739,
+            "output": 357,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:39+08:00",
+            "ms": 1029
+          },
+          {
+            "turn": 1,
+            "input": 5710,
+            "hit": 4864,
+            "miss": 846,
+            "output": 534,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:41+08:00",
+            "ms": 1368
+          },
+          {
+            "turn": 1,
+            "input": 6405,
+            "hit": 6144,
+            "miss": 261,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:41+08:00",
+            "ms": 366
+          },
+          {
+            "turn": 1,
+            "input": 6492,
+            "hit": 6272,
+            "miss": 220,
+            "output": 241,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:42+08:00",
+            "ms": 981
+          },
+          {
+            "turn": 2,
+            "input": 6781,
+            "hit": 6528,
+            "miss": 253,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:43+08:00",
+            "ms": 381
+          },
+          {
+            "turn": 2,
+            "input": 6869,
+            "hit": 6656,
+            "miss": 213,
+            "output": 86,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:44+08:00",
+            "ms": 762
+          }
+        ]
+      },
+      {
+        "id": "minutes1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:44+08:00",
+        "end": "2026-12-15T23:04:45+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 489,
+        "turnMs": [
+          480
+        ],
+        "answers": [
+          "{\"owner\":\"林安\",\"start\":\"05-16\",\"count\":24,\"gate\":\"回归通过\",\"end\":null}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 5,
+            "total": 5,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1593,
+            "hit": 384,
+            "miss": 1209,
+            "output": 25,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:45+08:00",
+            "ms": 390
+          }
+        ]
+      },
+      {
+        "id": "policy1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:45+08:00",
+        "end": "2026-12-15T23:04:46+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 9,
+        "durationMs": 1055,
+        "turnMs": [
+          1044
+        ],
+        "answers": [
+          "{\"memberDays\":14,\"otherDays\":7,\"custom\":false,\"shipping\":null,\"evidence\":[\"T1\",\"U1\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 5,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "evidence"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "guide.txt",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "update.txt",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "chat.txt",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1587,
+            "hit": 384,
+            "miss": 1203,
+            "output": 93,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:46+08:00",
+            "ms": 566
+          },
+          {
+            "turn": 1,
+            "input": 1835,
+            "hit": 1664,
+            "miss": 171,
+            "output": 30,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:46+08:00",
+            "ms": 383
+          }
+        ]
+      },
+      {
+        "id": "notice1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:46+08:00",
+        "end": "2026-12-15T23:04:47+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 520,
+        "turnMs": [
+          511
+        ],
+        "answers": [
+          "【维护通知】6月18日 21:10-21:40暂停订单导出，查询不受影响，积压文件恢复后自动补发。"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 8,
+            "total": 8,
+            "format": true,
+            "correct": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1607,
+            "hit": 384,
+            "miss": 1223,
+            "output": 33,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:47+08:00",
+            "ms": 422
+          }
+        ]
+      },
+      {
+        "id": "tickets1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:47+08:00",
+        "end": "2026-12-15T23:04:48+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 661,
+        "turnMs": [
+          652
+        ],
+        "answers": [
+          "{\"撤回\":[\"T2\",\"T8\"],\"处理中\":[\"T1\",\"T4\",\"T5\",\"T6\"],\"完成\":[\"T3\",\"T7\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 8,
+            "format": false,
+            "correct": false,
+            "missing": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ],
+            "extra": [
+              "撤回",
+              "处理中",
+              "完成"
+            ]
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1616,
+            "hit": 384,
+            "miss": 1232,
+            "output": 38,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:48+08:00",
+            "ms": 561
+          }
+        ]
+      },
+      {
+        "id": "ledger1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:48+08:00",
+        "end": "2026-12-15T23:04:49+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 8,
+        "durationMs": 1095,
+        "turnMs": [
+          1085
+        ],
+        "answers": [
+          "{\"A\":533,\"B\":3171,\"C\":336,\"count\":4}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "A",
+              "B",
+              "C",
+              "count"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "ledger.csv",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1575,
+            "hit": 384,
+            "miss": 1191,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:49+08:00",
+            "ms": 420
+          },
+          {
+            "turn": 1,
+            "input": 1923,
+            "hit": 1536,
+            "miss": 387,
+            "output": 18,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:49+08:00",
+            "ms": 550
+          }
+        ]
+      },
+      {
+        "id": "rates1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:49+08:00",
+        "end": "2026-12-15T23:04:51+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 8,
+        "durationMs": 1132,
+        "turnMs": [
+          1122
+        ],
+        "answers": [
+          "{\"K\":(4828*175//10000)+(9145*175//10000)+(13462*175//10000)+(17779*175//10000),\"H\":(1950*317//10000)+(6267*317//10000)+(10584*317//10000)+(14901*317//10000),\"M\":(3389*107//10000)+(7706*107//10000)+(12023*107//10000)+(16340*107//10000),\"payout\":0}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": false,
+            "correct": false,
+            "missing": [
+              "K",
+              "H",
+              "M",
+              "payout"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rates.json",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "bills.csv",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1564,
+            "hit": 384,
+            "miss": 1180,
+            "output": 66,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:50+08:00",
+            "ms": 499
+          },
+          {
+            "turn": 1,
+            "input": 1751,
+            "hit": 1536,
+            "miss": 215,
+            "output": 111,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:51+08:00",
+            "ms": 516
+          }
+        ]
+      },
+      {
+        "id": "plan1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:51+08:00",
+        "end": "2026-12-15T23:04:51+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 458,
+        "turnMs": [
+          449
+        ],
+        "answers": [
+          "{\"ids\":[\"L03\",\"L08\",\"L11\"],\"hours\":7,\"score\":93}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 3,
+            "total": 3,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1654,
+            "hit": 384,
+            "miss": 1270,
+            "output": 22,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:51+08:00",
+            "ms": 360
+          }
+        ]
+      },
+      {
+        "id": "stock1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:51+08:00",
+        "end": "2026-12-15T23:04:55+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 16,
+        "durationMs": 2896,
+        "turnMs": [
+          1018,
+          527,
+          783,
+          557
+        ],
+        "answers": [
+          "{\"P004\":600,\"P088\":133,\"P173\":596,\"P215\":804}",
+          "{\"P004\":617,\"P088\":13,\"P173\":587,\"P215\":804}",
+          "{\"P004\":600,\"P088\":55,\"P173\":587,\"P215\":609}",
+          "{\"original\":133,\"current\":587,\"sum\":1851,\"changed\":[\"P088\",\"P173\",\"P215\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "stock.csv",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1547,
+            "hit": 384,
+            "miss": 1163,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:52+08:00",
+            "ms": 411
+          },
+          {
+            "turn": 1,
+            "input": 4824,
+            "hit": 1536,
+            "miss": 3288,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:53+08:00",
+            "ms": 492
+          },
+          {
+            "turn": 2,
+            "input": 4901,
+            "hit": 4736,
+            "miss": 165,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:53+08:00",
+            "ms": 510
+          },
+          {
+            "turn": 3,
+            "input": 4991,
+            "hit": 4736,
+            "miss": 255,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:54+08:00",
+            "ms": 766
+          },
+          {
+            "turn": 4,
+            "input": 5069,
+            "hit": 4864,
+            "miss": 205,
+            "output": 27,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:55+08:00",
+            "ms": 541
+          }
+        ]
+      },
+      {
+        "id": "backup1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:55+08:00",
+        "end": "2026-12-15T23:04:57+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 9,
+        "durationMs": 2084,
+        "turnMs": [
+          2073
+        ],
+        "answers": [
+          "{\"source\":\"S194.json\",\"id\":\"S194\",\"value\":834}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 3,
+            "total": 3,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "active.json",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "fallback.json",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "S194.json",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1537,
+            "hit": 384,
+            "miss": 1153,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:55+08:00",
+            "ms": 407
+          },
+          {
+            "turn": 1,
+            "input": 1661,
+            "hit": 1408,
+            "miss": 253,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:56+08:00",
+            "ms": 483
+          },
+          {
+            "turn": 1,
+            "input": 1723,
+            "hit": 1536,
+            "miss": 187,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:56+08:00",
+            "ms": 541
+          },
+          {
+            "turn": 1,
+            "input": 1782,
+            "hit": 1536,
+            "miss": 246,
+            "output": 16,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:57+08:00",
+            "ms": 489
+          }
+        ]
+      },
+      {
+        "id": "patch1",
+        "rep": 1,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:57+08:00",
+        "end": "2026-12-15T23:04:59+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 10,
+        "durationMs": 1845,
+        "turnMs": [
+          1835
+        ],
+        "answers": [
+          "OK"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 1,
+            "total": 1,
+            "format": true,
+            "correct": true,
+            "fileExact": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "rules.js",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1527,
+            "hit": 384,
+            "miss": 1143,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:58+08:00",
+            "ms": 419
+          },
+          {
+            "turn": 1,
+            "input": 1627,
+            "hit": 1408,
+            "miss": 219,
+            "output": 145,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:58+08:00",
+            "ms": 566
+          },
+          {
+            "turn": 1,
+            "input": 1795,
+            "hit": 1536,
+            "miss": 259,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:04:59+08:00",
+            "ms": 371
+          },
+          {
+            "turn": 1,
+            "input": 1895,
+            "hit": 1664,
+            "miss": 231,
+            "output": 1,
+            "finish": "stop",
+            "at": "2026-12-15T23:04:59+08:00",
+            "ms": 333
+          }
+        ]
+      },
+      {
+        "id": "patch2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:04:59+08:00",
+        "end": "2026-12-15T23:05:02+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 10,
+        "durationMs": 2952,
+        "turnMs": [
+          2942
+        ],
+        "answers": [
+          "OK"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 1,
+            "total": 1,
+            "format": true,
+            "correct": true,
+            "fileExact": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "rules.js",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rules.js",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1530,
+            "hit": 384,
+            "miss": 1146,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:00+08:00",
+            "ms": 311
+          },
+          {
+            "turn": 1,
+            "input": 1630,
+            "hit": 1408,
+            "miss": 222,
+            "output": 145,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:01+08:00",
+            "ms": 1350
+          },
+          {
+            "turn": 1,
+            "input": 1798,
+            "hit": 1664,
+            "miss": 134,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:02+08:00",
+            "ms": 425
+          },
+          {
+            "turn": 1,
+            "input": 1898,
+            "hit": 1664,
+            "miss": 234,
+            "output": 1,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:02+08:00",
+            "ms": 697
+          }
+        ]
+      },
+      {
+        "id": "backup2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:02+08:00",
+        "end": "2026-12-15T23:05:05+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 9,
+        "durationMs": 1709,
+        "turnMs": [
+          1697
+        ],
+        "answers": [
+          "{\"source\":\"S195.json\",\"id\":\"S195\",\"value\":1661}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 3,
+            "total": 3,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "active.json",
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "fallback.json",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "S195.json",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1540,
+            "hit": 384,
+            "miss": 1156,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:03+08:00",
+            "ms": 331
+          },
+          {
+            "turn": 1,
+            "input": 1667,
+            "hit": 1408,
+            "miss": 259,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:04+08:00",
+            "ms": 377
+          },
+          {
+            "turn": 1,
+            "input": 1729,
+            "hit": 1536,
+            "miss": 193,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:04+08:00",
+            "ms": 395
+          },
+          {
+            "turn": 1,
+            "input": 1789,
+            "hit": 1536,
+            "miss": 253,
+            "output": 17,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:04+08:00",
+            "ms": 457
+          }
+        ]
+      },
+      {
+        "id": "stock2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:05+08:00",
+        "end": "2026-12-15T23:05:07+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 16,
+        "durationMs": 2374,
+        "turnMs": [
+          1097,
+          345,
+          452,
+          469
+        ],
+        "answers": [
+          "{\"P017\":441,\"P079\":706,\"P133\":595,\"P227\":598}",
+          "{\"P017\":458,\"P079\":13,\"P133\":586,\"P227\":598}",
+          "{\"P017\":441,\"P079\":55,\"P133\":586,\"P227\":608}",
+          "{\"original\":706,\"current\":586,\"sum\":1690,\"changed\":[\"P079\",\"P133\",\"P227\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          },
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 4,
+            "format": true,
+            "correct": true,
+            "missing": [],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "stock.csv",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1547,
+            "hit": 384,
+            "miss": 1163,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:05+08:00",
+            "ms": 395
+          },
+          {
+            "turn": 1,
+            "input": 4824,
+            "hit": 1536,
+            "miss": 3288,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:06+08:00",
+            "ms": 596
+          },
+          {
+            "turn": 2,
+            "input": 4901,
+            "hit": 4736,
+            "miss": 165,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:06+08:00",
+            "ms": 328
+          },
+          {
+            "turn": 3,
+            "input": 4991,
+            "hit": 4736,
+            "miss": 255,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:07+08:00",
+            "ms": 435
+          },
+          {
+            "turn": 4,
+            "input": 5069,
+            "hit": 4864,
+            "miss": 205,
+            "output": 27,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:07+08:00",
+            "ms": 452
+          }
+        ]
+      },
+      {
+        "id": "plan2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:07+08:00",
+        "end": "2026-12-15T23:05:08+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 765,
+        "turnMs": [
+          754
+        ],
+        "answers": [
+          "{\"ids\":[\"L01\",\"L05\",\"L08\"],\"hours\":7,\"score\":88}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 3,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "ids",
+              "hours",
+              "score"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1653,
+            "hit": 384,
+            "miss": 1269,
+            "output": 22,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:08+08:00",
+            "ms": 664
+          }
+        ]
+      },
+      {
+        "id": "rates2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:08+08:00",
+        "end": "2026-12-15T23:05:10+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 8,
+        "durationMs": 1608,
+        "turnMs": [
+          1597
+        ],
+        "answers": [
+          "{\"K\":1001,\"H\":1703,\"M\":404,\"payout\":118000}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "K",
+              "H",
+              "M",
+              "payout"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rates.json",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "bills.csv",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "rates.json",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1566,
+            "hit": 384,
+            "miss": 1182,
+            "output": 66,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:09+08:00",
+            "ms": 382
+          },
+          {
+            "turn": 1,
+            "input": 1753,
+            "hit": 1536,
+            "miss": 217,
+            "output": 37,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:10+08:00",
+            "ms": 669
+          },
+          {
+            "turn": 1,
+            "input": 1814,
+            "hit": 1664,
+            "miss": 150,
+            "output": 21,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:10+08:00",
+            "ms": 425
+          }
+        ]
+      },
+      {
+        "id": "ledger2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:10+08:00",
+        "end": "2026-12-15T23:05:12+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 8,
+        "durationMs": 973,
+        "turnMs": [
+          962
+        ],
+        "answers": [
+          "{\"A\":0,\"B\":0,\"C\":0,\"count\":0}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 4,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "A",
+              "B",
+              "C",
+              "count"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "ledger.csv",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1577,
+            "hit": 384,
+            "miss": 1193,
+            "output": 38,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:11+08:00",
+            "ms": 407
+          },
+          {
+            "turn": 1,
+            "input": 1927,
+            "hit": 1536,
+            "miss": 391,
+            "output": 17,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:12+08:00",
+            "ms": 441
+          }
+        ]
+      },
+      {
+        "id": "tickets2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:12+08:00",
+        "end": "2026-12-15T23:05:12+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 455,
+        "turnMs": [
+          446
+        ],
+        "answers": [
+          "{\"撤回\":[\"T1\",\"T6\"],\"处理中\":[\"T2\",\"T3\",\"T5\",\"T7\"],\"完成\":[\"T4\",\"T8\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 0,
+            "total": 8,
+            "format": false,
+            "correct": false,
+            "missing": [
+              "T1",
+              "T2",
+              "T3",
+              "T4",
+              "T5",
+              "T6",
+              "T7",
+              "T8"
+            ],
+            "extra": [
+              "撤回",
+              "处理中",
+              "完成"
+            ]
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1619,
+            "hit": 384,
+            "miss": 1235,
+            "output": 38,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:12+08:00",
+            "ms": 367
+          }
+        ]
+      },
+      {
+        "id": "notice2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:12+08:00",
+        "end": "2026-12-15T23:05:13+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 580,
+        "turnMs": [
+          571
+        ],
+        "answers": [
+          "【维护通知】7月23日 09:15-09:45 暂停账单下载，查询不受影响，积压文件恢复后自动补发。"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 8,
+            "total": 8,
+            "format": true,
+            "correct": true
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1607,
+            "hit": 384,
+            "miss": 1223,
+            "output": 34,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:13+08:00",
+            "ms": 482
+          }
+        ]
+      },
+      {
+        "id": "policy2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:13+08:00",
+        "end": "2026-12-15T23:05:15+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 9,
+        "durationMs": 1128,
+        "turnMs": [
+          1118
+        ],
+        "answers": [
+          "{\"memberDays\":12,\"otherDays\":7,\"custom\":false,\"shipping\":null,\"evidence\":[\"T1\",\"U1\"]}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 5,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "evidence"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "guide.txt",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "update.txt",
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "chat.txt",
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1587,
+            "hit": 384,
+            "miss": 1203,
+            "output": 93,
+            "finish": "tool_calls",
+            "at": "2026-12-15T23:05:14+08:00",
+            "ms": 477
+          },
+          {
+            "turn": 1,
+            "input": 1835,
+            "hit": 1664,
+            "miss": 171,
+            "output": 30,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:15+08:00",
+            "ms": 524
+          }
+        ]
+      },
+      {
+        "id": "minutes2",
+        "rep": 2,
+        "suite": "mixed",
+        "started": "2026-12-15T23:05:15+08:00",
+        "end": "2026-12-15T23:05:16+08:00",
+        "tools": [
+          "read",
+          "bash",
+          "edit",
+          "write"
+        ],
+        "limit": 6,
+        "durationMs": 636,
+        "turnMs": [
+          627
+        ],
+        "answers": [
+          "{\"owner\":\"周平\",\"start\":\"05-09\",\"count\":18,\"gate\":\"抽检完成\",\"end\":null}"
+        ],
+        "quality": [
+          {
+            "delivered": true,
+            "hits": 4,
+            "total": 5,
+            "format": true,
+            "correct": false,
+            "missing": [
+              "start"
+            ],
+            "extra": []
+          }
+        ],
+        "followed": true,
+        "violations": 0,
+        "calls": [],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 1595,
+            "hit": 384,
+            "miss": 1211,
+            "output": 26,
+            "finish": "stop",
+            "at": "2026-12-15T23:05:16+08:00",
+            "ms": 533
+          }
+        ]
+      }
+    ]
+  }
+}

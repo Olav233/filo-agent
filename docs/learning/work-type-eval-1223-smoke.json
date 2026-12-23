@@ -1,0 +1,63 @@
+{
+  "live": true,
+  "types": [
+    {
+      "id": "frontend",
+      "name": "前端",
+      "when": "页面、组件、样式和交互",
+      "model": "atlas"
+    },
+    {
+      "id": "backend",
+      "name": "后端",
+      "when": "接口、数据和服务端逻辑",
+      "model": "breeze"
+    },
+    {
+      "id": "testing",
+      "name": "测试",
+      "when": "编写和运行测试，检查功能",
+      "model": "cobalt"
+    },
+    {
+      "id": "research",
+      "name": "调研",
+      "when": "查资料、读代码，给出结论",
+      "model": "delta"
+    },
+    {
+      "id": "work-paper",
+      "name": "论文写作",
+      "when": "改论文正文、摘要和引用，不含画图",
+      "model": "ember"
+    }
+  ],
+  "results": [
+    {
+      "id": "cards",
+      "ask": "把待办列表改成卡片样式，手机上一列显示。",
+      "expected": [
+        "前端"
+      ],
+      "got": [],
+      "missing": [
+        "前端"
+      ],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": true,
+      "pass": false,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "public/style.css"
+      ],
+      "asked": [],
+      "requests": {
+        "lead": 5
+      },
+      "seconds": 9
+    }
+  ]
+}

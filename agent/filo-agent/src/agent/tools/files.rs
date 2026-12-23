@@ -97,6 +97,11 @@ pub(super) fn read(
     cancel: &watch::Receiver<bool>,
 ) -> io::Result<Output> {
     let mut reader = BufReader::new(open_file(path)?);
+    let stamp = reader
+        .get_ref()
+        .metadata()
+        .ok()
+        .map(|meta| super::reuse::Stamp::from(&meta));
     if let Some(mime_type) = image_type(reader.fill_buf()?) {
         let mut bytes = Vec::new();
         const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
@@ -165,6 +170,11 @@ pub(super) fn read(
             .text
             .push_str(&format!("\n[Continue with offset {next}.]"));
         output.details = json!({"truncated":true, "nextOffset":next});
+        if args.limit == Some(shown) {
+            output.details["filoRangeComplete"] = json!(true);
+        }
+    } else if offset == 1 && !output.text.contains('\0') {
+        output.stamp = stamp;
     }
     Ok(output)
 }
@@ -208,7 +218,7 @@ pub(super) fn edit(
     let mut source = String::new();
     open_file(path)?.read_to_string(&mut source)?;
     let new = apply_edits(&source, &args.edits)?;
-    save(path, source.as_bytes(), &new, Some(&args.path), cancel)
+    save(path, source.as_bytes(), &new, Some(&args), cancel)
 }
 
 // Model arguments normally use LF even for a file opened on Windows. Match in
@@ -312,9 +322,10 @@ fn save(
     path: &Path,
     old: &[u8],
     new: &str,
-    edit_label: Option<&str>,
+    edit: Option<&EditArgs>,
     cancel: &watch::Receiver<bool>,
 ) -> io::Result<Output> {
+    let edit_label = edit.map(|args| args.path.as_str());
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::other("File must have a parent directory"))?;
@@ -369,7 +380,7 @@ fn save(
         ));
     }
     abort::check(cancel)?;
-    pending.persist(path)?;
+    let saved = pending.persist(path)?;
     let mut output = Output::text(format!(
         "Updated {} (+{} -{})",
         path.display(),
@@ -378,6 +389,22 @@ fn save(
     ));
     output.details = details;
     output.change = Some(change);
+    output.written = Some(super::feedback::digest((path, new)));
+    // A successful full replacement already supplies its own text. For a
+    // short value, keep the explicit confirmation in the next model input.
+    const INLINE_CONFIRMATION: usize = 64;
+    let supplied = edit.is_none_or(|args| {
+        matches!(args.edits.as_slice(), [only] if new == only.new_text
+            || new.strip_suffix('\n') == Some(only.new_text.as_str()))
+    });
+    if supplied
+        && new.len() > INLINE_CONFIRMATION
+        && new.len() <= MAX_BYTES
+        && !new.contains('\0')
+        && let Ok(meta) = saved.metadata()
+    {
+        output.saved = Some((super::reuse::Stamp::from(&meta), new.to_owned()));
+    }
     Ok(output)
 }
 
@@ -467,6 +494,35 @@ mod tests {
     }
 
     #[test]
+    fn read_rechecks_an_open_file_even_with_the_same_length_and_mtime() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sample");
+        let replaced = dir.path().join("incoming");
+        fs::write(&file, "before").unwrap();
+        let (_sender, cancel) = watch::channel(false);
+        let args = || ReadArgs {
+            offset: None,
+            limit: None,
+        };
+        let original = read(&file, args(), &cancel).unwrap();
+        assert_eq!(original.text, "before");
+        let modified = fs::metadata(&file).unwrap().modified().unwrap();
+        fs::write(&replaced, "after!").unwrap();
+        File::options()
+            .write(true)
+            .open(&replaced)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        fs::rename(&replaced, &file).unwrap();
+        let latest = read(&file, args(), &cancel).unwrap();
+        assert_eq!(latest.text, "after!");
+        assert!(latest.details.get("filoReused").is_none());
+        fs::remove_file(&file).unwrap();
+        assert!(read(&file, args(), &cancel).is_err());
+    }
+
+    #[test]
     fn reads_a_page_and_reports_where_to_continue() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("sample");
@@ -482,6 +538,7 @@ mod tests {
         )
         .unwrap();
         assert!(output.text.starts_with("beta\n"));
+        assert!(output.stamp.is_none());
         assert_eq!(output.details["nextOffset"], 3);
     }
 }

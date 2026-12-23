@@ -222,3 +222,47 @@ fn request_encodes_tools_and_history_in_chat_completions_format() {
     request.include_usage = false;
     assert!(request.encode().unwrap().get("stream_options").is_none());
 }
+
+#[tokio::test]
+async fn server_search_is_history_for_the_same_model_not_a_local_tool_call() {
+    let steps = json!([{"index":0,"calls":[{"type":"deepseek_web_search","status":"completed",
+        "sources":[{"url":"https://example.org/"}]}]}]);
+    let frame = json!({"choices":[{"index":0,"delta":{"content":"Answer","server_tool_calls":steps,
+        "annotations":[{"type":"url_citation","url_citation":{"url":"https://example.org/"}},
+        {"type":"url_citation","url_citation":{"url":"javascript:alert(1)"}}]},"finish_reason":"stop"}]});
+    let wire = format!("data: {frame}\n\ndata: [DONE]\n\n");
+    let out = events(replay(wire.as_bytes().chunks(3)).await);
+    assert_eq!(out.last(), Some(&StreamEvent::Finished(FinishReason::Stop)));
+    assert!(
+        !out.iter()
+            .any(|event| matches!(event, StreamEvent::ToolCallReady { .. }))
+    );
+    assert!(out.iter().any(|e|matches!(e,StreamEvent::TextDelta(t) if t.contains("https://example.org/") && !t.contains("javascript:"))));
+    assert!(out.iter().any(
+        |e| matches!(e,StreamEvent::ProviderOutput(items) if Some(items) == steps.as_array())
+    ));
+    let mut req = CompletionsRequest::new(
+        "deepseek-flash",
+        vec![ChatMessage::Assistant {
+            text: Some("Answer".into()),
+            tool_calls: vec![],
+            state: Some(filo_llm::ProviderState {
+                provider: "ds".into(),
+                model: "deepseek-flash".into(),
+                format: filo_llm::ModelFormat::OpenaiCompletions,
+                items: steps.as_array().unwrap().clone(),
+            }),
+        }],
+    );
+    req.provider = "ds".into();
+    assert_eq!(
+        req.encode().unwrap()["messages"][0]["server_tool_calls"],
+        steps
+    );
+    req.provider = "other".into();
+    assert!(
+        req.encode().unwrap()["messages"][0]
+            .get("server_tool_calls")
+            .is_none()
+    );
+}

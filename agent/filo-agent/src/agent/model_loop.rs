@@ -23,7 +23,7 @@ use filo_protocol::{
         ThinkingLevel,
     },
 };
-use futures_util::{StreamExt, future::join_all};
+use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
@@ -36,7 +36,8 @@ use super::{
     conversation::{self, Conversation, ResponseRecord, UserSetup},
     echo::emit_user,
     queue::{self, TurnQueue},
-    tools::{ToolRun, Tools},
+    repetition::{MAX_RESENDS, StreamGuard},
+    tools::{Feedback, ToolRun, Tools},
 };
 use crate::rpc::Connection;
 
@@ -61,6 +62,25 @@ pub(super) struct TurnRun<'a> {
     pub queue: &'a TurnQueue,
 }
 
+impl<'a> TurnRun<'a> {
+    fn tools(
+        self,
+        model: &'a ModelRef,
+        cancel: &watch::Receiver<bool>,
+        conversation: &'a Conversation,
+    ) -> ToolRun<'a> {
+        ToolRun {
+            model,
+            connection: self.connection,
+            turn: self.turn,
+            cwd: self.cwd,
+            cancel: cancel.clone(),
+            journal: conversation.journal(),
+            reuse: &conversation.reuse,
+        }
+    }
+}
+
 impl ModelLoop {
     pub(super) fn new(
         model: ModelRef,
@@ -68,7 +88,6 @@ impl ModelLoop {
         tools: Tools,
         default_prompt: bool,
         thinking: ThinkingLevel,
-        mode: CompactionMode,
     ) -> Self {
         Self {
             model,
@@ -76,7 +95,7 @@ impl ModelLoop {
             tools,
             default_prompt,
             thinking,
-            compactor: Compactor::new(mode),
+            compactor: Compactor::new(),
             next_tools: None,
             refresh_tools_at_boundary: false,
             skill_directory: None,
@@ -98,9 +117,9 @@ impl ModelLoop {
         serde_json::from_value(json!({
             "model":self.model,"thinking":self.thinking,"tools":self.tools.names(),
             "permissionKinds":self.tools.permissions(),
-            "ptc":self.tools.ptc_enabled(),
+            "repeatFailureThreshold":self.tools.repeat_failure_threshold,
             "basePrompt":if self.default_prompt {"default"} else {"none"},
-            "compaction":{"mode":self.compactor.mode},
+            "compaction":{"mode":CompactionMode::Blocking},
             "hostTools":self.tools.host_specs().collect::<Vec<_>>(),
             "mcpServers":self.tools.mcp_specs(),
             "skills":self.tools.skill_paths(),
@@ -156,7 +175,7 @@ impl ModelLoop {
                 .permission_kinds
                 .clone()
                 .unwrap_or_else(|| self.tools.permissions());
-            let mut requested = Tools::new(Some(names), permissions, self.tools.ptc_enabled())?;
+            let mut requested = Tools::new(Some(names), permissions)?;
             requested.copy_extensions(&self.tools);
             self.tools.defer_declarations(&requested);
             self.next_tools = Some(requested);
@@ -168,20 +187,17 @@ impl ModelLoop {
             self.tools.set_permissions(permissions);
         }
         if model.provider != self.model.provider || model.id != self.model.id {
-            self.compactor.window = None;
+            self.compactor.switch_model();
         }
         if let Some(model) = params.settings.model {
             self.model = model;
         }
         self.thinking = thinking;
         if let Some(window) = params.context_window {
-            self.compactor.window = Some(window);
+            self.compactor.set_window(window);
         }
         if let Some(enabled) = params.auto_compaction {
             self.compactor.enabled = enabled;
-        }
-        if let Some(options) = params.compaction {
-            self.compactor.mode = options.mode;
         }
         Ok((
             ModelRef {
@@ -195,7 +211,7 @@ impl ModelLoop {
     fn request(&self, messages: Vec<ChatMessage>, cache_key: &str) -> ModelRequest {
         let mut request = ModelRequest::new(&self.model.id, messages);
         request.provider.clone_from(&self.model.provider);
-        request.tools = self.tools.definitions();
+        request.tools = self.tools.definitions(&self.model);
         request.tool_choice = (!request.tools.is_empty()).then_some(ToolChoice::Auto);
         request.cache_key = Some(cache_key.into());
         request
@@ -229,7 +245,7 @@ impl ModelLoop {
             Conversation::seed_messages(conversation.journal(), leaf, self.default_prompt)?;
         let request = self.request(prompts, conversation.cache_identity().unwrap_or_default());
         let path = conversation.journal().path(Some(leaf))?;
-        compaction::handoff(entry, request, history, &path, self.compactor.window).await
+        compaction::handoff(&entry, request, history, &path, self.compactor.window).await
     }
 
     pub(super) async fn compact(
@@ -249,13 +265,13 @@ impl ModelLoop {
             conversation.cache_identity().unwrap_or(cache_key),
         );
         let (_signal, mut cancel) = watch::channel(false);
-        let checkpoints = checkpoint_count(conversation);
-        self.compactor
+        let prepared = self
+            .compactor
             .prepare(
                 RequestContext {
                     connection,
                     event,
-                    entry,
+                    entry: &entry,
                     request,
                 },
                 conversation,
@@ -263,26 +279,26 @@ impl ModelLoop {
                 &mut cancel,
             )
             .await?;
-        let applied = checkpoint_count(conversation) > checkpoints;
-        if applied {
+        if prepared.committed {
             self.refresh_tools_at_boundary = true;
             if let Some(tools) = self.next_tools.take() {
                 self.tools = tools;
             }
         }
-        Ok(json!({"compacted":applied}))
+        Ok(json!({"compacted":prepared.committed}))
     }
 
     async fn append_input(
-        &self,
+        &mut self,
         run: TurnRun<'_>,
         input: TurnInput,
         id: &str,
         conversation: &mut Conversation,
     ) -> io::Result<(Vec<ChatMessage>, bool)> {
+        self.compactor.clear_projection();
         let TurnInput { input, context, .. } = input;
         let mut context = context;
-        let host_prompt = self.tools.host_prompt();
+        let host_prompt = self.tools.host_prompt(&self.model);
         if !host_prompt.is_empty() {
             context.sections.insert("host-tools".into(), host_prompt);
         }
@@ -294,7 +310,7 @@ impl ModelLoop {
         if let Some(directory) = &self.skill_directory {
             context.sections.insert("skills".into(), directory.clone());
         }
-        let definitions = self.tools.definitions();
+        let definitions = self.tools.definitions(&self.model);
         let hidden = context
             .hidden
             .into_iter()
@@ -342,6 +358,7 @@ impl ModelLoop {
         mut cancel: watch::Receiver<bool>,
         conversation: &mut Conversation,
     ) -> io::Result<()> {
+        self.compactor.begin_turn();
         let mut entry = self.catalog.get(&self.model);
         let fallback = input.fallback.take();
         let mut primary_failure = None;
@@ -364,16 +381,12 @@ impl ModelLoop {
         let mut alternative = fallback
             .filter(|plan| plan.unavailable_primary.is_none() && plan.model != self.model)
             .and_then(|plan| self.catalog.get(&plan.model).map(|entry| (plan, entry)));
-        let replaced = self
-            .compactor
-            .at_boundary(run.connection, conversation)
-            .await?;
-        if (replaced || self.refresh_tools_at_boundary || conversation.history.is_empty())
+        if (self.refresh_tools_at_boundary || conversation.history.is_empty())
             && let Some(tools) = self.next_tools.take()
         {
             self.tools = tools;
         }
-        let replan = replaced || self.refresh_tools_at_boundary;
+        let replan = self.refresh_tools_at_boundary;
         if replan {
             conversation.begin_context_window();
         }
@@ -396,6 +409,7 @@ impl ModelLoop {
         }
         self.skill_directory = self.tools.skill_prompt(window, replan).map(str::to_owned);
         let mut input_number = 0;
+        let mut feedback = Feedback::new(self.tools.repeat_failure_threshold);
         let (mut prompts, mut has_image) = self
             .append_input(
                 run,
@@ -413,10 +427,17 @@ impl ModelLoop {
             .collect();
         let mut tried_compaction = false;
         for index in 1.. {
-            let checkpoints = checkpoint_count(conversation);
+            if let Some(notice) = self
+                .tools
+                .refresh_files(&run.tools(&self.model, &cancel, conversation))
+                .await
+            {
+                conversation.append_notice(notice).await?;
+            }
             let mut request_override = if let Some(entry) = &entry {
                 let request = self.request(prompts.clone(), &cache_key);
-                self.compactor
+                let prepared = self
+                    .compactor
                     .prepare(
                         RequestContext {
                             connection: run.connection,
@@ -424,21 +445,29 @@ impl ModelLoop {
                                 thread_id: run.turn.thread_id.clone(),
                                 turn_id: Some(run.turn.turn_id.clone()),
                             },
-                            entry: Arc::clone(entry),
+                            entry,
                             request,
                         },
                         conversation,
                         None,
                         &mut cancel,
                     )
-                    .await?
+                    .await?;
+                if *cancel.borrow() {
+                    return run.settle(RoundEnd::Aborted).await;
+                }
+                if prepared.rapid_refill {
+                    return run.settle(RoundEnd::RapidRefill).await;
+                }
+                self.refresh_tools_at_boundary |= prepared.committed;
+                prepared.history
             } else {
                 None
             };
-            self.refresh_tools_at_boundary |= checkpoint_count(conversation) > checkpoints;
             let mut estimated = 0;
             let mut retry: Option<RetryEvent> = None;
-            let mut attempt = 0;
+            let mut network_retries = 0;
+            let mut resends = 0;
             let mut response_index = 0;
             let (round, result) = loop {
                 let mut round = Round::new(run, index, response_index);
@@ -474,7 +503,15 @@ impl ModelLoop {
                             match entry.reasoning(&self.model.id, self.thinking) {
                                 Ok(reasoning) => {
                                     request.reasoning = reasoning;
-                                    round.receive(entry, &request, &mut cancel).await?
+                                    self.compactor.activity.requests += 1;
+                                    round
+                                        .receive(
+                                            entry,
+                                            &request,
+                                            &mut cancel,
+                                            resends < MAX_RESENDS,
+                                        )
+                                        .await?
                                 }
                                 Err(error) => RoundEnd::Failed(error),
                             }
@@ -493,7 +530,7 @@ impl ModelLoop {
                     && let Some(entry) = &entry
                 {
                     tried_compaction = true;
-                    self.compactor.cancel_pending(run.connection).await?;
+                    self.compactor.clear_projection();
                     if context_recovery::recover(
                         entry,
                         &self.model,
@@ -510,6 +547,7 @@ impl ModelLoop {
                                 .await?;
                         }
                         self.refresh_tools_at_boundary = true;
+                        self.compactor.activity = Default::default();
                         request_override = None;
                         continue;
                     }
@@ -517,24 +555,40 @@ impl ModelLoop {
                         break (round, RoundEnd::Aborted);
                     }
                 }
-                let Some(delay) = retry_delay(&outcome, attempt) else {
-                    break (round, outcome);
+                let delay = if matches!(outcome, RoundEnd::Repetition) {
+                    resends += 1;
+                    // Discard partial output but retain any metered provider usage.
+                    if let Some(usage) = round.usage {
+                        conversation
+                            .append(vec![json!({
+                                "type":"usage","kind":"filo.repetition",
+                                "provider":self.model.provider,"model":self.model.id,
+                                "usage":conversation::usage_value(Some(usage),round.rates)
+                            })])
+                            .await?;
+                    }
+                    Duration::ZERO
+                } else {
+                    let Some(delay) = retry_delay(&outcome, network_retries) else {
+                        break (round, outcome);
+                    };
+                    network_retries += 1;
+                    delay
                 };
                 if round.assistant_started {
                     round
                         .complete(&outcome, &self.model, self.thinking, None)
                         .await?;
                 }
-                attempt += 1;
                 let event = RetryEvent {
                     turn: run.turn.clone(),
-                    attempt,
+                    attempt: network_retries + resends,
                     delay_ms: u64::try_from(delay.as_millis()).unwrap_or(u64::MAX),
                     error: outcome.error().unwrap_or(Value::Null),
                 };
                 run.send(NotificationBody::RetryStarted(RetryEvent {
                     turn: event.turn.clone(),
-                    attempt,
+                    attempt: event.attempt,
                     delay_ms: event.delay_ms,
                     error: event.error.clone(),
                 }))
@@ -555,6 +609,7 @@ impl ModelLoop {
                 .complete(&result, &self.model, self.thinking, Some(conversation))
                 .await?;
             if let RoundEnd::Done(_) = result {
+                let start = conversation.history.len();
                 conversation.history.push(ChatMessage::Assistant {
                     text: (!round.text.is_empty()).then_some(round.text),
                     tool_calls: round.calls.clone(),
@@ -562,13 +617,15 @@ impl ModelLoop {
                 });
                 let finishing = round.calls.is_empty();
                 if !finishing {
-                    self.run_tools(run, &round.calls, &cancel, conversation)
+                    self.run_tools(run, &round.calls, &cancel, conversation, &mut feedback)
                         .await?;
+                    conversation::label_read_batch(&mut conversation.history[start..]);
                 }
                 if *cancel.borrow() {
                     return run.settle(RoundEnd::Aborted).await;
                 }
                 if let Some(input) = run.next_input(finishing).await? {
+                    feedback = Feedback::new(self.tools.repeat_failure_threshold);
                     input_number += 1;
                     (prompts, has_image) = self
                         .append_input(
@@ -593,7 +650,7 @@ impl ModelLoop {
                     .thinking
                     .filter(|level| next.reasoning(&plan.model.id, *level).is_ok())
                     .unwrap_or(ThinkingLevel::Off);
-                self.compactor.switch_model(run.connection).await?;
+                self.compactor.switch_model();
                 conversation.switch_model(&plan.model, thinking).await?;
                 let primary = std::mem::replace(&mut self.model, plan.model);
                 self.thinking = thinking;
@@ -617,28 +674,24 @@ impl ModelLoop {
     }
 
     async fn run_tools(
-        &self,
+        &mut self,
         run: TurnRun<'_>,
         calls: &[ToolCall],
         cancel: &watch::Receiver<bool>,
         conversation: &mut Conversation,
+        feedback: &mut Feedback,
     ) -> io::Result<()> {
+        feedback.begin_round();
+        self.compactor.activity.tool_rounds += 1;
         let mut completed_batch = false;
         for batch in calls.chunk_by(|left, right| {
             self.tools.can_batch(&left.name) && self.tools.can_batch(&right.name)
         }) {
             let mut records = Vec::new();
-            let tools = ToolRun {
-                connection: run.connection,
-                turn: run.turn,
-                cwd: run.cwd,
-                cancel: cancel.clone(),
-                journal: conversation.journal(),
-                parent_tool_call_id: None,
-            };
+            let tools = run.tools(&self.model, cancel, conversation);
             let skipped = if *cancel.borrow() {
                 Some("Tool was skipped after turn abort")
-            } else if completed_batch && run.queue.has_steering() {
+            } else if run.queue.skip_batch(completed_batch) {
                 Some("Tool was skipped because the user changed the request")
             } else {
                 None
@@ -665,15 +718,18 @@ impl ModelLoop {
                     run.queue.set_seed(Some(self.seed_snapshot(conversation)));
                 }
                 // Read-only batches may finish in any order; preserve the model's call order.
-                let results =
-                    join_all(batch.iter().map(|call| self.tools.run(tools.clone(), call))).await;
+                let results = self.tools.run_batch(tools, batch, feedback).await;
                 run.queue.set_seed(None);
                 for (call, result) in batch.iter().zip(results) {
-                    let result = result?;
+                    let mut result = result?;
+                    let reference = conversation.result_reference(call, &mut result.record);
+                    self.compactor.activity.tools += 1;
+                    self.compactor.activity.references += usize::from(reference.is_some());
+                    let text = reference.unwrap_or(result.text);
                     records.push(result.record);
                     conversation.history.push(ChatMessage::Tool {
                         call_id: call.id.clone(),
-                        text: result.text,
+                        text,
                         images: result.images,
                         is_error: result.is_error,
                     });
@@ -712,24 +768,8 @@ impl SeedSource {
         request.tools.clone_from(&model.request.tools);
         request.tool_choice = model.request.tool_choice;
         request.cache_key.clone_from(&model.request.cache_key);
-        compaction::handoff(
-            Arc::clone(&model.entry),
-            request,
-            history,
-            &path,
-            model.window,
-        )
-        .await
+        compaction::handoff(&model.entry, request, history, &path, model.window).await
     }
-}
-
-fn checkpoint_count(conversation: &Conversation) -> usize {
-    conversation
-        .journal()
-        .entries()
-        .iter()
-        .filter(|entry| entry["type"] == "compaction")
-        .count()
 }
 
 fn text_only(message: &mut ChatMessage) {
@@ -772,6 +812,8 @@ fn retry_delay(outcome: &RoundEnd, attempt: u64) -> Option<Duration> {
 enum RoundEnd {
     Done(FinishReason),
     Aborted,
+    Repetition,
+    RapidRefill,
     Failed(ModelError),
 }
 
@@ -784,7 +826,7 @@ impl RoundEnd {
             Self::Done(FinishReason::ContentFilter) => "content_filter",
             Self::Done(FinishReason::Other(reason)) => reason,
             Self::Aborted => "aborted",
-            Self::Failed(_) => "error",
+            Self::Failed(_) | Self::Repetition | Self::RapidRefill => "error",
         }
     }
 
@@ -794,17 +836,25 @@ impl RoundEnd {
             Self::Done(FinishReason::Length) => "length",
             Self::Done(_) => "stop",
             Self::Aborted => "aborted",
-            Self::Failed(_) => "error",
+            Self::Failed(_) | Self::Repetition | Self::RapidRefill => "error",
         }
     }
 
     fn error(&self) -> Option<Value> {
         match self {
+            Self::Repetition => Some(json!({"code":"model_repetition_loop",
+                "message":"Repetitive model output interrupted before executing tools.",
+                "retryable":true})),
+            Self::RapidRefill => Some(json!({"code":"compact_rapid_refill",
+                "message":"The context filled up again in fewer than three tool rounds three times in a row. Narrow the task or increase the context window.",
+                "retryable":false})),
             Self::Failed(error) => {
                 let mut details =
                     json!({"message":error.to_string(),"retryable":error.is_retryable()});
                 let code = match error {
                     ModelError::ContextOverflow => Some("context_length_exceeded"),
+                    ModelError::ImageInput => Some("invalid_image"),
+                    ModelError::MediaBudget => Some("media_budget_exceeded"),
                     ModelError::Quota(QuotaFailure::Provider) => Some("insufficient_quota"),
                     ModelError::Quota(QuotaFailure::ChatGptLimit) => {
                         Some("subscription_sharing_usage_limit_exceeded")
@@ -896,7 +946,9 @@ impl TurnRun<'_> {
         let status = match result {
             RoundEnd::Done(_) => TurnStatus::Done,
             RoundEnd::Aborted => TurnStatus::Aborted,
-            RoundEnd::Failed(_) => TurnStatus::Failed,
+            RoundEnd::Failed(_) | RoundEnd::Repetition | RoundEnd::RapidRefill => {
+                TurnStatus::Failed
+            }
         };
         let mut model_error = result.error();
         if let (Some(error), Some(primary)) = (&mut model_error, primary_failure) {
@@ -957,17 +1009,20 @@ impl<'a> Round<'a> {
         entry: &Entry,
         request: &ModelRequest,
         cancel: &mut watch::Receiver<bool>,
+        detect_repetition: bool,
     ) -> io::Result<RoundEnd> {
         let stream = tokio::select! {
             biased;
             _ = abort::requested(cancel) => return Ok(RoundEnd::Aborted),
-            result = entry.client.stream(&entry.endpoint, request) => result,
+            result = entry.client.stream_turn(&entry.endpoint, request) => result,
         };
         let stream = match stream {
             Ok(stream) => stream,
             Err(error) => return Ok(RoundEnd::Failed(error)),
         };
         tokio::pin!(stream);
+        let mut guard = StreamGuard::default();
+        let mut discard_batch = false;
         loop {
             let event = tokio::select! {
                 biased;
@@ -975,7 +1030,19 @@ impl<'a> Round<'a> {
                 event = stream.next() => event,
             };
             match event {
+                Some(Ok(StreamEvent::Finished(_))) if discard_batch => {
+                    return Ok(RoundEnd::Repetition);
+                }
                 Some(Ok(StreamEvent::Finished(reason))) => return Ok(RoundEnd::Done(reason)),
+                Some(Ok(event)) if detect_repetition && !discard_batch && guard.observe(&event) => {
+                    // The parsers emit validated calls only at the end of a
+                    // response. Drain their queued usage before discarding it.
+                    if matches!(event, StreamEvent::ToolCallReady { .. }) {
+                        discard_batch = true;
+                    } else {
+                        return Ok(RoundEnd::Repetition);
+                    }
+                }
                 Some(Ok(event)) => self.record(event).await?,
                 Some(Err(error)) => return Ok(RoundEnd::Failed(error)),
                 None => return Ok(RoundEnd::Failed(ModelError::Interrupted)),

@@ -1,0 +1,33 @@
+{
+  "source": "GET http://127.0.0.1:4790/status",
+  "unit": "CNY",
+  "basis": "peak rates from paid_relay.mjs, not account billing",
+  "before": {
+    "time": "2026-12-23 13:46:58 +0800",
+    "requests": 0,
+    "cost": 0,
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "limit": 3
+  },
+  "smoke": {
+    "time": "2026-12-23 13:48:45 +0800",
+    "requests": 15,
+    "cost": 0.06363808,
+    "input": 85040,
+    "cached": 74752,
+    "output": 5009,
+    "limit": 3
+  },
+  "projected15": 0.9545712,
+  "total": {
+    "time": "2026-12-23 13:52:39 +0800",
+    "requests": 249,
+    "cost": 0.84652016,
+    "input": 1735938,
+    "cached": 1618304,
+    "output": 68315,
+    "limit": 3
+  }
+}

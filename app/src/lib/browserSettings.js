@@ -1,4 +1,4 @@
-// State and actions behind 设置 → 联网与电脑操作 → 浏览器操控 (src-tauri/src/browser/settings.rs, fetch.rs).
+// State and actions behind 设置 → 浏览器与电脑操作 → 浏览器操控 (src-tauri/src/browser/settings.rs, fetch.rs).
 // Shared by the row's switch in SettingsDialog.vue and the details in BrowserSettings.vue.
 import { reactive } from "vue";
 import { invoke } from "@tauri-apps/api/core";

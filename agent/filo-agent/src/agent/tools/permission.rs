@@ -19,7 +19,6 @@ pub(super) async fn ask(
     let request = HostRequest::ToolPermission(ToolPermissionParams {
         thread_id: run.turn.thread_id.clone(),
         tool_call_id: call.id.clone(),
-        parent_tool_call_id: run.parent_tool_call_id.map(str::to_owned),
         tool: call.name.clone(),
         kind,
         input: call.arguments.clone(),

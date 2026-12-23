@@ -1,0 +1,244 @@
+{
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "billing": "subscription",
+  "usageNote": "Totals include completed Responses events only. The last lead request in due returned HTTP 200 without a completion event before the cutoff.",
+  "total": {
+    "sent": 206,
+    "verified": 205,
+    "withUsage": 205,
+    "input": 693489,
+    "cached": 71168,
+    "output": 51008,
+    "reasoning": 12944,
+    "commands": 68,
+    "maxRepeat": 2,
+    "bad": [
+      {
+        "alias": "lead",
+        "http": 200
+      }
+    ]
+  },
+  "smoke": {
+    "sent": 16,
+    "verified": 16,
+    "withUsage": 16,
+    "input": 51184,
+    "cached": 0,
+    "output": 4425,
+    "reasoning": 1460,
+    "commands": 6,
+    "maxRepeat": 1,
+    "bad": []
+  },
+  "method": "bashCounts counts exact command strings within each case across completed model responses. The three cases with repeated strings are also sampled by session below. A tool result may be an error. The empty sample was taken before the final checkpoint.",
+  "repeatedCases": {
+    "search": {
+      "checkpoint": true,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 0,
+          "withResult": 0,
+          "frequencies": [],
+          "returnedFrequencies": []
+        },
+        {
+          "model": "breeze",
+          "calls": 4,
+          "withResult": 4,
+          "frequencies": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "returnedFrequencies": [
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "model": "cobalt",
+          "calls": 3,
+          "withResult": 3,
+          "frequencies": [
+            1,
+            1,
+            1
+          ],
+          "returnedFrequencies": [
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "combinedReturnedFrequencies": [
+        2,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "due": {
+      "checkpoint": true,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 1,
+          "withResult": 1,
+          "frequencies": [
+            1
+          ],
+          "returnedFrequencies": [
+            1
+          ]
+        },
+        {
+          "model": "breeze",
+          "calls": 4,
+          "withResult": 4,
+          "frequencies": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "returnedFrequencies": [
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "model": "atlas",
+          "calls": 7,
+          "withResult": 7,
+          "frequencies": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "returnedFrequencies": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "model": "cobalt",
+          "calls": 5,
+          "withResult": 5,
+          "frequencies": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "returnedFrequencies": [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "combinedReturnedFrequencies": [
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "empty": {
+      "checkpoint": false,
+      "sessions": [
+        {
+          "model": "lead",
+          "calls": 0,
+          "withResult": 0,
+          "frequencies": [],
+          "returnedFrequencies": []
+        },
+        {
+          "model": "breeze",
+          "calls": 3,
+          "withResult": 3,
+          "frequencies": [
+            1,
+            1,
+            1
+          ],
+          "returnedFrequencies": [
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "model": "cobalt",
+          "calls": 3,
+          "withResult": 3,
+          "frequencies": [
+            1,
+            1,
+            1
+          ],
+          "returnedFrequencies": [
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "combinedReturnedFrequencies": [
+        2,
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "sha256": {
+    "agent/tools/work_type_cases.mjs": "d367f41ce415c61ef631ccdedfeff6fde6c392507ee9c780812591e4f43c97b1",
+    "agent/tools/work_type_cases_2.mjs": "157d4262b415fe999b90212e28ddc11533c6468bb39d5e110d5686b93a874dd8",
+    "agent/tools/work_type_eval.mjs": "0a771748a0b68f90fb96a9ef934b54ec1a6fff47799a6c4555e7dc44ae01e90e",
+    "agent/tools/paid_relay.mjs": "721e1a0d340454f228b2f8de7fe7601b992db1b04aad23811ea634b5af9900d1",
+    "temporaryDriver": "8f71c89cf9178385aac6bd554145218541e35ee892761e117a4915456b243887",
+    "temporarySubscriptionHostSource": "0606dd6569e89f8c9df6161477f5f8a9fc163f4b4f4cf053826b17d770026b89",
+    "agent/target/debug/filo-agent": "f41667baf62d8b5f1b4b79002232235f0542005ae899021206f00a584b8d6f1e",
+    "core/work-types.js": "6f17bc8daa693a3d2624c8377da0f80301320683e21df554e772be0a6c411016",
+    "docs/learning/work-type-eval-1223-sol-smoke.json": "54d12200c8fdcb97bc86a345ee9d800f4e136667e4df289cbcd6fef41068e9e5",
+    "docs/learning/work-type-eval-1223-sol.json": "3c0270307929a942267fd0aba84cc21a9352b0cd68dabfbe23f626f41312442f"
+  }
+}

@@ -6,7 +6,7 @@ import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { state, answerHubCard } from "../lib/store.js";
 import { windows } from "../lib/platform.js";
-import { core, coreActiveDraftRequests, coreAnswerQuestion, coreDesktop } from "../lib/coreDesktop.js";
+import { core, coreActiveDraftRequests, coreAnswerQuestion, coreDesktop, coreHubSource } from "../lib/coreDesktop.js";
 
 const props = defineProps({ card: Object });
 const options = computed(() => props.card.options || []);
@@ -29,7 +29,10 @@ const moreCount = computed(() => coreDesktop ? coreActiveDraftRequests.value.len
 const canSubmit = computed(() => !locked.value && (labels().length > 0 || (otherOn.value && !!note.value.trim())));
 
 const boxes = () => [...(root.value?.querySelectorAll(".choice > input") || [])];
-onMounted(() => nextTick(() => (boxes().find(b => b.checked) || boxes()[0])?.focus()));
+const source = computed(() => coreDesktop ? coreHubSource(coreRequest.value) : "");
+onMounted(() => nextTick(() => {
+  if (!source.value) (boxes().find(b => b.checked) || boxes()[0])?.focus();
+}));
 
 async function choose(i, on = true) {
   const next = new Set(multiple.value ? chosen.value : []);
@@ -72,7 +75,11 @@ function onKey(e) {
 
 <template>
   <div ref="root" class="question" role="group" :aria-label="card.question" :aria-busy="locked" @keydown="onKey">
-    <div class="status"><i aria-hidden="true"/>{{ tr('需要你的输入') }}<span v-if="moreCount > 1" class="more">{{ tr('还有 {0} 张', moreCount - 1) }}</span></div>
+    <div class="status">
+      <i aria-hidden="true"/>{{ tr('需要你的输入') }}
+      <span v-if="source" class="hub-source" :title="source">{{ source }}</span>
+      <span v-if="moreCount > 1" class="more">{{ tr('还有 {0} 张', moreCount - 1) }}</span>
+    </div>
     <p class="ask selectable">{{ card.question }}</p>
     <div class="choices" :role="multiple ? 'group' : 'radiogroup'" :aria-label="card.question">
       <label v-for="(o, i) in [...options, { label: tr('其他') }]" :key="o.label" class="choice" :class="{ on: chosen.has(i) }">
@@ -95,6 +102,7 @@ function onKey(e) {
 <style scoped>
 .question { max-width:800px;margin:0 auto 8px;border:1px solid var(--line-strong);border-radius:16px;background:var(--bg-elev);box-shadow:var(--shadow);overflow:hidden; }
 .status { display:flex;align-items:center;gap:7px;padding:12px 16px 0;color:var(--warn);font-size:12px;font-weight:550; }
+.hub-source { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:var(--fg-2); }
 .status i { width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
 .more { margin-left:auto;color:var(--fg-3);font-weight:400; }
 .ask { margin:6px 0 0;padding:0 16px 12px;font-size:14px;font-weight:550;line-height:1.5;color:var(--fg);border-bottom:1px solid var(--line); }

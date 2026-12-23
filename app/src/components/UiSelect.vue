@@ -9,7 +9,8 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import Icon from "./Icon.vue";
 
 const props = defineProps({
-  modelValue: [String, Number],
+  modelValue: [String, Number, Array],
+  multiple: Boolean, // modelValue is then a list, and the menu stays open while options are ticked
   options: { type: Array, default: () => [] }, // [{ value, label, group?, disabled? }]
   placeholder: { type: String, default: "" }, // shown when no option matches modelValue
   disabled: Boolean,
@@ -21,7 +22,13 @@ const emit = defineEmits(["update:modelValue", "change"]);
 
 const uid = `ui-select-${Math.random().toString(36).slice(2, 9)}`;
 const trigger = ref(null), list = ref(null), open = ref(false), place = ref({});
-const current = computed(() => props.options.find(o => o.value === props.modelValue));
+const isOn = o => props.multiple ? props.modelValue.includes(o.value) : o.value === props.modelValue;
+const current = computed(() => {
+  if (!props.multiple) return props.options.find(isOn);
+  // In the order they were ticked, which can carry meaning.
+  const on = props.modelValue.map(value => props.options.find(o => o.value === value)).filter(Boolean);
+  return on.length ? { label: on.map(o => o.label).join(tr('、')) } : undefined;
+});
 // Consecutive options with the same group share one heading.
 const rows = computed(() => props.options.map((o, i) => ({ ...o, heading: o.group && o.group !== props.options[i - 1]?.group ? o.group : "" })));
 const supportsPopover = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
@@ -41,7 +48,14 @@ function clampRight() {
   const el = list.value, r = el?.getBoundingClientRect();
   if (r && r.right > innerWidth - 8) place.value = { ...place.value, left: `${Math.max(8, innerWidth - 8 - r.width)}px` };
 }
-function onScroll(e) { if (!list.value?.contains(e.target)) hide(); }
+function onScroll(e) {
+  if (list.value?.contains(e.target)) return;
+  const r = trigger.value.getBoundingClientRect();
+  // Ticking can change the page's height and so scroll it. The menu then follows the trigger.
+  if (!props.multiple || r.bottom < 0 || r.top > innerHeight) return hide();
+  position();
+  nextTick(clampRight);
+}
 function listen(on) {
   const fn = on ? addEventListener : removeEventListener;
   fn("scroll", onScroll, true);
@@ -86,6 +100,10 @@ function onTriggerKey(e) {
 }
 function pick(o) {
   if (o.disabled) return;
+  if (props.multiple) {
+    emit("update:modelValue", isOn(o) ? props.modelValue.filter(value => value !== o.value) : [...props.modelValue, o.value]);
+    return;
+  }
   hide(true);
   if (o.value !== props.modelValue) emit("update:modelValue", o.value);
   emit("change", o.value);
@@ -115,12 +133,12 @@ defineOptions({ inheritAttrs: false });
       <Icon class="caret" name="chevron" :size="11" aria-hidden="true"/>
     </button>
     <div :id="uid" ref="list" class="ui-select-list" :class="{ fallback: !supportsPopover, shown: open }" :popover="supportsPopover ? 'auto' : undefined"
-      role="listbox" :aria-label="label" :style="place" @toggle="onToggle" @keydown="onListKey">
+      role="listbox" :aria-multiselectable="multiple || undefined" :aria-label="label" :style="place" @toggle="onToggle" @keydown="onListKey">
       <template v-for="o in rows" :key="String(o.value)">
         <div v-if="o.heading" class="heading" role="presentation">{{ o.heading }}</div>
-        <button class="opt" type="button" role="option" :aria-selected="o.value === modelValue" :disabled="o.disabled" @click="pick(o)">
+        <button class="opt" type="button" role="option" :aria-selected="isOn(o)" :disabled="o.disabled" @click="pick(o)">
           <span>{{ o.label }}</span>
-          <Icon v-if="o.value === modelValue" class="check" name="check" :size="13" aria-hidden="true"/>
+          <Icon v-if="isOn(o)" class="check" name="check" :size="13" aria-hidden="true"/>
         </button>
       </template>
       <p v-if="!rows.length" class="empty">{{ tr('没有可选项') }}</p>

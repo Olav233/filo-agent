@@ -612,26 +612,6 @@ fn read_retry(error: &ServiceError) -> Option<bool> {
     None
 }
 
-pub(super) struct DesktopState {
-    pub snapshot_id: String,
-    pub tree: Option<String>,
-}
-
-impl DesktopState {
-    fn from_observation(state: &Value) -> Option<Self> {
-        let snapshot_id = state["snapshot_id"]
-            .as_str()
-            .filter(|value| !value.is_empty() && value.len() <= 128)?;
-        let tree = state["tree_diff"]
-            .as_str()
-            .or_else(|| state["tree_markdown"].as_str());
-        Some(Self {
-            snapshot_id: snapshot_id.into(),
-            tree: tree.map(str::to_owned),
-        })
-    }
-}
-
 struct RouteGuard<'a>(&'a Mutex<Option<InputRoute>>);
 
 impl Drop for RouteGuard<'_> {
@@ -693,6 +673,7 @@ fn wildcard_matches(pattern: &str, name: &str) -> bool {
 pub(super) struct Remote {
     name: String,
     alias: String,
+    read_only: bool,
     schema: Value,
     description: Option<String>,
     exposure: Option<McpExposure>,
@@ -722,8 +703,6 @@ impl Remote {
         run: &ToolRun<'_>,
         scratch: &Path,
     ) -> io::Result<Output> {
-        let desktop_state = run.parent_tool_call_id.is_some()
-            && super::ptc::remote_kind(&self.public_name()) == Some(ToolKind::Computer);
         let server = &self.binding.server;
         let before = server.status(&self.alias).connection;
         let params = CallToolRequestParams::new(self.name.clone()).with_arguments(args);
@@ -769,35 +748,12 @@ impl Remote {
         {
             output.text = structured.to_string();
         }
-        if desktop_state && let Some(state) = &result.structured_content {
-            let state = if self.name == "run_steps" {
-                &state["observation"]
-            } else {
-                state
-            };
-            output.desktop_state = DesktopState::from_observation(state);
-        }
         output.is_error = result.is_error.unwrap_or(false);
-        if run.parent_tool_call_id.is_some() && self.kind() == ToolKind::Other {
-            let mut data = json!({"content":result.content, "isError":output.is_error});
-            if let Some(structured) = result.structured_content {
-                data["structuredContent"] = structured;
-            }
-            if let Some(content) = data["content"].as_array_mut() {
-                for block in content {
-                    if let Some(fields) = block.as_object_mut() {
-                        fields.remove("_meta");
-                        if let Some(resource) =
-                            fields.get_mut("resource").and_then(Value::as_object_mut)
-                        {
-                            resource.remove("_meta");
-                        }
-                    }
-                }
-            }
-            output.script_data = Some(data);
+        let mut output = resources::limit_text(output, scratch)?;
+        if self.read_only && self.kind() == ToolKind::Other {
+            output.details["filoReadOnly"] = json!(true);
         }
-        resources::limit_text(output, scratch)
+        Ok(output)
     }
 }
 
@@ -866,8 +822,6 @@ struct Plan {
     directory: String,
     visible: HashSet<String>,
     known: BTreeMap<String, ToolDefinition>,
-    browser_page: bool,
-    desktop: bool,
 }
 
 impl McpTools {
@@ -987,6 +941,9 @@ impl McpTools {
                     Remote {
                         name: tool.name.into_owned(),
                         alias: alias.clone(),
+                        read_only: tool.annotations.as_ref().is_some_and(|a| {
+                            a.read_only_hint == Some(true) && a.destructive_hint != Some(true)
+                        }),
                         schema: Value::Object((*tool.input_schema).clone()),
                         description: tool.description.map(|text| text.into_owned()),
                         exposure,
@@ -1048,21 +1005,6 @@ impl McpTools {
                 }
             }
         }
-        let available = |names: [&str; 2], kind| {
-            names
-                .iter()
-                .all(|name| self.live.get(*name).is_some_and(|tool| tool.kind() == kind))
-        };
-        let browser_page = available(
-            [super::ptc::BROWSER_OPEN, super::ptc::BROWSER_LOCATOR],
-            ToolKind::Browser,
-        );
-        // The bundled Cua server's tools disappear while the setting is off.
-        // Keep the script API stable for threads that already have the service configured.
-        let desktop = self
-            .servers
-            .get("filo_cua")
-            .is_some_and(|server| server.kind == ToolKind::Computer);
         Plan {
             tools,
             directory,
@@ -1071,8 +1013,6 @@ impl McpTools {
                 .into_iter()
                 .map(|(tool, _)| (tool.name.clone(), tool))
                 .collect(),
-            browser_page,
-            desktop,
         }
     }
 
@@ -1132,22 +1072,6 @@ impl McpTools {
 
     pub(super) fn search_name(name: &str) -> bool {
         name == SEARCH
-    }
-
-    pub(super) fn browser_page(&self) -> bool {
-        self.frozen.as_ref().is_some_and(|plan| plan.browser_page)
-    }
-
-    pub(super) fn desktop(&self) -> bool {
-        self.frozen.as_ref().is_some_and(|plan| plan.desktop)
-    }
-
-    pub(super) fn script_api(&self) -> bool {
-        self.frozen.is_some()
-    }
-
-    pub(super) fn script_allows(&self, name: &str) -> bool {
-        self.script_api() && (name == INVOKE || RESOURCE_TOOLS.contains(&name))
     }
 
     pub(super) fn kind_for(&self, call: &filo_llm::ToolCall) -> Option<ToolKind> {

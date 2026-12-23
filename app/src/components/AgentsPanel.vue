@@ -11,7 +11,7 @@ import { dispatch, stopRequirement } from "../lib/dispatch.js";
 import { operationLabel, requirementStatusLine } from "../lib/coreActivity.js";
 import { core, coreDesktop, coreFileChanges, coreOpenRelatedThread, coreSelectThread, coreStopRequirement, coreThreadModel } from "../lib/coreDesktop.js";
 
-const statusText = computed(() => ({ queued: tr('排队中'), starting: tr('启动中'), running: tr('进行中'), done: tr('已回报'), failed: tr('失败'), stopped: tr('已停止'), interrupted: tr('已中断') }));
+const statusText = computed(() => ({ queued: tr('排队中'), starting: tr('启动中'), running: tr('进行中'), done: tr('已完成'), failed: tr('失败'), stopped: tr('已停止'), interrupted: tr('已中断') }));
 const isActive = s => s === "queued" || s === "starting" || s === "running";
 const firstLine = t => String(t || "").trim().split("\n")[0];
 const RECENT = 24 * 3600 * 1000;

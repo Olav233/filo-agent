@@ -1,9 +1,9 @@
 <script setup>
 import { windows } from "../lib/platform.js";
 import { tr } from "../lib/i18n.js";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { preferences, choices } from "../lib/preferences.js";
-import { state, toast, isChat, isHub, webSearch, saveWebSearch } from "../lib/store.js";
+import { state, toast, isChat, isHub } from "../lib/store.js";
 import { browser, setBrowserEnabled } from "../lib/browserSettings.js";
 import CompressionSetting from "./CompressionSetting.vue";
 import TokenActivity from "./TokenActivity.vue";
@@ -15,12 +15,12 @@ import ModelVisibility from "./ModelVisibility.vue";
 import ModelProviders from "./ModelProviders.vue";
 import WorkspaceSettings from "./WorkspaceSettings.vue";
 import AgentModelSettings from "./AgentModelSettings.vue";
+import WorkerModels from "./WorkerModels.vue";
 import LinkedSkills from "./LinkedSkills.vue";
 import BrowserSettings from "./BrowserSettings.vue";
-import WebSearchSettings from "./WebSearchSettings.vue";
 import McpServers from "./McpServers.vue";
 import { coreCommands } from "../lib/coreCapabilities.js";
-import { core, coreDesktop, coreLoadComputerUse, coreLoadSettings, coreSavePreferences, coreSaveWebSearch, coreToast } from "../lib/coreDesktop.js";
+import { core, coreActiveThread, coreDesktop, coreLoadComputerUse, coreLoadSettings, coreSavePreferences, coreToast } from "../lib/coreDesktop.js";
 
 // Settings fill the window in place of the workspace: a dialog would cover the title bar
 // and stop the window from being dragged. The top strips stay drag regions.
@@ -51,7 +51,9 @@ const sections = computed(() => [
     { id: "providers", title: tr('供应商'), keywords: tr('pi 内置 第三方 账号 登录 认证 OAuth 浏览器 设备码 密钥 环境变量 API Key 自定义模型 服务商 模型列表 Base URL 接口 OpenAI Codex Anthropic Copilot DeepSeek Qwen') },
     { id: "visibility", title: tr('模型菜单'), keywords: tr('模型显示 选择器 菜单 展示 隐藏 筛选 供应商 可用模型') },
     { id: "agentModels", title: tr('各角色的默认模型'), keywords: tr('中控 项目主控 执行 agent 子代理 子 agent 后台 模型 思考 推理 等级') },
-    { id: "limit", title: tr('桌面提前压缩'), help: coreDesktop ? tr('达到所选窗口占比后，在本轮结束时尝试压缩。选「自动」时由引擎决定时机。') : tr('达到所选窗口占比后，在本轮结束时尝试压缩。选「自动」时由 pi 决定时机。'), keywords: tr('自动压缩 阈值 比例 缓冲 token') },
+    ...(coreDesktop ? [{ id: "workerModels", title: tr('执行 Agent 可用模型'), help: tr('符合标签或说明的工作由项目主控派给对应模型，其他派出的工作用排在第一的模型。'), keywords: tr('标签 前端 后端 测试 写作 调研 难活 日常 分工 子代理 模型') }] : []),
+    // The new desktop leaves compaction to the engine and the context card's button (2026-12-19).
+    ...(coreDesktop ? [] : [{ id: "limit", title: tr('桌面提前压缩'), help: tr('达到所选窗口占比后，在本轮结束时尝试压缩。选「自动」时由 pi 决定时机。'), keywords: tr('自动压缩 阈值 比例 缓冲 token') }]),
   ] },
   { id: "hub", name: tr('中控与派发'), icon: "hub", group: "act", rows: [
     { id: "hubDispatch", title: tr('派发需求'), help: tr('自动派发时，中控有把握、附件也对得上的需求直接交给项目，追问直接交给原需求；把握不足或要新建项目时仍会先让你确认。'), keywords: tr('中控 派发 确认 自动 需求卡 追问 新需求 旧需求') },
@@ -61,8 +63,7 @@ const sections = computed(() => [
   { id: "workspace", name: tr('工作区与项目'), icon: "folder", group: "act", rows: [
     { id: "workspace", keywords: tr('workspace 与项目 工作区目录 项目列表 说明 别名 参与分派 排除 添加 注册 清理 项目主控 执行 agent') },
   ] },
-  { id: "abilities", name: tr('联网与电脑操作'), icon: "globe", group: "abilities", rows: [
-    { id: "webSearch", title: tr('联网搜索'), help: tr('开启后，对话和中控可以用 Exa 搜索和读取网页。搜索内容会发给 Exa，按次计费。'), keywords: tr('联网 搜索 网页 Exa web search API key 检索 浏览') },
+  { id: "abilities", name: tr('浏览器与电脑操作'), icon: "globe", group: "abilities", rows: [
     { id: "browser", title: tr('浏览器操控'), help: tr('动手会话、项目主控和执行 agent 可以操作一个独立的浏览器，用来打开和检查网页。它不读取你日常浏览器的数据。网页内容和截图会发送给所选模型。'), keywords: tr('浏览器 网页 验证 登录 下载 Chrome Edge Brave Chromium browser CDP') },
     { id: "computerUse", title: "Computer Use", help: tr('动手模式的会话和项目主控可以在后台查看并操作你指定的应用。窗口内容和截图会发送给所选模型。'), keywords: tr('电脑操作 Computer Use Cua Driver 截图 鼠标 键盘 桌面 辅助功能 屏幕录制 权限 窗口预览') },
   ] },
@@ -76,7 +77,7 @@ const sections = computed(() => [
 const savingComputerUse = ref(false);
 const preferenceSaving = ref(""), preferenceError = ref(""), preferenceErrorId = ref("");
 const CORE_PREFERENCE_FIELD = { approval:"approvalMode", workerLimit:"workerLimit", hubDispatch:"hubDispatch" };
-async function saveCorePreference(id, value, event) {
+function saveCorePreference(id, value, event) {
   const field = CORE_PREFERENCE_FIELD[id];
   // Native radios check themselves before change fires. Restore the effective core value while
   // the patch is in flight; a successful host snapshot or a later retry will update it again.
@@ -84,9 +85,12 @@ async function saveCorePreference(id, value, event) {
     input.checked = input.value === String(core.settings[field]);
   }
   const next = id === "workerLimit" ? Number(value) : value;
-  if (next === core.settings[field] || preferenceSaving.value) return;
+  if (next !== core.settings[field]) return savePreference(id, () => coreSavePreferences({ [field]:next }));
+}
+async function savePreference(id, save) {
+  if (preferenceSaving.value) return;
   preferenceSaving.value = id; preferenceError.value = ""; preferenceErrorId.value = id;
-  try { await coreSavePreferences({ [field]:next }); }
+  try { await save(); }
   catch (error) { preferenceError.value = error?.message || String(error); }
   finally { preferenceSaving.value = ""; }
 }
@@ -115,16 +119,13 @@ async function changeComputerUse(enabled) {
   } finally { savingComputerUse.value = false; }
 }
 // Rows whose switch sits at the right of the title; their details span the row below it.
-const SWITCH_IDS = { webSearch: "web-search-switch", browser: "browser-switch", computerUse: "computer-use-switch" };
-// The row, the key card and the composer globe all read and write one snapshot.
-const webSearchSettings = computed(() => coreDesktop ? core.settings.webSearch : webSearch);
-const webSearchSaving = computed(() => coreDesktop ? core.webSearchSaving : webSearch.saving);
-const saveWebSearchSettings = fields => coreDesktop ? coreSaveWebSearch(fields) : saveWebSearch(fields);
-function toggleWebSearch(event) {
-  const enabled = event.target.checked;
-  event.target.checked = webSearchSettings.value.enabled;
-  saveWebSearchSettings({ enabled });
-}
+const SWITCH_IDS = { browser: "browser-switch", computerUse: "computer-use-switch" };
+if (coreDesktop) watch([() => browser.settings?.enabled, () => computerUse.value.computerUseEnabled], (next, old) => {
+  const thread = coreActiveThread.value;
+  if (thread?.role === "act" && !thread.local && next.some((on, i) => on && old[i] === false)) {
+    notify(tr("新启用的电脑或浏览器操作可在新项目会话中使用。"));
+  }
+});
 function toggleBrowser(event) {
   const enabled = event.target.checked;
   event.target.checked = !!browser.settings?.enabled;
@@ -221,8 +222,10 @@ async function copyCommand(c) {
         <div v-if="coreDesktop && core.settingsError" class="settings-load error" role="alert"><span>{{ core.settingsError }}</span><button class="btn" type="button" @click="coreLoadSettings">{{ tr('重试') }}</button></div>
         <div v-if="term" class="results-title" role="status">{{ shown.length ? tr('搜索结果') : tr('没有匹配的设置或命令') }}</div>
         <section v-for="s in shown" :key="s.id">
-          <h3>{{ s.name }}</h3>
-          <div v-for="r in s.rows" :key="r.id" class="row" :class="{ stacked: ['tokenActivity','chatCommands','actCommands','linkedSkills','mcp','providers','visibility','workspace','agentModels'].includes(r.id), toggled: r.id in SWITCH_IDS, group: ['providers','visibility'].includes(r.id) }">
+          <div class="section-heading">
+            <h3>{{ s.name }}</h3>
+          </div>
+          <div v-for="r in s.rows" :key="r.id" class="row" :class="{ stacked: ['tokenActivity','chatCommands','actCommands','linkedSkills','mcp','providers','visibility','workspace','agentModels','workerModels'].includes(r.id), toggled: r.id in SWITCH_IDS, group: ['providers','visibility'].includes(r.id) }">
             <div v-if="r.title && !['providers','visibility'].includes(r.id)" class="row-text">
               <h4 :id="'setting-' + r.id"><label v-if="r.id in SWITCH_IDS" :for="SWITCH_IDS[r.id]">{{ r.title }}</label><template v-else>{{ r.title }}</template></h4>
               <p v-if="r.help">{{ r.help }}</p>
@@ -281,15 +284,9 @@ async function copyCommand(c) {
             <template v-else-if="r.id === 'providers'"><ModelProviders/></template>
             <WorkspaceSettings v-else-if="r.id === 'workspace'"/>
             <AgentModelSettings v-else-if="r.id === 'agentModels'"/>
+            <WorkerModels v-else-if="r.id === 'workerModels'"/>
             <LinkedSkills v-else-if="r.id === 'linkedSkills'"/>
             <McpServers v-else-if="r.id === 'mcp'"/>
-            <template v-else-if="r.id === 'webSearch'">
-              <span class="switch-wrap">
-                <input id="web-search-switch" class="switch" type="checkbox" role="switch" :aria-labelledby="'setting-' + r.id" :checked="webSearchSettings.enabled"
-                  :disabled="webSearchSaving || !webSearchSettings.hasKey" @change="toggleWebSearch" />
-              </span>
-              <WebSearchSettings/>
-            </template>
             <CompressionSetting v-else-if="r.id === 'limit'"/>
             <TokenActivity v-else-if="r.id === 'tokenActivity'"/>
             <div v-else-if="r.id in modeCommands">
@@ -307,6 +304,7 @@ async function copyCommand(c) {
 </template>
 
 <style scoped>
+.section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .settings-load { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:8px 11px;border-radius:8px;background:var(--bg-soft);color:var(--fg-2);font-size:12px; }
 .settings-load.error { color:var(--err); }
 .settings-load .btn { flex:none;height:25px;font-size:12px; }
@@ -352,7 +350,8 @@ nav { display:flex; flex-direction:column; min-height:0; overflow-y:auto; paddin
 .nav-item { flex:none; display:flex; align-items:center; gap:9px; width:100%; padding:8px 10px; border-radius:8px; font-size:13px; text-align:left; color:var(--fg-2); }
 .nav-item:hover { background:var(--bg-hover); }
 .nav-item[aria-current] { background:var(--bg-active); color:var(--fg); font-weight:600; }
-.pane { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--bg-elev); }
+/* Raised over the category list, like the conversation over the sidebar. */
+.pane { position:relative; z-index:1; display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--bg); box-shadow:var(--main-raise); }
 .pane > .drag { position:relative; z-index:1; }
 .settings-content { flex:1; min-height:0; overflow:auto; padding:4px 40px 48px; }
 .inner { max-width:880px; margin:0 auto; }

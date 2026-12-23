@@ -1,0 +1,89 @@
+{
+  "live": true,
+  "types": [
+    {
+      "id": "frontend",
+      "name": "前端",
+      "when": "页面、组件、样式和交互",
+      "model": "atlas"
+    },
+    {
+      "id": "backend",
+      "name": "后端",
+      "when": "接口、数据和服务端逻辑",
+      "model": "breeze"
+    },
+    {
+      "id": "testing",
+      "name": "测试",
+      "when": "编写和运行测试，检查功能",
+      "model": "cobalt"
+    },
+    {
+      "id": "research",
+      "name": "调研",
+      "when": "查资料、读代码，给出结论",
+      "model": "delta"
+    },
+    {
+      "id": "work-paper",
+      "name": "论文写作",
+      "when": "改论文正文、摘要和引用，不含画图",
+      "model": "ember"
+    }
+  ],
+  "results": [
+    {
+      "id": "cards",
+      "ask": "把待办列表改成卡片样式，手机上一列显示。",
+      "expected": [
+        "前端"
+      ],
+      "got": [
+        "前端"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "frontend",
+          "workName": "前端",
+          "model": {
+            "provider": "eval",
+            "id": "atlas"
+          },
+          "kind": "modify",
+          "title": "待办列表卡片化 + 移动端单列",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "查看现有前端结构与样式（other，in_progress）",
+          "将待办列表改为卡片样式并适配手机单列（前端，pending）",
+          "验证效果与测试（other，pending）"
+        ],
+        [
+          "查看现有前端结构与样式（other，done）",
+          "将待办列表改为卡片样式并适配手机单列（前端，done）",
+          "验证效果与测试（other，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 9,
+        "atlas": 6
+      },
+      "seconds": 93
+    }
+  ]
+}

@@ -14,6 +14,7 @@ use tauri_plugin_dialog::DialogExt;
 #[serde(rename_all = "lowercase")]
 pub(crate) enum AttachmentMode {
     Chat,
+    #[serde(alias = "lead")]
     Act,
     Hub,
 }
@@ -22,6 +23,13 @@ pub(crate) enum AttachmentMode {
 pub(crate) struct DroppedAttachments(Mutex<Vec<PathBuf>>);
 
 impl DroppedAttachments {
+    // Wry routes drops on the main webview through the containing window.
+    pub(crate) fn window_event(&self, event: &tauri::WindowEvent) {
+        if let tauri::WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+            self.record(paths);
+        }
+    }
+
     fn record(&self, paths: &[PathBuf]) {
         if let Ok(mut pending) = self.0.lock() {
             *pending = paths.to_vec();
@@ -121,6 +129,32 @@ pub(crate) fn turn_params(params: &Value) -> Result<Value, Value> {
         }
         result["behavior"] = mode.clone();
     }
+    if let Some(round) = params.get("managed") {
+        let id = round.as_str().ok_or_else(invalid_input)?;
+        uuid::Uuid::parse_str(id).map_err(|_| invalid_input())?;
+        result["managed"] = round.clone();
+    }
+    Ok(result)
+}
+
+/// A reply names the report it answers, and core reads the target from it. A round that is still
+/// running has no report yet, so words added to it name the requirement.
+pub(crate) fn reply_params(params: &Value) -> Result<Value, Value> {
+    if let (None, Some(requirement)) = (params.get("itemId"), params["requirementId"].as_str()) {
+        if params.get("suggestion").is_some() {
+            return Err(invalid_input());
+        }
+        let mut result = json!({"threadId":params["threadId"], "requirementId":requirement});
+        result["input"] = turn_params(params)?["input"].take();
+        return Ok(result);
+    }
+    let item = params["itemId"].as_str().ok_or_else(invalid_input)?;
+    let mut result = json!({"threadId":params["threadId"], "itemId":item});
+    if let Some(index) = params.get("suggestion") {
+        result["suggestion"] = json!(index.as_u64().ok_or_else(invalid_input)?);
+    } else {
+        result["input"] = turn_params(params)?["input"].take();
+    }
     Ok(result)
 }
 
@@ -158,6 +192,17 @@ mod tests {
     use super::*;
 
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+k8xEAAAAASUVORK5CYII=";
+
+    #[test]
+    fn forwards_only_the_managed_round_and_never_a_raw_agent_turn() {
+        let mut request = json!({"threadId":"lead-1","behavior":"steer","expectedTurnId":"injected",
+            "input":[{"type":"text","text":"adjust"}],"managed":"ad8ca2c1-032e-413f-b46d-876334ee94fa"});
+        let clean = turn_params(&request).unwrap();
+        assert_eq!(clean["managed"], request["managed"]);
+        assert!(clean.get("expectedTurnId").is_none());
+        request["managed"] = json!(true);
+        assert!(turn_params(&request).is_err());
+    }
 
     #[test]
     fn preserves_only_supported_turn_queue_modes() {
@@ -201,6 +246,42 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_carries_its_report_and_either_words_or_one_suggestion() {
+        let mut reply = json!({"threadId":"hub","itemId":"append-1","requirementId":"injected",
+            "input":[{"type":"text","text":"wider"}]});
+        assert_eq!(
+            reply_params(&reply).unwrap(),
+            json!({"threadId":"hub","itemId":"append-1","input":[{"type":"text","text":"wider"}]})
+        );
+        reply["suggestion"] = json!(1);
+        assert_eq!(
+            reply_params(&reply).unwrap(),
+            json!({"threadId":"hub","itemId":"append-1","suggestion":1})
+        );
+        reply["suggestion"] = json!("1");
+        assert!(reply_params(&reply).is_err());
+        assert!(reply_params(&json!({"threadId":"hub","itemId":"append-1","input":[]})).is_err());
+        assert!(reply_params(&json!({"threadId":"hub","suggestion":0})).is_err());
+        let text = json!([{"type":"text","text":"Keep the title"}]);
+        assert_eq!(
+            reply_params(&json!({"threadId":"hub","requirementId":"r1","input":text,"extra":1}))
+                .unwrap(),
+            json!({"threadId":"hub","requirementId":"r1","input":text})
+        );
+        for extra in [
+            json!({"suggestion":0}),
+            json!({"input":[]}),
+            json!({"requirementId":1,"input":text}),
+        ] {
+            let mut both = json!({"threadId":"hub","requirementId":"r1"});
+            both.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            assert!(reply_params(&both).is_err());
+        }
+    }
+
+    #[test]
     fn rejects_empty_turns_unexpected_parts_and_invalid_images() {
         for input in [
             json!([]),
@@ -225,6 +306,39 @@ mod tests {
         assert!(drop.take(&[PathBuf::from("/unrelated.txt")]).is_err());
         assert_eq!(drop.take(&paths).unwrap(), paths);
         assert!(drop.take(&paths).is_err());
+    }
+
+    #[tokio::test]
+    async fn preview_window_drop_authorizes_the_selected_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let text = dir.path().join("project notes.txt");
+        let image = dir.path().join("示例图.png");
+        std::fs::write(&text, "attachment").unwrap();
+        std::fs::write(&image, STANDARD.decode(PNG).unwrap()).unwrap();
+        let paths = vec![text, image];
+        let dropped = DroppedAttachments::default();
+        dropped.window_event(&tauri::WindowEvent::DragDrop(DragDropEvent::Enter {
+            paths: paths.clone(),
+            position: Default::default(),
+        }));
+        assert!(dropped.take(&paths).is_err());
+        dropped.window_event(&tauri::WindowEvent::DragDrop(DragDropEvent::Drop {
+            paths: paths.clone(),
+            position: Default::default(),
+        }));
+        assert!(dropped.take(&paths[..1]).is_err());
+        let items = load(dropped.take(&paths).unwrap(), AttachmentMode::Hub)
+            .await
+            .unwrap();
+        assert_eq!(items[0]["kind"], "file");
+        assert_eq!(items[1]["kind"], "image");
+        assert!(dropped.take(&paths).is_err());
+    }
+
+    #[test]
+    fn lead_attachments_use_project_file_references() {
+        let mode: AttachmentMode = serde_json::from_value(json!("lead")).unwrap();
+        assert!(matches!(mode, AttachmentMode::Act));
     }
 
     #[test]

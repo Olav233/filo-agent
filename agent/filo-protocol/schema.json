@@ -416,6 +416,22 @@
           "properties": {
             "method": {
               "type": "string",
+              "const": "thread/append"
+            },
+            "params": {
+              "$ref": "#/$defs/ThreadAppendParams"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
               "const": "thread/configure"
             },
             "params": {
@@ -833,6 +849,20 @@
             "method": {
               "type": "string",
               "const": "thread/stats"
+            },
+            "result": true
+          },
+          "required": [
+            "method",
+            "result"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "const": "thread/append"
             },
             "result": true
           },
@@ -1266,6 +1296,15 @@
         },
         "label": {
           "type": "string"
+        },
+        "models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ModelRef"
+          }
         },
         "name": {
           "type": "string"
@@ -2563,6 +2602,25 @@
         "max"
       ]
     },
+    "ThreadAppendParams": {
+      "description": "Records a user message in an idle thread without running the model; the model sees it with\nthe next turn. The core uses it to file a project report in its hub thread.",
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InputPart"
+          }
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadId",
+        "input"
+      ]
+    },
     "ThreadCompactParams": {
       "type": "object",
       "properties": {
@@ -3075,11 +3133,17 @@
             "null"
           ]
         },
-        "ptc": {
+        "repeatFailureThreshold": {
           "type": [
-            "boolean",
+            "integer",
             "null"
-          ]
+          ],
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "not": {
+            "const": 1
+          }
         },
         "seed": {
           "anyOf": [
@@ -3270,11 +3334,17 @@
             "null"
           ]
         },
-        "ptc": {
+        "repeatFailureThreshold": {
           "type": [
-            "boolean",
+            "integer",
             "null"
-          ]
+          ],
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "not": {
+            "const": 1
+          }
         },
         "seed": {
           "anyOf": [
@@ -3436,12 +3506,6 @@
         "isError": {
           "type": "boolean"
         },
-        "parentToolCallId": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "result": {
           "$ref": "#/$defs/ToolOutput"
         },
@@ -3500,12 +3564,6 @@
         },
         "kind": {
           "$ref": "#/$defs/ToolKind"
-        },
-        "parentToolCallId": {
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "paths": {
           "type": "array",
@@ -3575,12 +3633,6 @@
     "ToolProgress": {
       "type": "object",
       "properties": {
-        "parentToolCallId": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "partial": true,
         "threadId": {
           "type": "string"
@@ -3605,12 +3657,6 @@
         "input": {
           "type": "object",
           "additionalProperties": true
-        },
-        "parentToolCallId": {
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "threadId": {
           "type": "string"
@@ -3722,6 +3768,12 @@
         },
         "context": {
           "$ref": "#/$defs/Context"
+        },
+        "expectedTurnId": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "fallback": {
           "anyOf": [

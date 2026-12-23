@@ -1,9 +1,10 @@
 // Project map (项目地图): a short, shared picture of a project that the project lead and its
 // workers read at the start of every task, so they can go straight to the right files.
 //
-// Two parts:
+// Three parts:
 // - an overview the extension generates on each task start (folder tree, manifests and their
-//   commands, languages), so it is never stale;
+//   commands, languages);
+// - the core's optional index of <project>/.filo/memory/*.md, paths only;
 // - notes in <project>/.filo/context.md: sections the lead keeps up to date with
 //   update_project_map (folders and files, conventions, cautions), plus 最近任务, which the app
 //   writes when a requirement ends (hub.rs record_project_task). The user may edit the file.
@@ -26,6 +27,7 @@ export const SECTION_LIMIT = 1000; // characters one write may carry, so a singl
 export const NOTES_BUDGET = 2000;
 export const NOTES_TARGET = 1200;
 const MAP_LIMIT = 3500; // characters of the whole map in the prompt; a safety net, it is sent with every task
+const TOPIC_LIMIT = 500;
 export const SKIP = new Set(["node_modules", ".git", ".filo", "dist", "build", "target", "out", ".next", ".nuxt", ".venv", "venv", "__pycache__", "coverage", ".cache", ".idea", ".vscode"]);
 const HEADER = "<!-- Filo 项目地图：项目主控在任务结束时更新前三节，app 记录「最近任务」。可以手动编辑；每节的 filo:commit 用来判断内容是否过期。 -->";
 
@@ -223,24 +225,48 @@ export function buildMap(cwd, { role = "lead" } = {}) {
   return renderProjectMap(cwd, { role, files, notes });
 }
 
-export function renderProjectMap(cwd, { role, files, notes, readManifest, stale = section => markStale(section.body, section.commit, cwd) }) {
-  if (!files.length && !notes.length) return "";
+export function renderProjectMap(cwd, { role, files, notes, topics = [], readManifest, stale = section => markStale(section.body, section.commit, cwd) }) {
+  if (!files.length && !notes.length && !topics.length) return "";
   const parts = ["# 项目地图（Filo 维护）",
     "用它直接找到相关文件，不必先通读整个项目。改文件前仍要先读那个文件；标「可能已过期」的条目先核实。"];
   // Near the top so the cut at MAP_LIMIT never drops it.
-  const notice = role === "lead" ? compactNotice(notesSize(notes)) : "";
+  const notice = role === "lead" || role === "act" ? compactNotice(notesSize(notes)) : "";
   if (notice) parts.push(`注意：${notice}`);
-  const langs = languages(files), mans = manifests(cwd, files, readManifest);
-  const overview = [`共 ${files.length} 个文件${langs.length ? `；主要语言：${langs.join("，")}` : ""}。`];
-  if (mans.length) overview.push("清单与命令：", ...mans);
-  parts.push("## 概况（自动生成）", ...overview, "", "## 目录结构（自动生成，两层）", "```", ...tree(files), "```");
+  // Spend the budget on durable instructions before the generated manifests and tree.
+  const priority = [SECTIONS.conventions, SECTIONS.cautions];
+  for (const title of priority) {
+    const body = notes.filter(s => s.title === title && s.body).map(s => stale(s)).join("\n");
+    if (body) parts.push("", "## " + title, body.length <= SECTION_LIMIT ? body :
+      body.slice(0, SECTION_LIMIT).replace(/[\uD800-\uDBFF]$/, "") + "\n…（本节有省略，先读 .filo/context.md 中的完整约束）");
+  }
+  if (topics.length) {
+    parts.push("", "## 项目专题（按需用 read 读取相关文档，文件名仅供定位）");
+    let remaining = TOPIC_LIMIT;
+    for (const path of topics) {
+      const line = "- `" + path + "`";
+      if (line.length + 1 > remaining) {
+        parts.push("…（更多专题见 .filo/memory/）");
+        break;
+      }
+      parts.push(line);
+      remaining -= line.length + 1;
+    }
+  }
   for (const s of notes) {
-    if (!s.body || (role === "worker" && s.title === TASKS)) continue;
+    if (!s.body || priority.includes(s.title) || (role === "worker" && s.title === TASKS)) continue;
     parts.push("", `## ${s.title}`, s.title === TASKS ? s.body : stale(s));
   }
-  if (!notes.some(s => s.title !== TASKS && s.body)) parts.push("", "（还没有目录说明、约定和注意事项。）");
+  const langs = languages(files), mans = manifests(cwd, files, readManifest);
+  const scope = topics.length ? "（不含 .filo/ 等忽略目录）" : "";
+  const overview = [`共 ${files.length} 个文件${scope}${langs.length ? `；主要语言：${langs.join("，")}` : ""}。`];
+  if (mans.length) overview.push("清单与命令：", ...mans);
+  parts.push("## 概况（自动生成）", ...overview, "", "## 目录结构（自动生成，两层）", "```", ...tree(files), "```");
+  if (!topics.length && !notes.some(s => s.title !== TASKS && s.body)) parts.push("", "（还没有目录说明、约定和注意事项。）");
   const text = parts.join("\n");
-  return text.length > MAP_LIMIT ? text.slice(0, MAP_LIMIT) + "\n…（地图已截断）" : text;
+  const suffix = "\n…（地图已截断）";
+  if (text.length <= MAP_LIMIT) return text;
+  const prefix = text.slice(0, MAP_LIMIT - suffix.length);
+  return prefix.slice(0, prefix.lastIndexOf("\n")) + suffix;
 }
 
 /** Install the map: a prompt section for the lead and workers, and the lead's update tool. */

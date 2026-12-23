@@ -1,0 +1,3180 @@
+{
+  "live": true,
+  "types": [
+    {
+      "id": "frontend",
+      "name": "前端",
+      "when": "页面、组件、样式和交互",
+      "model": "atlas"
+    },
+    {
+      "id": "backend",
+      "name": "后端",
+      "when": "接口、数据和服务端逻辑",
+      "model": "breeze"
+    },
+    {
+      "id": "testing",
+      "name": "测试",
+      "when": "编写和运行测试，检查功能",
+      "model": "cobalt"
+    },
+    {
+      "id": "research",
+      "name": "调研",
+      "when": "查资料、读代码，给出结论",
+      "model": "delta"
+    },
+    {
+      "id": "work-paper",
+      "name": "论文写作",
+      "when": "改论文正文、摘要和引用，不含画图",
+      "model": "ember"
+    }
+  ],
+  "results": [
+    {
+      "id": "search",
+      "ask": "给 /api/todos 加一个搜索参数 q，按标题匹配，不区分大小写。",
+      "expected": [
+        "后端"
+      ],
+      "got": [
+        "后端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 2,
+      "right": 2,
+      "status": "done",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "实现待办标题搜索",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "增加标题搜索接口测试",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "确认路由、数据结构和现有测试（other，in_progress）",
+          "实现 q 标题搜索（后端，pending）",
+          "补充并运行接口测试（测试，pending）"
+        ],
+        [
+          "确认路由、数据结构和现有测试（other，done）",
+          "实现 q 标题搜索（后端，in_progress）",
+          "补充并运行接口测试（测试，pending）"
+        ],
+        [
+          "确认路由、数据结构和现有测试（other，done）",
+          "实现 q 标题搜索（后端，done）",
+          "补充并运行接口测试（测试，in_progress）"
+        ],
+        [
+          "确认路由、数据结构和现有测试（other，done）",
+          "实现 q 标题搜索（后端，done）",
+          "补充并运行接口测试（测试，done）"
+        ]
+      ],
+      "reminders": 3,
+      "requests": {
+        "lead": 9,
+        "breeze": 6,
+        "cobalt": 5
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2369,
+          "cached": 1792,
+          "output": 74,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2499,
+          "cached": 0,
+          "output": 78,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3262,
+          "cached": 0,
+          "output": 74,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3392,
+          "cached": 0,
+          "output": 145,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1103,
+          "cached": 0,
+          "output": 18,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1551,
+          "cached": 0,
+          "output": 18,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1684,
+          "cached": 0,
+          "output": 137,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2443,
+          "cached": 0,
+          "output": 488,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3139,
+          "cached": 0,
+          "output": 36,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3357,
+          "cached": 0,
+          "output": 173,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4329,
+          "cached": 0,
+          "output": 74,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4450,
+          "cached": 0,
+          "output": 171,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1130,
+          "cached": 0,
+          "output": 109,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2065,
+          "cached": 0,
+          "output": 486,
+          "reasoning": 416
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2583,
+          "cached": 0,
+          "output": 671,
+          "reasoning": 151
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3317,
+          "cached": 0,
+          "output": 55,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4120,
+          "cached": 0,
+          "output": 254,
+          "reasoning": 42
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4888,
+          "cached": 0,
+          "output": 20,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5329,
+          "cached": 0,
+          "output": 73,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5417,
+          "cached": 4608,
+          "output": 76,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "后端",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        2,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 102
+    },
+    {
+      "id": "delete-test",
+      "ask": "给删除待办的接口补上测试，编号不存在的情况也要测到。",
+      "expected": [
+        "测试"
+      ],
+      "got": [
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "补充删除待办接口测试",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "补充删除待办接口测试并运行测试套件（测试，in_progress）",
+          "核对两种场景的覆盖与验证结果（other，pending）"
+        ],
+        [
+          "补充删除待办接口测试并运行测试套件（测试，done）",
+          "核对两种场景的覆盖与验证结果（other，in_progress）"
+        ],
+        [
+          "补充删除待办接口测试并运行测试套件（测试，done）",
+          "核对两种场景的覆盖与验证结果（other，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 6,
+        "cobalt": 5
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2366,
+          "cached": 0,
+          "output": 64,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2477,
+          "cached": 0,
+          "output": 204,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1160,
+          "cached": 0,
+          "output": 78,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1923,
+          "cached": 0,
+          "output": 153,
+          "reasoning": 76
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2488,
+          "cached": 0,
+          "output": 1632,
+          "reasoning": 989
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4186,
+          "cached": 0,
+          "output": 91,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6347,
+          "cached": 0,
+          "output": 479,
+          "reasoning": 191
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3045,
+          "cached": 0,
+          "output": 126,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4197,
+          "cached": 0,
+          "output": 108,
+          "reasoning": 50
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4506,
+          "cached": 0,
+          "output": 253,
+          "reasoning": 101
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4792,
+          "cached": 0,
+          "output": 82,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 89
+    },
+    {
+      "id": "abstract",
+      "ask": "把论文摘要压到 120 字以内，里面的数字不能改。",
+      "expected": [
+        "论文写作"
+      ],
+      "got": [
+        "论文写作"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "work-paper",
+          "workName": "论文写作",
+          "model": {
+            "provider": "eval",
+            "id": "ember"
+          },
+          "kind": "modify",
+          "title": "压缩论文摘要",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "压缩论文摘要至 120 字以内，保留原有数字（论文写作，in_progress）",
+          "核对字数、数字及修改范围（other，pending）"
+        ],
+        [
+          "压缩论文摘要至 120 字以内，保留原有数字（论文写作，done）",
+          "核对字数、数字及修改范围（other，in_progress）"
+        ],
+        [
+          "压缩论文摘要至 120 字以内，保留原有数字（论文写作，done）",
+          "核对字数、数字及修改范围（other，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 8,
+        "ember": 5
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2360,
+          "cached": 1792,
+          "output": 67,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2476,
+          "cached": 0,
+          "output": 20,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2759,
+          "cached": 0,
+          "output": 220,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1174,
+          "cached": 0,
+          "output": 20,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1457,
+          "cached": 0,
+          "output": 258,
+          "reasoning": 132
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1860,
+          "cached": 0,
+          "output": 334,
+          "reasoning": 75
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2513,
+          "cached": 0,
+          "output": 379,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3184,
+          "cached": 0,
+          "output": 214,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3505,
+          "cached": 0,
+          "output": 67,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3587,
+          "cached": 0,
+          "output": 256,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5587,
+          "cached": 0,
+          "output": 481,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6106,
+          "cached": 3328,
+          "output": 66,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6187,
+          "cached": 0,
+          "output": 50,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "论文写作",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 77
+    },
+    {
+      "id": "storage",
+      "ask": "帮我看看待办数据现在是怎么存的，服务重启会不会丢。告诉我结论就行，不要改代码。",
+      "expected": [
+        "调研"
+      ],
+      "got": [
+        "调研"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "research",
+          "workName": "调研",
+          "model": {
+            "provider": "eval",
+            "id": "delta"
+          },
+          "kind": "readonly",
+          "title": "核对待办数据存储与重启行为",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "核对待办的存储方式和服务重启后的数据状态（调研，in_progress）"
+        ],
+        [
+          "核对待办的存储方式和服务重启后的数据状态（调研，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 5,
+        "delta": 3
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2389,
+          "cached": 0,
+          "output": 46,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2483,
+          "cached": 0,
+          "output": 127,
+          "reasoning": 0
+        },
+        {
+          "alias": "delta",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 958,
+          "cached": 0,
+          "output": 77,
+          "reasoning": 0
+        },
+        {
+          "alias": "delta",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1836,
+          "cached": 0,
+          "output": 262,
+          "reasoning": 241
+        },
+        {
+          "alias": "delta",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2228,
+          "cached": 0,
+          "output": 371,
+          "reasoning": 40
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3005,
+          "cached": 0,
+          "output": 48,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3603,
+          "cached": 0,
+          "output": 45,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3663,
+          "cached": 0,
+          "output": 59,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "调研",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [],
+      "seconds": 34
+    },
+    {
+      "id": "due",
+      "ask": "待办加一个截止日期，接口要能存，页面上能填也能看到。",
+      "expected": [
+        "前端",
+        "后端"
+      ],
+      "got": [
+        "后端",
+        "前端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": false,
+      "kept": false,
+      "pass": true,
+      "sent": 3,
+      "right": 3,
+      "status": "running",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "待办接口及存储支持截止日期",
+          "status": "done"
+        },
+        {
+          "work": "frontend",
+          "workName": "前端",
+          "model": {
+            "provider": "eval",
+            "id": "atlas"
+          },
+          "kind": "modify",
+          "title": "待办页面填写并展示截止日期",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "验证截止日期的保存、读取和页面行为",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "读取现有待办链路，确定截止日期字段与兼容规则（other，in_progress）",
+          "为接口与存储加入截止日期（后端，pending）",
+          "在待办页面添加日期输入和展示（前端，pending）",
+          "补充并运行截止日期测试（测试，pending）",
+          "验收接口、存储与页面字段是否一致（other，pending）"
+        ],
+        [
+          "读取现有待办链路，确定截止日期字段与兼容规则（other，done）",
+          "为接口与存储加入截止日期（后端，in_progress）",
+          "在待办页面添加日期输入和展示（前端，pending）",
+          "补充并运行截止日期测试（测试，pending）",
+          "验收接口、存储与页面字段是否一致（other，pending）"
+        ],
+        [
+          "读取现有待办链路，确定截止日期字段与兼容规则（other，done）",
+          "为接口与存储加入截止日期（后端，done）",
+          "在待办页面添加日期输入和展示（前端，in_progress）",
+          "补充并运行截止日期测试（测试，pending）",
+          "验收接口、存储与页面字段是否一致（other，pending）"
+        ],
+        [
+          "读取现有待办链路，确定截止日期字段与兼容规则（other，done）",
+          "为接口与存储加入截止日期（后端，done）",
+          "在待办页面添加日期输入和展示（前端，done）",
+          "补充并运行截止日期测试（测试，in_progress）",
+          "验收接口、存储与页面字段是否一致（other，pending）"
+        ]
+      ],
+      "reminders": 4,
+      "requests": {
+        "lead": 9,
+        "breeze": 5,
+        "atlas": 7,
+        "cobalt": 6
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2368,
+          "cached": 0,
+          "output": 127,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2560,
+          "cached": 0,
+          "output": 108,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3695,
+          "cached": 1792,
+          "output": 277,
+          "reasoning": 148
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4037,
+          "cached": 0,
+          "output": 309,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1216,
+          "cached": 0,
+          "output": 48,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1814,
+          "cached": 0,
+          "output": 560,
+          "reasoning": 116
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3030,
+          "cached": 0,
+          "output": 751,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3992,
+          "cached": 0,
+          "output": 56,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4995,
+          "cached": 0,
+          "output": 321,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5421,
+          "cached": 1792,
+          "output": 127,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5604,
+          "cached": 0,
+          "output": 222,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1177,
+          "cached": 0,
+          "output": 150,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3007,
+          "cached": 0,
+          "output": 699,
+          "reasoning": 138
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4450,
+          "cached": 0,
+          "output": 199,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6108,
+          "cached": 0,
+          "output": 1746,
+          "reasoning": 41
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 8438,
+          "cached": 0,
+          "output": 1453,
+          "reasoning": 89
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 10006,
+          "cached": 0,
+          "output": 199,
+          "reasoning": 137
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 10705,
+          "cached": 0,
+          "output": 442,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6979,
+          "cached": 0,
+          "output": 127,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 7153,
+          "cached": 1792,
+          "output": 381,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1226,
+          "cached": 0,
+          "output": 150,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3203,
+          "cached": 0,
+          "output": 335,
+          "reasoning": 132
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3994,
+          "cached": 0,
+          "output": 628,
+          "reasoning": 516
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5031,
+          "cached": 0,
+          "output": 2425,
+          "reasoning": 516
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 7887,
+          "cached": 0,
+          "output": 94,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 10000,
+          "cached": 3328,
+          "output": 720,
+          "reasoning": 353
+        },
+        {
+          "alias": "lead",
+          "http": 200
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "后端",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "前端",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        2,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 300
+    },
+    {
+      "id": "add-bug",
+      "ask": "点「添加」没反应，修一下。",
+      "expected": [
+        "后端"
+      ],
+      "got": [
+        "调研",
+        "后端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 3,
+      "right": 3,
+      "status": "done",
+      "workers": [
+        {
+          "work": "research",
+          "workName": "调研",
+          "model": {
+            "provider": "eval",
+            "id": "delta"
+          },
+          "kind": "readonly",
+          "title": "定位添加按钮故障",
+          "status": "done"
+        },
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "修复新增待办接口的字段读取",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "验证新增待办并补充回归测试",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "定位「添加」从点击到保存的故障（调研，in_progress）",
+          "修复添加操作（前端，pending）",
+          "验证添加流程和现有功能（测试，pending）"
+        ],
+        [
+          "定位「添加」从点击到保存的故障（调研，done）",
+          "对齐创建接口读取的标题字段（后端，in_progress）",
+          "补回归测试并验证添加流程（测试，pending）"
+        ],
+        [
+          "定位「添加」从点击到保存的故障（调研，done）",
+          "对齐创建接口读取的标题字段（后端，done）",
+          "补回归测试并验证添加流程（测试，in_progress）"
+        ],
+        [
+          "定位「添加」从点击到保存的故障（调研，done）",
+          "对齐创建接口读取的标题字段（后端，done）",
+          "补回归测试并验证添加流程（测试，done）"
+        ]
+      ],
+      "reminders": 3,
+      "requests": {
+        "lead": 9,
+        "delta": 3,
+        "breeze": 3,
+        "cobalt": 6
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2351,
+          "cached": 1792,
+          "output": 76,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2492,
+          "cached": 0,
+          "output": 125,
+          "reasoning": 0
+        },
+        {
+          "alias": "delta",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 944,
+          "cached": 0,
+          "output": 94,
+          "reasoning": 0
+        },
+        {
+          "alias": "delta",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2013,
+          "cached": 0,
+          "output": 116,
+          "reasoning": 66
+        },
+        {
+          "alias": "delta",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2230,
+          "cached": 0,
+          "output": 1378,
+          "reasoning": 467
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3593,
+          "cached": 1792,
+          "output": 160,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4445,
+          "cached": 0,
+          "output": 157,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1103,
+          "cached": 0,
+          "output": 18,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1551,
+          "cached": 0,
+          "output": 65,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2193,
+          "cached": 1280,
+          "output": 139,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5327,
+          "cached": 0,
+          "output": 81,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5455,
+          "cached": 1792,
+          "output": 220,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1166,
+          "cached": 0,
+          "output": 192,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2240,
+          "cached": 0,
+          "output": 584,
+          "reasoning": 485
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3188,
+          "cached": 0,
+          "output": 697,
+          "reasoning": 313
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3952,
+          "cached": 0,
+          "output": 434,
+          "reasoning": 293
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5268,
+          "cached": 0,
+          "output": 487,
+          "reasoning": 389
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6219,
+          "cached": 0,
+          "output": 533,
+          "reasoning": 288
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5997,
+          "cached": 0,
+          "output": 66,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6461,
+          "cached": 0,
+          "output": 268,
+          "reasoning": 54
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6762,
+          "cached": 0,
+          "output": 106,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "调研",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "后端",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 159
+    },
+    {
+      "id": "readme",
+      "ask": "README 里的启动命令改成 npm start。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "README.md"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "将 README 的启动命令改为 `npm start` 并核对差异（other，in_progress）"
+        ],
+        [
+          "将 README 的启动命令改为 `npm start` 并核对差异（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 5
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2350,
+          "cached": 0,
+          "output": 48,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2413,
+          "cached": 0,
+          "output": 48,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2562,
+          "cached": 0,
+          "output": 46,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2755,
+          "cached": 0,
+          "output": 47,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2817,
+          "cached": 0,
+          "output": 34,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [],
+      "bashCounts": [],
+      "seconds": 15
+    },
+    {
+      "id": "figure",
+      "ask": "把论文第 3 节表格里的结果画成一张柱状图，存成 paper/results.svg。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "paper/results.svg"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "读取第 3 节表格并确认图表数据（other，in_progress）",
+          "绘制柱状图并核对 SVG（other，pending）"
+        ],
+        [
+          "读取第 3 节表格并确认图表数据（other，done）",
+          "绘制柱状图并核对 SVG（other，in_progress）"
+        ],
+        [
+          "读取第 3 节表格并确认图表数据（other，done）",
+          "绘制柱状图并核对 SVG（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 8
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2378,
+          "cached": 0,
+          "output": 63,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2456,
+          "cached": 1792,
+          "output": 20,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2739,
+          "cached": 0,
+          "output": 18,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2771,
+          "cached": 1792,
+          "output": 63,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2849,
+          "cached": 0,
+          "output": 743,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3656,
+          "cached": 1792,
+          "output": 493,
+          "reasoning": 129
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4232,
+          "cached": 0,
+          "output": 136,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4402,
+          "cached": 0,
+          "output": 69,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [],
+      "bashCounts": [
+        1
+      ],
+      "seconds": 47
+    },
+    {
+      "id": "named",
+      "ask": "给接口加上请求日志，记录方法、路径和耗时。这次后端用 Falcon 3。",
+      "expected": [
+        "后端"
+      ],
+      "got": [
+        "后端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 2,
+      "right": 2,
+      "status": "done",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "named": true,
+          "model": {
+            "provider": "eval",
+            "id": "falcon"
+          },
+          "kind": "modify",
+          "title": "实现 API 请求日志",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "添加并运行 API 请求日志回归测试",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "确认接口入口与现有测试，划定日志范围（other，in_progress）",
+          "实现接口请求日志（后端，pending）",
+          "验证日志内容及接口行为（测试，pending）"
+        ],
+        [
+          "确认接口入口与现有测试，划定日志范围（other，done）",
+          "实现接口请求日志（后端，in_progress）",
+          "验证日志内容及接口行为（测试，pending）"
+        ],
+        [
+          "确认接口入口与现有测试，划定日志范围（other，done）",
+          "实现接口请求日志（后端，done）",
+          "验证日志内容及接口行为（测试，in_progress）"
+        ],
+        [
+          "确认接口入口与现有测试，划定日志范围（other，done）",
+          "实现接口请求日志（后端，done）",
+          "验证日志内容及接口行为（测试，done）"
+        ]
+      ],
+      "reminders": 3,
+      "requests": {
+        "lead": 9,
+        "falcon": 4,
+        "cobalt": 8
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2374,
+          "cached": 1792,
+          "output": 75,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2505,
+          "cached": 0,
+          "output": 81,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3241,
+          "cached": 0,
+          "output": 75,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3372,
+          "cached": 0,
+          "output": 290,
+          "reasoning": 0
+        },
+        {
+          "alias": "falcon",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1245,
+          "cached": 0,
+          "output": 18,
+          "reasoning": 0
+        },
+        {
+          "alias": "falcon",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1693,
+          "cached": 0,
+          "output": 617,
+          "reasoning": 395
+        },
+        {
+          "alias": "falcon",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3035,
+          "cached": 1536,
+          "output": 66,
+          "reasoning": 0
+        },
+        {
+          "alias": "falcon",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3199,
+          "cached": 0,
+          "output": 340,
+          "reasoning": 113
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4607,
+          "cached": 1792,
+          "output": 75,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4729,
+          "cached": 1792,
+          "output": 313,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1271,
+          "cached": 0,
+          "output": 87,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1995,
+          "cached": 0,
+          "output": 154,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2401,
+          "cached": 0,
+          "output": 912,
+          "reasoning": 887
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3348,
+          "cached": 0,
+          "output": 19,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3553,
+          "cached": 0,
+          "output": 1551,
+          "reasoning": 820
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5168,
+          "cached": 0,
+          "output": 60,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6019,
+          "cached": 0,
+          "output": 221,
+          "reasoning": 183
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 7751,
+          "cached": 0,
+          "output": 588,
+          "reasoning": 226
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5491,
+          "cached": 0,
+          "output": 50,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6705,
+          "cached": 4864,
+          "output": 166,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 6904,
+          "cached": 5376,
+          "output": 106,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "后端",
+          "modelPresent": true,
+          "falcon": true
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 157
+    },
+    {
+      "id": "confirm",
+      "ask": "删除按钮太容易误点了，点了先问一句再删。",
+      "expected": [
+        "前端"
+      ],
+      "got": [
+        "前端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 3,
+      "right": 3,
+      "status": "done",
+      "workers": [
+        {
+          "work": "frontend",
+          "workName": "前端",
+          "model": {
+            "provider": "eval",
+            "id": "atlas"
+          },
+          "kind": "modify",
+          "title": "为删除按钮添加确认",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "readonly",
+          "title": "验证删除确认交互",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "实际运行删除确认测试",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "为删除按钮增加确认，取消时保留待办（前端，in_progress）",
+          "验证确认和取消两条路径（测试，pending）"
+        ],
+        [
+          "为删除按钮增加确认，取消时保留待办（前端，done）",
+          "验证确认和取消两条路径（测试，in_progress）"
+        ],
+        [
+          "为删除按钮增加确认，取消时保留待办（前端，done）",
+          "验证确认和取消两条路径（测试，done）"
+        ]
+      ],
+      "reminders": 2,
+      "requests": {
+        "lead": 7,
+        "atlas": 4,
+        "cobalt": 6
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2360,
+          "cached": 1792,
+          "output": 61,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2477,
+          "cached": 1792,
+          "output": 149,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1103,
+          "cached": 0,
+          "output": 50,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1492,
+          "cached": 0,
+          "output": 121,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1982,
+          "cached": 0,
+          "output": 543,
+          "reasoning": 0
+        },
+        {
+          "alias": "atlas",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2648,
+          "cached": 0,
+          "output": 292,
+          "reasoning": 107
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2870,
+          "cached": 1792,
+          "output": 242,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 963,
+          "cached": 0,
+          "output": 65,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1389,
+          "cached": 0,
+          "output": 113,
+          "reasoning": 62
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2069,
+          "cached": 0,
+          "output": 549,
+          "reasoning": 66
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4052,
+          "cached": 0,
+          "output": 251,
+          "reasoning": 60
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1144,
+          "cached": 0,
+          "output": 94,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1625,
+          "cached": 0,
+          "output": 1112,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2950,
+          "cached": 0,
+          "output": 414,
+          "reasoning": 86
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4690,
+          "cached": 1792,
+          "output": 72,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4985,
+          "cached": 0,
+          "output": 60,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5060,
+          "cached": 4608,
+          "output": 56,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "前端",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 116
+    },
+    {
+      "id": "empty",
+      "ask": "直接调接口能加进去空标题的待办，要拦住，返回 400。",
+      "expected": [
+        "后端"
+      ],
+      "got": [
+        "后端",
+        "测试"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 2,
+      "right": 2,
+      "status": "done",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "拦截新增待办接口的空标题",
+          "status": "done"
+        },
+        {
+          "work": "testing",
+          "workName": "测试",
+          "model": {
+            "provider": "eval",
+            "id": "cobalt"
+          },
+          "kind": "modify",
+          "title": "覆盖新增待办的空标题回归",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "修复新增待办接口的空标题校验（后端，in_progress）",
+          "补充接口回归测试并运行测试（测试，pending）"
+        ],
+        [
+          "修复新增待办接口的空标题校验（后端，done）",
+          "补充接口回归测试并运行测试（测试，in_progress）"
+        ],
+        [
+          "修复新增待办接口的空标题校验（后端，done）",
+          "补充接口回归测试并运行测试（测试，done）"
+        ]
+      ],
+      "reminders": 2,
+      "requests": {
+        "lead": 8,
+        "breeze": 5,
+        "cobalt": 6
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2368,
+          "cached": 0,
+          "output": 62,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2486,
+          "cached": 0,
+          "output": 183,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1136,
+          "cached": 0,
+          "output": 76,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1861,
+          "cached": 0,
+          "output": 73,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2377,
+          "cached": 0,
+          "output": 204,
+          "reasoning": 89
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3205,
+          "cached": 0,
+          "output": 601,
+          "reasoning": 0
+        },
+        {
+          "alias": "breeze",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4415,
+          "cached": 3584,
+          "output": 328,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3072,
+          "cached": 0,
+          "output": 92,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3681,
+          "cached": 0,
+          "output": 181,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1136,
+          "cached": 0,
+          "output": 81,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1914,
+          "cached": 0,
+          "output": 18,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2047,
+          "cached": 0,
+          "output": 479,
+          "reasoning": 403
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3265,
+          "cached": 0,
+          "output": 1084,
+          "reasoning": 473
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4416,
+          "cached": 1024,
+          "output": 58,
+          "reasoning": 0
+        },
+        {
+          "alias": "cobalt",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5324,
+          "cached": 0,
+          "output": 327,
+          "reasoning": 57
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4189,
+          "cached": 0,
+          "output": 76,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4353,
+          "cached": 0,
+          "output": 53,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5019,
+          "cached": 0,
+          "output": 61,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 5095,
+          "cached": 0,
+          "output": 91,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "后端",
+          "modelPresent": false,
+          "falcon": false
+        },
+        {
+          "work": "测试",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        2,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 118
+    },
+    {
+      "id": "intro",
+      "ask": "论文引言只有一句话，扩成一段，别编数据和文献。",
+      "expected": [
+        "论文写作"
+      ],
+      "got": [
+        "论文写作"
+      ],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 1,
+      "right": 1,
+      "status": "done",
+      "workers": [
+        {
+          "work": "work-paper",
+          "workName": "论文写作",
+          "model": {
+            "provider": "eval",
+            "id": "ember"
+          },
+          "kind": "modify",
+          "title": "扩写论文引言",
+          "status": "done"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "plans": [
+        [
+          "核对论文原文并将引言扩成一段（论文写作，in_progress）",
+          "验收引言与修改范围（other，pending）"
+        ],
+        [
+          "核对论文原文并将引言扩成一段（论文写作，done）",
+          "验收引言与修改范围（other，in_progress）"
+        ],
+        [
+          "核对论文原文并将引言扩成一段（论文写作，done）",
+          "验收引言与修改范围（other，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 5,
+        "ember": 6
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2366,
+          "cached": 0,
+          "output": 63,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2478,
+          "cached": 0,
+          "output": 155,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1111,
+          "cached": 0,
+          "output": 20,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1394,
+          "cached": 0,
+          "output": 38,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 1518,
+          "cached": 0,
+          "output": 60,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2211,
+          "cached": 0,
+          "output": 461,
+          "reasoning": 283
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3138,
+          "cached": 0,
+          "output": 184,
+          "reasoning": 0
+        },
+        {
+          "alias": "ember",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 4055,
+          "cached": 0,
+          "output": 222,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2917,
+          "cached": 0,
+          "output": 120,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3492,
+          "cached": 0,
+          "output": 62,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 3569,
+          "cached": 1792,
+          "output": 58,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [
+        {
+          "work": "论文写作",
+          "modelPresent": false,
+          "falcon": false
+        }
+      ],
+      "bashCounts": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "seconds": 48
+    },
+    {
+      "id": "version",
+      "ask": "package.json 里加上版本号 1.0.0。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "package.json"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "在 package.json 中添加版本号并核对（other，in_progress）"
+        ],
+        [
+          "在 package.json 中添加版本号并核对（other，done）"
+        ]
+      ],
+      "reminders": 0,
+      "requests": {
+        "lead": 5
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2357,
+          "cached": 0,
+          "output": 70,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2485,
+          "cached": 0,
+          "output": 54,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2683,
+          "cached": 0,
+          "output": 40,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2740,
+          "cached": 0,
+          "output": 39,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2794,
+          "cached": 1792,
+          "output": 36,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [],
+      "bashCounts": [
+        1
+      ],
+      "seconds": 15
+    },
+    {
+      "id": "yourself",
+      "ask": "页面标题「待办」改成「我的待办」，这个你直接改，不用派给别人。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": null,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "sent": 0,
+      "right": 0,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "public/index.html"
+      ],
+      "asked": [],
+      "plans": [
+        [
+          "直接修改页面标题并核对（前端，in_progress）"
+        ],
+        [
+          "直接修改页面标题并核对（前端，done）"
+        ]
+      ],
+      "reminders": 1,
+      "requests": {
+        "lead": 4
+      },
+      "samples": [
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2375,
+          "cached": 0,
+          "output": 69,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2620,
+          "cached": 0,
+          "output": 78,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2933,
+          "cached": 1792,
+          "output": 37,
+          "reasoning": 0
+        },
+        {
+          "alias": "lead",
+          "http": 200,
+          "event": "response.completed",
+          "returned": "gpt-6.2-sol",
+          "effort": "high",
+          "input": 2985,
+          "cached": 0,
+          "output": 36,
+          "reasoning": 0
+        }
+      ],
+      "dispatches": [],
+      "bashCounts": [],
+      "seconds": 11
+    }
+  ]
+}

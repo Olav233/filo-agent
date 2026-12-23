@@ -13,9 +13,10 @@ const date = ms => new Date(ms).toLocaleString(locale.value,{month:"numeric",day
 // Rows older than this are hidden (quota.js polls an idle session every 15 minutes).
 const KEEP = 30 * 60000;
 const now = ref(Date.now()), details = ref(null);
-// A requirement's lead and its workers run on the model the core gave them. Their view shows
-// only samples already taken (agent-protocol.md), even though the lead now accepts input.
-const coreManaged = computed(() => ["lead", "worker"].includes(coreActiveRole.value));
+// A worker runs on the model its lead gave it and stays read-only: its view shows only samples
+// already taken (agent-protocol.md). A requirement's lead is talked to like a project session,
+// so it queries and refreshes like one.
+const coreManaged = computed(() => coreActiveRole.value === "worker");
 // The quota of the model the conversation on screen uses: in a read-only preview, the
 // model of its latest reply (reported by whichever process last used that model).
 const live = ref(null);
@@ -100,6 +101,7 @@ const windows = computed(() => {
 });
 const balances = computed(() => (sample.value?.balances || []).filter(b => now.value - b.updatedAt <= KEEP));
 const issues = {
+  "codex-unavailable":"暂时无法读取 Codex 额度，请重试或重新授权。",
   auth:"OpenCode Go 额度接口拒绝了当前 API Key（401）。请在模型设置中核对 Go 工作区的密钥。",
   forbidden:"当前密钥无权读取 OpenCode Go 订阅额度（403）。",
   unavailable:"暂时无法连接 OpenCode Go 额度服务。",

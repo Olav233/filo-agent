@@ -8,7 +8,9 @@ import { coreAgentCatalog, coreDesktop, coreModelKey, coreModelProviderLabel, co
 import UiSelect from "./UiSelect.vue";
 
 const props = defineProps({
-  modelValue:String,
+  modelValue:[String, Array],
+  multiple:{ type:Boolean, default:false },
+  max:{ type:Number, default:Infinity },
   fallback:{ type:String, default:"跟随当前会话" },
   label:String,
   disabled:{ type:Boolean, default:false },
@@ -23,8 +25,8 @@ const groups = computed(() => [...groupModels(available.value, "")]);
 const valueOf = model => coreDesktop ? coreModelKey(model) : modelKey(model);
 const labelOf = provider => coreDesktop ? coreModelProviderLabel(provider) : providerLabel(provider);
 // A configured model that is hidden or no longer offered stays selectable so the setting is visible.
-const missing = computed(() => {
-  const key = props.modelValue;
+const missing = computed(() => (props.multiple ? props.modelValue : [props.modelValue]).map(absent).filter(Boolean));
+function absent(key) {
   if (!key || available.value.some(m => valueOf(m) === key)) return null;
   if (coreDesktop) {
     const model = coreAgentCatalog.value.find(m => coreModelKey(m) === key);
@@ -33,16 +35,17 @@ const missing = computed(() => {
   }
   const m = state.models.find(x => modelKey(x) === key);
   return { key, name:m ? tr('{0}（已隐藏）', m.name || m.id) : tr('{0}（当前不可用）', key) };
-});
+}
+const full = computed(() => props.multiple && props.modelValue.length >= props.max);
 const options = computed(() => [
-  ...(props.allowEmpty ? [{ value:"", label:tr(props.fallback) }] : []),
-  ...(missing.value ? [{ value:missing.value.key, label:missing.value.name }] : []),
+  ...(props.allowEmpty && !props.multiple ? [{ value:"", label:tr(props.fallback) }] : []),
+  ...missing.value.map(({ key, name }) => ({ value:key, label:name })),
   ...groups.value.flatMap(([provider, list]) => list.map(m => ({ value:valueOf(m), label:m.name || m.id, group:labelOf(provider) }))),
-]);
+].map(o => full.value && !props.modelValue.includes(o.value) ? { ...o, disabled:true } : o));
 </script>
 
 <template>
-  <UiSelect class="model-select" size="sm" :model-value="modelValue" :label="label" :options="options" :disabled="disabled" @update:model-value="$emit('update:modelValue', $event)"/>
+  <UiSelect class="model-select" size="sm" :multiple="multiple" :placeholder="multiple ? tr(fallback) : ''" :model-value="modelValue" :label="label" :options="options" :disabled="disabled" @update:model-value="$emit('update:modelValue', $event)"/>
 </template>
 
 <style scoped>

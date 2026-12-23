@@ -1,0 +1,10 @@
+[
+  { "id": "frontend", "name": "前端", "when": "页面、组件、样式和交互" },
+  { "id": "backend", "name": "后端", "when": "接口、数据和服务端逻辑" },
+  { "id": "testing", "name": "测试", "when": "编写和运行测试，检查功能" },
+  { "id": "research", "name": "调研", "when": "查资料、读代码，给出结论" },
+  { "id": "writing", "name": "写作", "when": "文档、文章和文案" },
+  { "id": "hard", "name": "难活", "when": "跨多个文件、要改结构，或原因不明的故障" },
+  { "id": "routine", "name": "日常改动", "when": "范围明确的小功能和小修改" },
+  { "id": "vision", "name": "看图", "when": "要看截图、设计稿或图片才能做的工作" }
+]

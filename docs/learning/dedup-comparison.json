@@ -1,0 +1,933 @@
+{
+  "date": "2026-12-14",
+  "model": "DeepSeek V4.1 Flash",
+  "modelId": "deepseek-flash",
+  "currencyCost": null,
+  "metadata": "每组五轮合成数据。计量单位为 token。前台合计与摘要独立，null 表示未计量或不适用。固定组脚本安排每轮一次读文件和第 5 轮前的检查点，DeepSeek 负责读后回答。自主组由 DeepSeek 选择调用和生成摘要。",
+  "controlled": {
+    "first": {
+      "before": {
+        "reads": 5,
+        "correct": 5,
+        "foreground": {
+          "requests": 5,
+          "input": 21553,
+          "cacheRead": 11520,
+          "output": 53,
+          "totalTokens": 21606,
+          "uncachedInput": 10033
+        },
+        "manualCompaction": {
+          "accepted": true,
+          "usage": null
+        },
+        "turns": [
+          {
+            "turn": 1,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2109,
+            "cacheRead": 0,
+            "output": 4,
+            "totalTokens": 2113,
+            "uncachedInput": 2109,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 2,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 3845,
+            "cacheRead": 2048,
+            "output": 4,
+            "totalTokens": 3849,
+            "uncachedInput": 1797,
+            "toolResultChars": [
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 3,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 5581,
+            "cacheRead": 3840,
+            "output": 4,
+            "totalTokens": 5585,
+            "uncachedInput": 1741,
+            "toolResultChars": [
+              4642,
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 4,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 7317,
+            "cacheRead": 5504,
+            "output": 5,
+            "totalTokens": 7322,
+            "uncachedInput": 1813,
+            "toolResultChars": [
+              4642,
+              4642,
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 5,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2701,
+            "cacheRead": 128,
+            "output": 36,
+            "totalTokens": 2737,
+            "uncachedInput": 2573,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          }
+        ]
+      },
+      "after": {
+        "reads": 5,
+        "correct": 5,
+        "foreground": {
+          "requests": 5,
+          "input": 13731,
+          "cacheRead": 6912,
+          "output": 67,
+          "totalTokens": 13798,
+          "uncachedInput": 6819
+        },
+        "manualCompaction": {
+          "accepted": true,
+          "usage": null
+        },
+        "turns": [
+          {
+            "turn": 1,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2137,
+            "cacheRead": 128,
+            "output": 4,
+            "totalTokens": 2141,
+            "uncachedInput": 2009,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 2,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2281,
+            "cacheRead": 2048,
+            "output": 25,
+            "totalTokens": 2306,
+            "uncachedInput": 233,
+            "toolResultChars": [
+              4642,
+              206
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 3,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2425,
+            "cacheRead": 2176,
+            "output": 4,
+            "totalTokens": 2429,
+            "uncachedInput": 249,
+            "toolResultChars": [
+              4642,
+              206,
+              206
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 4,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 4161,
+            "cacheRead": 2304,
+            "output": 29,
+            "totalTokens": 4190,
+            "uncachedInput": 1857,
+            "toolResultChars": [
+              4642,
+              206,
+              206,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 5,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2727,
+            "cacheRead": 256,
+            "output": 5,
+            "totalTokens": 2732,
+            "uncachedInput": 2471,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          }
+        ]
+      },
+      "inputReductionPercent": 36.29,
+      "uncachedInputReductionPercent": 32.03
+    },
+    "repeated": {
+      "before": {
+        "reads": 5,
+        "correct": 5,
+        "foreground": {
+          "requests": 5,
+          "input": 21550,
+          "cacheRead": 18431,
+          "output": 126,
+          "totalTokens": 21676,
+          "uncachedInput": 3119
+        },
+        "manualCompaction": {
+          "accepted": true,
+          "usage": null
+        },
+        "turns": [
+          {
+            "turn": 1,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2109,
+            "cacheRead": 1920,
+            "output": 31,
+            "totalTokens": 2140,
+            "uncachedInput": 189,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 2,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 3845,
+            "cacheRead": 3711,
+            "output": 57,
+            "totalTokens": 3902,
+            "uncachedInput": 134,
+            "toolResultChars": [
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 3,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 5581,
+            "cacheRead": 5376,
+            "output": 4,
+            "totalTokens": 5585,
+            "uncachedInput": 205,
+            "toolResultChars": [
+              4642,
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 4,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 7317,
+            "cacheRead": 7168,
+            "output": 19,
+            "totalTokens": 7336,
+            "uncachedInput": 149,
+            "toolResultChars": [
+              4642,
+              4642,
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 5,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2698,
+            "cacheRead": 256,
+            "output": 15,
+            "totalTokens": 2713,
+            "uncachedInput": 2442,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          }
+        ]
+      },
+      "after": {
+        "reads": 5,
+        "correct": 5,
+        "foreground": {
+          "requests": 5,
+          "input": 13744,
+          "cacheRead": 8832,
+          "output": 96,
+          "totalTokens": 13840,
+          "uncachedInput": 4912
+        },
+        "manualCompaction": {
+          "accepted": true,
+          "usage": null
+        },
+        "turns": [
+          {
+            "turn": 1,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2137,
+            "cacheRead": 1920,
+            "output": 26,
+            "totalTokens": 2163,
+            "uncachedInput": 217,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 2,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2283,
+            "cacheRead": 2048,
+            "output": 20,
+            "totalTokens": 2303,
+            "uncachedInput": 235,
+            "toolResultChars": [
+              4642,
+              206
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 3,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2429,
+            "cacheRead": 2176,
+            "output": 4,
+            "totalTokens": 2433,
+            "uncachedInput": 253,
+            "toolResultChars": [
+              4642,
+              206,
+              206
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 4,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 4165,
+            "cacheRead": 2432,
+            "output": 41,
+            "totalTokens": 4206,
+            "uncachedInput": 1733,
+            "toolResultChars": [
+              4642,
+              206,
+              206,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 5,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2730,
+            "cacheRead": 256,
+            "output": 5,
+            "totalTokens": 2735,
+            "uncachedInput": 2474,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          }
+        ]
+      },
+      "inputReductionPercent": 36.22,
+      "uncachedInputReductionPercent": -57.49
+    },
+    "fresh": {
+      "before": {
+        "reads": 5,
+        "correct": 5,
+        "foreground": {
+          "requests": 5,
+          "input": 21585,
+          "cacheRead": 11648,
+          "output": 129,
+          "totalTokens": 21714,
+          "uncachedInput": 9937
+        },
+        "manualCompaction": {
+          "accepted": true,
+          "usage": null
+        },
+        "turns": [
+          {
+            "turn": 1,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2115,
+            "cacheRead": 0,
+            "output": 59,
+            "totalTokens": 2174,
+            "uncachedInput": 2115,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 2,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 3851,
+            "cacheRead": 2048,
+            "output": 29,
+            "totalTokens": 3880,
+            "uncachedInput": 1803,
+            "toolResultChars": [
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 3,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 5587,
+            "cacheRead": 3840,
+            "output": 4,
+            "totalTokens": 5591,
+            "uncachedInput": 1747,
+            "toolResultChars": [
+              4642,
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 4,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 7323,
+            "cacheRead": 5504,
+            "output": 22,
+            "totalTokens": 7345,
+            "uncachedInput": 1819,
+            "toolResultChars": [
+              4642,
+              4642,
+              4642,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 5,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2709,
+            "cacheRead": 256,
+            "output": 15,
+            "totalTokens": 2724,
+            "uncachedInput": 2453,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          }
+        ]
+      },
+      "after": {
+        "reads": 5,
+        "correct": 5,
+        "foreground": {
+          "requests": 5,
+          "input": 13771,
+          "cacheRead": 6912,
+          "output": 44,
+          "totalTokens": 13815,
+          "uncachedInput": 6859
+        },
+        "manualCompaction": {
+          "accepted": true,
+          "usage": null
+        },
+        "turns": [
+          {
+            "turn": 1,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2143,
+            "cacheRead": 0,
+            "output": 4,
+            "totalTokens": 2147,
+            "uncachedInput": 2143,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 2,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2289,
+            "cacheRead": 2048,
+            "output": 4,
+            "totalTokens": 2293,
+            "uncachedInput": 241,
+            "toolResultChars": [
+              4642,
+              206
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 3,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2435,
+            "cacheRead": 2176,
+            "output": 4,
+            "totalTokens": 2439,
+            "uncachedInput": 259,
+            "toolResultChars": [
+              4642,
+              206,
+              206
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 4,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 4171,
+            "cacheRead": 2432,
+            "output": 27,
+            "totalTokens": 4198,
+            "uncachedInput": 1739,
+            "toolResultChars": [
+              4642,
+              206,
+              206,
+              4642
+            ],
+            "rawFull": true
+          },
+          {
+            "turn": 5,
+            "reads": 1,
+            "correct": true,
+            "requests": 1,
+            "input": 2733,
+            "cacheRead": 256,
+            "output": 5,
+            "totalTokens": 2738,
+            "uncachedInput": 2477,
+            "toolResultChars": [
+              4642
+            ],
+            "rawFull": true
+          }
+        ]
+      },
+      "inputReductionPercent": 36.2,
+      "uncachedInputReductionPercent": 30.98
+    }
+  },
+  "autonomous": {
+    "before": {
+      "reads": 1,
+      "correct": 3,
+      "foreground": {
+        "requests": 6,
+        "input": 11393,
+        "cacheRead": 6912,
+        "output": 495,
+        "totalTokens": 11888,
+        "uncachedInput": 4481
+      },
+      "manualCompaction": {
+        "accepted": false,
+        "usage": null
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 2569,
+          "cacheRead": 384,
+          "output": 87,
+          "totalTokens": 2656,
+          "uncachedInput": 2185
+        },
+        {
+          "turn": 2,
+          "reads": 0,
+          "correct": true,
+          "requests": 1,
+          "input": 2149,
+          "cacheRead": 384,
+          "output": 127,
+          "totalTokens": 2276,
+          "uncachedInput": 1765
+        },
+        {
+          "turn": 3,
+          "reads": 0,
+          "correct": true,
+          "requests": 1,
+          "input": 2187,
+          "cacheRead": 2048,
+          "output": 73,
+          "totalTokens": 2260,
+          "uncachedInput": 139
+        },
+        {
+          "turn": 4,
+          "reads": 0,
+          "correct": false,
+          "requests": 1,
+          "input": 2225,
+          "cacheRead": 2048,
+          "output": 125,
+          "totalTokens": 2350,
+          "uncachedInput": 177
+        },
+        {
+          "turn": 5,
+          "reads": 0,
+          "correct": false,
+          "requests": 1,
+          "input": 2263,
+          "cacheRead": 2048,
+          "output": 83,
+          "totalTokens": 2346,
+          "uncachedInput": 215
+        }
+      ]
+    },
+    "initialDedup": {
+      "reads": 5,
+      "correct": 5,
+      "foreground": {
+        "requests": 10,
+        "input": 27703,
+        "cacheRead": 19328,
+        "output": 776,
+        "totalTokens": 28479,
+        "uncachedInput": 8375
+      },
+      "manualCompaction": {
+        "accepted": false,
+        "usage": null
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 2597,
+          "cacheRead": 512,
+          "output": 73,
+          "totalTokens": 2670,
+          "uncachedInput": 2085
+        },
+        {
+          "turn": 2,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 4762,
+          "cacheRead": 2816,
+          "output": 339,
+          "totalTokens": 5101,
+          "uncachedInput": 1946
+        },
+        {
+          "turn": 3,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 4863,
+          "cacheRead": 4480,
+          "output": 112,
+          "totalTokens": 4975,
+          "uncachedInput": 383
+        },
+        {
+          "turn": 4,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 6766,
+          "cacheRead": 4864,
+          "output": 131,
+          "totalTokens": 6897,
+          "uncachedInput": 1902
+        },
+        {
+          "turn": 5,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 8715,
+          "cacheRead": 6656,
+          "output": 121,
+          "totalTokens": 8836,
+          "uncachedInput": 2059
+        }
+      ]
+    },
+    "isolatedRetry": {
+      "reads": 4,
+      "correct": 5,
+      "foreground": {
+        "requests": 9,
+        "input": 24960,
+        "cacheRead": 17920,
+        "output": 465,
+        "totalTokens": 25425,
+        "uncachedInput": 7040
+      },
+      "manualCompaction": {
+        "accepted": true,
+        "usage": {
+          "requests": 2,
+          "input": 909,
+          "cacheRead": 512,
+          "output": 914,
+          "totalTokens": 1823,
+          "uncachedInput": 397
+        }
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 2580,
+          "cacheRead": 2176,
+          "output": 57,
+          "totalTokens": 2637,
+          "uncachedInput": 404,
+          "exactAnswer": true
+        },
+        {
+          "turn": 2,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 4662,
+          "cacheRead": 4224,
+          "output": 241,
+          "totalTokens": 4903,
+          "uncachedInput": 438,
+          "exactAnswer": true
+        },
+        {
+          "turn": 3,
+          "reads": 0,
+          "correct": true,
+          "requests": 1,
+          "input": 2324,
+          "cacheRead": 2176,
+          "output": 25,
+          "totalTokens": 2349,
+          "uncachedInput": 148,
+          "exactAnswer": true
+        },
+        {
+          "turn": 4,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 6454,
+          "cacheRead": 4608,
+          "output": 87,
+          "totalTokens": 6541,
+          "uncachedInput": 1846,
+          "exactAnswer": true
+        },
+        {
+          "turn": 5,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 8940,
+          "cacheRead": 4736,
+          "output": 55,
+          "totalTokens": 8995,
+          "uncachedInput": 4204,
+          "exactAnswer": true
+        }
+      ]
+    },
+    "final": {
+      "reads": 4,
+      "correct": 5,
+      "foreground": {
+        "requests": 9,
+        "input": 21887,
+        "cacheRead": 14843,
+        "output": 657,
+        "totalTokens": 22544,
+        "uncachedInput": 7044
+      },
+      "manualCompaction": {
+        "accepted": true,
+        "usage": {
+          "requests": 2,
+          "input": 909,
+          "cacheRead": 512,
+          "output": 786,
+          "totalTokens": 1695,
+          "uncachedInput": 397
+        }
+      },
+      "turns": [
+        {
+          "turn": 1,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 2606,
+          "cacheRead": 640,
+          "output": 68,
+          "totalTokens": 2674,
+          "uncachedInput": 1966,
+          "exactAnswer": true
+        },
+        {
+          "turn": 2,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 4683,
+          "cacheRead": 4347,
+          "output": 268,
+          "totalTokens": 4951,
+          "uncachedInput": 336,
+          "exactAnswer": true
+        },
+        {
+          "turn": 3,
+          "reads": 0,
+          "correct": true,
+          "requests": 1,
+          "input": 2318,
+          "cacheRead": 2176,
+          "output": 46,
+          "totalTokens": 2364,
+          "uncachedInput": 142,
+          "exactAnswer": true
+        },
+        {
+          "turn": 4,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 6540,
+          "cacheRead": 4608,
+          "output": 215,
+          "totalTokens": 6755,
+          "uncachedInput": 1932,
+          "exactAnswer": true
+        },
+        {
+          "turn": 5,
+          "reads": 1,
+          "correct": true,
+          "requests": 2,
+          "input": 5740,
+          "cacheRead": 3072,
+          "output": 60,
+          "totalTokens": 5800,
+          "uncachedInput": 2668,
+          "exactAnswer": true
+        }
+      ]
+    }
+  }
+}

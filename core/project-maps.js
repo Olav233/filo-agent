@@ -25,6 +25,7 @@ export const updateProjectMapTool = {
   description: "更新 .filo/context.md 的一节。每次传完整的新内容，覆盖这一节。",
   promptSnippet: "更新项目地图的目录与文件、约定或注意事项。",
   promptGuidelines: ["用列表记下值得保留的事实，路径用反引号。发现记载已经过期时请更正。",
+    "常驻内容只写跨任务的事实、约定和约束。详细决策优先引用现有文档。需要保存专题时，用正常文件工具在 .filo/memory/ 下维护按主题命名的 Markdown 文件，遵守项目写入权限。临时要求只留在当前会话。",
     `三节超过 ${NOTES_BUDGET} 字时，请合并删减到 ${NOTES_TARGET} 字以内。`],
   parameters: { type: "object", required: ["section", "content"], properties: {
     section: { type: "string", enum: Object.keys(SECTIONS) },
@@ -49,6 +50,37 @@ async function boundedText(file, limit = LIMIT) {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, bytesRead));
   } finally {
     await handle.close();
+  }
+}
+
+// Only advertise local filenames. The normal file tools check permission for the body.
+async function memoryTopics(cwd) {
+  const folder = join(cwd, ".filo", "memory");
+  try {
+    if (!(await lstat(folder)).isDirectory() || await realpath(folder) !== folder) return [];
+    const entries = await readdir(folder, { withFileTypes: true });
+    return entries.filter(entry => entry.isFile() && /^[\p{L}\p{N}_][-\p{L}\p{M}\p{N}_. ()（）]{0,119}\.md$/iu.test(entry.name))
+      .map(entry => ".filo/memory/" + entry.name).sort();
+  } catch {
+    // A missing or inaccessible optional folder must not hide the project constraints.
+    return [];
+  }
+}
+
+// Git discovers worktrees in ancestors as well as the current folder. A .git
+// file is also valid. On ambiguous paths leave discovery to Git itself.
+async function mayHaveGit(cwd) {
+  if (process.env.GIT_DIR || process.env.GIT_WORK_TREE) return true;
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    for (const marker of [".git", "HEAD"]) {
+      try {
+        await lstat(join(dir, marker));
+        return true;
+      } catch (error) {
+        if (error.code !== "ENOENT") return true;
+      }
+    }
+    if (dirname(dir) === dir) return false;
   }
 }
 
@@ -157,7 +189,7 @@ export class ProjectMaps {
     if (!title || typeof args.content !== "string" || args.content.length > SECTION_LIMIT) throw invalid("请选择地图分节并填写完整内容。");
     const body = args.content.replace(/^#+ .*$/gm, "").trim();
     const saved = await this.#change(cwd, async ({ text }) => {
-      const commit = (await gitOutput(cwd, ["rev-parse", "--short", "HEAD"]))?.trim();
+      const commit = await mayHaveGit(cwd) ? (await gitOutput(cwd, ["rev-parse", "--short", "HEAD"]))?.trim() : "";
       return replaceSection(text, title, body, /^[a-f0-9]{7,64}$/i.test(commit) ? commit : "");
     }, signal);
     const notice = compactNotice(notesSize(parseNotes(saved.text)));
@@ -178,9 +210,11 @@ export class ProjectMaps {
   }
 
   async context(cwd, role) {
-    const [current, tracked, deleted] = await Promise.all([this.read(cwd),
-      gitOutput(cwd, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]),
-      gitOutput(cwd, ["ls-files", "-z", "--deleted"])]);
+    const gitAvailable = await mayHaveGit(cwd);
+    const query = args => gitAvailable ? gitOutput(cwd, args) : null;
+    const [current, tracked, deleted, topics] = await Promise.all([this.read(cwd),
+      query(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]),
+      query(["ls-files", "-z", "--deleted"]), memoryTopics(cwd)]);
     const notes = parseNotes(current.text);
     const files = await projectFiles(cwd, tracked, deleted);
     const manifestNames = new Set(["package.json", "Cargo.toml", "pyproject.toml", "go.mod", "Makefile"]);
@@ -192,10 +226,10 @@ export class ProjectMaps {
     })));
     const commits = [...new Set(notes.map(section => section.commit))].filter(id => /^[a-f0-9]{7,64}$/i.test(id));
     const changed = new Map(await Promise.all(commits.map(async id => [id,
-      await gitOutput(cwd, ["diff", "--name-only", "-z", "--relative", "--no-ext-diff", "--no-textconv", id, "--"])])));
+      await query(["diff", "--name-only", "-z", "--relative", "--no-ext-diff", "--no-textconv", id, "--"])])));
     // Untracked files also mark paths mentioned in an older section.
-    const fresh = commits.length ? await gitOutput(cwd, ["ls-files", "-z", "--others", "--exclude-standard"]) : null;
-    return renderProjectMap(cwd, { role, files, notes, readManifest: path => readManifest.get(path),
+    const fresh = commits.length ? await query(["ls-files", "-z", "--others", "--exclude-standard"]) : null;
+    return renderProjectMap(cwd, { role, files, notes, topics, readManifest: path => readManifest.get(path),
       stale: section => {
         const diff = changed.get(section.commit);
         const paths = diff == null ? null : new Set((diff + (fresh ?? "")).split("\0").filter(Boolean));

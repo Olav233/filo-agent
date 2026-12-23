@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+base64 = "0.23"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+sha2 = "0.11"
+tokio = { version = "1.54.1", features = ["rt"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 eventsource-stream = "0.2.3"
 futures-util = "0.3.34"

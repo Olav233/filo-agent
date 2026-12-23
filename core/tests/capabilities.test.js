@@ -169,9 +169,11 @@ test.skipIf(!agent || !python)("pins follow the confirmed project through the le
     const updated = (await waitFor(state, value => value.requirements[0].followUps?.[0]?.delivery === "submitted")).requirements[0];
     expect(updated).toMatchObject({ skills: ["review", "refine"], mcp: ["docs"],
       followUps: [{ skills: ["refine"], mcp: [], summary: "Refined report." }] });
-    // A submitted report may still be waiting for the hub's next model request.
+    // The report is filed in the hub thread without another hub model request.
     await waitFor(() => call("ui/thread/open", { threadId: "hub" }), view => view.status === "done" &&
-      requests.some(request => request.model === "hub" && text(request.messages.at(-1)).includes("Refined report.")));
+      view.items.some(item => item.kind === "user" && item.input?.[0]?.text.includes("Refined report.")));
+    expect(requests.some(request => request.model === "hub" &&
+      request.messages.some(message => text(message).includes("Refined report.")))).toBe(false);
 
     await call("ui/thread/start", { threadId: "act", role: "act", projectId: "selected" });
     const actStart = requests.length;

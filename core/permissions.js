@@ -12,11 +12,14 @@ export class Permissions {
   #roots = { projects: [], workspace: null };
 
   constructor({ limit = Math.max(2, Math.floor(availableParallelism() / 2)) } = {}) {
+    this.defaultLimit = limit;
     this.limit = limit;
     this.files = createFileLocks();
   }
 
   configure(config) {
+    this.limit = config?.commandLimit || this.defaultLimit;
+    this.#drainCommands();
     const projects = config ? Array.from(config.projects.values(), project => project.cwd).sort() : [];
     const next = { projects, workspace: config?.workspaceRoot ?? null };
     const changed = JSON.stringify(next) !== JSON.stringify(this.#roots);
@@ -105,7 +108,10 @@ export class Permissions {
   }
 
   #releaseCommand(key) {
-    if (!this.#commands.delete(key)) return;
+    if (this.#commands.delete(key)) this.#drainCommands();
+  }
+
+  #drainCommands() {
     while (this.#commands.size < this.limit && this.#waiting.length) {
       const request = this.#waiting.shift();
       request.signal.removeEventListener("abort", request.cancel);

@@ -6,7 +6,8 @@ import { tr } from "../lib/i18n.js";
 // - the tag eases: it drifts slowly along the back of the ring (top) and swings fast across the front (bottom);
 // - a fading green trail follows the tag and stretches with its speed;
 // - the tag is smaller at the back and larger at the front, for depth;
-// - the ring is thicker where the tag swings across the front and thinner while it is at the back;
+// - the ring is a thick line that narrows on both sides into the tag, and that pinch travels with
+//   the tag (the line itself never pulses as a whole);
 // - the whole collar sways its tilt gently and floats up and down, each on its own slower beat.
 
 const DUR = "1.5s";
@@ -23,22 +24,37 @@ const fmt = (n) => +n.toFixed(4);
 const keyTimes = pts.map((p) => fmt(time(p))).join(";");
 const keyPoints = pts.map(fmt).join(";");
 const radius = pts.map((p) => fmt(2.5 - 0.45 * Math.sin(2 * Math.PI * p))).join(";");
-// Ring stroke follows the tag: 1.45 at the back (top), 2.55 at the front (bottom). The trail scales with it.
-const RING_W = 2;
-const ringScale = pts.map((p) => 1 - 0.275 * Math.sin(2 * Math.PI * p));
-const ringWidth = ringScale.map((k) => fmt(RING_W * k)).join(";");
-
-// Ring path (pathLength 100) and the trail layers: each is one dash that ends at the tag.
-// Longer layers are thinner and fainter, so the trail tapers off behind the tag.
+// Ring path (pathLength 100) and its widths: full along the ring, thin where it meets the tag.
 const RING = "M3.5 10a12.5 6 0 1 1 25 0a12.5 6 0 1 1-25 0";
+const RING_W = 2;
+const PINCH_W = 0.6;
+const PINCH = 13; // % of the ring on each side of the tag over which the line narrows
+
+// The pinch: a thin base line plus stacked dashes that leave a gap centred on the tag. Wider
+// layers leave wider gaps, so the line narrows smoothly (sine profile) towards the tag on both
+// sides. A dash of length 100 − g whose gap is centred at p starts at 100p + g/2, i.e.
+// dashoffset −g/2 − 100p.
+const LAYERS = 8;
+const pinch = Array.from({ length: LAYERS }, (_, i) => {
+  const step = (i + 1) / LAYERS;
+  const gap = 2 * PINCH * step;
+  return {
+    width: fmt(PINCH_W + (RING_W - PINCH_W) * Math.sin((Math.PI / 2) * step) ** 2),
+    dash: `${fmt(100 - gap)} ${fmt(gap)}`,
+    offset: pts.map((p) => fmt(-gap / 2 - 100 * p)).join(";"),
+  };
+});
+
+// The green trail: a thin line inside the pinch behind the tag, stretching with its speed.
+// Longer layers are fainter, so it fades off behind the tag.
 const trail = [
-  { k: 16, width: 0.8, opacity: 0.6 },
-  { k: 10, width: 1.4, opacity: 0.85 },
-  { k: 5, width: 2, opacity: 1 },
+  { k: 7, width: 0.5, opacity: 0.45 },
+  { k: 4.5, width: 0.6, opacity: 0.75 },
+  { k: 2.5, width: 0.7, opacity: 1 },
 ].map(({ k, width, opacity }) => {
   const len = pts.map((p) => k * speed(p));
   return {
-    width: ringScale.map((s) => fmt(width * s)).join(";"),
+    width,
     opacity,
     dash: len.map((l) => `${fmt(l)} ${fmt(100 - l)}`).join(";"),
     offset: len.map((l, i) => fmt(l - 100 * pts[i])).join(";"),
@@ -57,12 +73,13 @@ const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced
         <g transform="rotate(-8 16 10)">
           <animateTransform v-if="!reduced" attributeName="transform" type="rotate" dur="3s" repeatCount="indefinite"
             values="-10 16 10;-5 16 10;-10 16 10" keyTimes="0;0.5;1" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" />
-          <path class="ring" :d="RING" :stroke-width="RING_W">
-            <animate v-if="!reduced" attributeName="stroke-width" :dur="DUR" repeatCount="indefinite" :values="ringWidth" :keyTimes="keyTimes" />
-          </path>
+          <path class="ring" :d="RING" :stroke-width="reduced ? RING_W : PINCH_W" />
           <template v-if="!reduced">
-            <path v-for="(t, i) in trail" :key="i" class="trail" :d="RING" pathLength="100" :stroke-opacity="t.opacity">
-              <animate attributeName="stroke-width" :dur="DUR" repeatCount="indefinite" :values="t.width" :keyTimes="keyTimes" />
+            <path v-for="(w, i) in pinch" :key="'p' + i" class="ring pinch" :d="RING" pathLength="100"
+              :stroke-width="w.width" :stroke-dasharray="w.dash">
+              <animate attributeName="stroke-dashoffset" :dur="DUR" repeatCount="indefinite" :values="w.offset" :keyTimes="keyTimes" />
+            </path>
+            <path v-for="(t, i) in trail" :key="i" class="trail" :d="RING" pathLength="100" :stroke-opacity="t.opacity" :stroke-width="t.width">
               <animate attributeName="stroke-dasharray" :dur="DUR" repeatCount="indefinite" :values="t.dash" :keyTimes="keyTimes" />
               <animate attributeName="stroke-dashoffset" :dur="DUR" repeatCount="indefinite" :values="t.offset" :keyTimes="keyTimes" />
             </path>
@@ -94,6 +111,9 @@ svg {
 /* #444 nearly vanishes on the dark background, so lift it to a mid grey there. */
 :root[data-theme="dark"] .ring {
   stroke: #8a8a88;
+}
+.pinch {
+  stroke-linecap: round;
 }
 .trail {
   fill: none;

@@ -1,0 +1,212 @@
+{
+  "note": "补跑尚未启动的六题时，在临时会话中只读统计的中途快照，工具次数并非最终次数。未保留会话正文。",
+  "time": "2026-12-23 11:48:18 +0800",
+  "observations": [
+    {
+      "id": "figure",
+      "model": "lead",
+      "toolCalls": {
+        "update_plan": 2,
+        "read": 1,
+        "write": 1,
+        "bash": 1
+      },
+      "permissionErrors": [
+        "python3 无法创建 xcrun 缓存"
+      ]
+    },
+    {
+      "id": "due",
+      "model": "lead",
+      "toolCalls": {
+        "update_plan": 1,
+        "read": 9,
+        "run_worker": 1
+      },
+      "permissionErrors": []
+    },
+    {
+      "id": "due",
+      "model": "breeze",
+      "toolCalls": {
+        "read": 4,
+        "edit": 2,
+        "bash": 28
+      },
+      "permissionErrors": [
+        "无法写 /tmp/verify_due.mjs"
+      ]
+    },
+    {
+      "id": "readme",
+      "model": "lead",
+      "toolCalls": {
+        "update_plan": 2,
+        "read": 1,
+        "edit": 1
+      },
+      "permissionErrors": []
+    },
+    {
+      "id": "storage",
+      "model": "lead",
+      "toolCalls": {
+        "update_plan": 2,
+        "read": 4,
+        "grep": 1
+      },
+      "permissionErrors": []
+    },
+    {
+      "id": "named",
+      "model": "lead",
+      "toolCalls": {
+        "update_plan": 1,
+        "read": 5,
+        "bash": 2
+      },
+      "permissionErrors": []
+    },
+    {
+      "id": "add-bug",
+      "model": "lead",
+      "toolCalls": {
+        "update_plan": 2,
+        "read": 7,
+        "bash": 2,
+        "edit": 1
+      },
+      "permissionErrors": []
+    }
+  ],
+  "followups": [
+    {
+      "time": "2026-12-23 11:49:20 +0800",
+      "counts": [
+        {
+          "id": "due",
+          "model": "lead",
+          "bashCalls": 0,
+          "distinct": 0,
+          "mostRepeated": 0,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 1
+        },
+        {
+          "id": "due",
+          "model": "breeze",
+          "bashCalls": 56,
+          "distinct": 8,
+          "mostRepeated": 49,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 0
+        },
+        {
+          "id": "named",
+          "model": "lead",
+          "bashCalls": 4,
+          "distinct": 4,
+          "mostRepeated": 1,
+          "timeoutMentions": 1,
+          "runWorkerCalls": 0
+        }
+      ]
+    },
+    {
+      "time": "2026-12-23 11:50:16 +0800",
+      "counts": [
+        {
+          "id": "due",
+          "model": "lead",
+          "bashCalls": 0,
+          "distinct": 0,
+          "mostRepeated": 0,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 1
+        },
+        {
+          "id": "due",
+          "model": "breeze",
+          "bashCalls": 75,
+          "distinct": 8,
+          "mostRepeated": 68,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 0
+        },
+        {
+          "id": "named",
+          "model": "lead",
+          "bashCalls": 19,
+          "distinct": 14,
+          "mostRepeated": 4,
+          "timeoutMentions": 1,
+          "runWorkerCalls": 0
+        }
+      ]
+    },
+    {
+      "time": "2026-12-23 11:50:57 +0800",
+      "counts": [
+        {
+          "id": "due",
+          "model": "lead",
+          "bashCalls": 0,
+          "distinct": 0,
+          "mostRepeated": 0,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 1
+        },
+        {
+          "id": "due",
+          "model": "breeze",
+          "bashCalls": 75,
+          "distinct": 8,
+          "mostRepeated": 68,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 0
+        },
+        {
+          "id": "named",
+          "model": "lead",
+          "bashCalls": 56,
+          "distinct": 14,
+          "mostRepeated": 41,
+          "timeoutMentions": 1,
+          "runWorkerCalls": 0
+        }
+      ]
+    },
+    {
+      "time": "2026-12-23 11:51:22 +0800",
+      "counts": [
+        {
+          "id": "due",
+          "model": "lead",
+          "bashCalls": 0,
+          "distinct": 0,
+          "mostRepeated": 0,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 1
+        },
+        {
+          "id": "due",
+          "model": "breeze",
+          "bashCalls": 75,
+          "distinct": 8,
+          "mostRepeated": 68,
+          "timeoutMentions": 0,
+          "runWorkerCalls": 0
+        },
+        {
+          "id": "named",
+          "model": "lead",
+          "bashCalls": 78,
+          "distinct": 14,
+          "mostRepeated": 63,
+          "timeoutMentions": 1,
+          "runWorkerCalls": 0
+        }
+      ]
+    }
+  ]
+}

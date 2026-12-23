@@ -4,6 +4,114 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectMaps } from "../project-maps.js";
 
+test.skipIf(process.platform === "win32")("plain folders skip Git, nested worktrees still use its file list", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-map-git-")));
+  const cwd = join(root, "nested");
+  try {
+    await mkdir(cwd);
+    await writeFile(join(cwd, "main.js"), "");
+    await writeFile(join(root, "git"), '#!/bin/sh\necho ran >> ../calls\ncase "$*" in *--cached*) printf "tracked.js\\0";; esac\n', { mode: 0o700 });
+    const render = async (extra = {}) => {
+      const proc = Bun.spawn([process.execPath, "-e",
+        'import {ProjectMaps} from ' + JSON.stringify(join(import.meta.dir, "../project-maps.js")) +
+        '; console.log(await new ProjectMaps().context(process.cwd(), "act"))'],
+      { cwd, env: { PATH: root, ...extra }, stdout: "pipe" });
+      const text = await new Response(proc.stdout).text();
+      expect(await proc.exited).toBe(0);
+      return text;
+    };
+    expect(await render()).toContain("main.js");
+    await expect(readFile(join(root, "calls"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await render({ GIT_DIR: root })).toContain("tracked.js");
+    await writeFile(join(root, ".git"), "gitdir: ../fixture");
+    expect(await render()).toContain("tracked.js");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("project memory reserves room for constraints and topics ahead of generated files", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-map-budget-")));
+  const maps = new ProjectMaps();
+  try {
+    await mkdir(join(root, ".filo/memory"), { recursive: true });
+    const note = join(root, ".filo/memory/冷启动验收.md");
+    await writeFile(note, "Only read this on demand: GINKGO-618.");
+    await writeFile(join(root, ".filo/memory/private.tmp"), "not a topic");
+    await writeFile(join(root, ".filo/memory/.hidden.md"), "hidden");
+    const scripts = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, "x".repeat(100)]));
+    for (let i = 0; i < 10; i++) {
+      await mkdir(join(root, "module" + i));
+      await writeFile(join(root, "module" + i, "package.json"), JSON.stringify({ scripts }));
+    }
+    await maps.update(root, { section: "conventions", content: "- Keep public names stable." });
+    await maps.update(root, { section: "cautions", content: "- Do not publish." });
+    await maps.record(root, "Retired test task", []);
+    for (const role of ["act", "lead", "worker"]) {
+      const map = await maps.context(root, role);
+      expect(map.length).toBeLessThanOrEqual(3500);
+      expect(map).toContain("Keep public names stable.");
+      expect(map).toContain("Do not publish.");
+      expect(map).toContain(".filo/memory/冷启动验收.md");
+      expect(map).not.toContain("GINKGO-618");
+      expect(map).not.toContain("private.tmp");
+      expect(map).not.toContain(".hidden.md");
+      if (role === "worker") expect(map).not.toContain("Retired test task");
+    }
+    const first = await maps.context(root, "lead");
+    await writeFile(note, "Only the detail changed.");
+    expect(await maps.context(root, "lead")).toBe(first);
+    expect((await maps.read(root)).text).not.toContain("冷启动验收");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(process.platform === "win32")("topic discovery ignores linked files and directories", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-map-links-")));
+  try {
+    const project = join(root, "project");
+    const folder = join(project, ".filo/memory");
+    await mkdir(join(project, ".filo"), { recursive: true });
+    await mkdir(join(root, "outside"));
+    const other = join(root, "outside/foreign.md");
+    await writeFile(other, "outside");
+    await symlink(join(root, "outside"), folder);
+    const maps = new ProjectMaps();
+    expect(await maps.context(project, "lead")).not.toContain("foreign.md");
+    await rm(folder);
+    await mkdir(folder);
+    await symlink(other, join(folder, "foreign.md"));
+    await writeFile(join(folder, "local.md"), "local topic body");
+    const map = await maps.context(project, "lead");
+    expect(map).not.toContain("foreign.md");
+    expect(map).toContain(".filo/memory/local.md");
+    expect(map).not.toContain("local topic body");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a project with only topic notes reports their scope and lists bounded complete filenames", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-topics-")));
+  try {
+    const folder = join(root, ".filo/memory");
+    await mkdir(folder, { recursive: true });
+    for (let n = 30; n > 0; n--) {
+      await writeFile(join(folder, "topic-" + String(n).padStart(2, "0") + ".md"), "Unloaded body");
+    }
+    const map = await new ProjectMaps().context(root, "lead");
+    expect(map).toContain("不含 .filo/");
+    expect(map).toContain(".filo/memory/topic-01.md");
+    expect(map).toContain("更多专题见 .filo/memory/");
+    expect(map).not.toContain("topic-30.md");
+    expect(map).not.toContain("Unloaded body");
+    expect(map).not.toContain("还没有目录说明、约定和注意事项");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("the lead, recent tasks, and manual edits share the same project map", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "filo-project-map-")));
   const maps = new ProjectMaps();

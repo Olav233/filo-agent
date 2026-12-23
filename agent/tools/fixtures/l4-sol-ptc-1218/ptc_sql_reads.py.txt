@@ -1,0 +1,111 @@
+"""Offline diagnostic: read the same 36 L4 views with different script sizes."""
+import asyncio
+from http.server import ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+
+from fake_core import expect, receive, send_record, start_turn
+from tool_loop_demo import ModelReplay, rpc, tool
+
+ROOT = Path.cwd()
+
+
+class Replay(ModelReplay):
+    def finished(self, step):
+        return True
+
+    def plan(self, step):
+        if step % 2:
+            return []
+        calls = []
+        for chunk in self.server.batches:
+            code = "const paths=" + json.dumps(chunk) + """;
+const data=await Promise.all(paths.map(path=>tools.read({path})));
+if(data.some(x=>!x.ok)) throw new Error("read failed");
+return data.length;"""
+            calls.append(tool("run_code", code=code))
+        return calls
+
+
+async def experiment(root, server, files):
+    process = await asyncio.create_subprocess_exec(
+        str(ROOT / "agent/target/debug/filo-agent"), cwd=root, env={"HOME": str(root), "PATH": os.environ["PATH"]},
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    try:
+        await rpc(process, "initialize", protocolVersion=1, client={"name": "ptc-sql-reads"},
+                  dataDir=str(root / "data"), sessionsDir=str(root / "sessions"))
+        await rpc(process, "providers/set", providers=[{
+            "id": "fixture", "api": "openai-completions", "token": "fixture",
+            "baseUrl": f"http://127.0.0.1:{server.server_port}/v1", "headers": {},
+            "models": [{"id": "scripted", "name": "Scripted", "contextWindow": 262144,
+                        "maxTokens": 4096, "input": ["text"], "cost": {}, "thinkingLevelMap": {}}],
+        }])
+        for size in (36, 18, 12, 6):
+            name = f"batch-{size}"
+            server.batches = [files[i:i + size] for i in range(0, len(files), size)]
+            await rpc(process, "thread/start", threadId=name, ptc=True, cwd=str(root),
+                      model={"provider": "fixture", "id": "scripted"}, persist=False, basePrompt="none",
+                      tools=["read"], permissionKinds=["read"])
+            await start_turn(process, name, "Read the SQL files and count the results.", name)
+            finished, reads, approvals = [], [], []
+            while True:
+                event = await receive(process)
+                p = event.get("params", {})
+                if event.get("method") == "tool/permission":
+                    file = p["input"]["path"]
+                    expect(p["tool"] == "read" and file in files and p["paths"] == [str(root / file)],
+                           "Unexpected request outside fixture")
+                    approvals.append(file)
+                    await send_record(process, {"jsonrpc": "2.0", "id": event["id"], "result": {"decision": "allow"}})
+                if event.get("method") == "tool/completed":
+                    if p["tool"] == "read":
+                        expect(p.get("parentToolCallId") and not p["isError"], "Unexpected child read failure")
+                        reads.append(p["parentToolCallId"])
+                    else:
+                        expect(p["tool"] == "run_code", "Unexpected top-level action")
+                        text = p["result"]["content"][0]["text"]
+                        if p["isError"]:
+                            expect("instruction limit" in text.lower(), "Other script error")
+                        else:
+                            expect(text == str(size), "Bad count from script")
+                        finished.append({"reads": reads.count(p["toolCallId"]), "instructionLimit": p["isError"]})
+                if event.get("method") == "turn/settled":
+                    expect(p["status"] == "done", "Session stopped unexpectedly")
+                    break
+            expect(len(finished) == 36 // size and len(reads) == len(approvals), "Mismatched script count")
+            if not any(s["instructionLimit"] for s in finished):
+                expect(sorted(approvals) == files, "Skipped files")
+            yield {"batch": size, "scripts": finished}
+    finally:
+        process.stdin.close()
+        await asyncio.wait_for(process.wait(), timeout=8)
+
+
+def run():
+    code = """import {horizon} from './agent/tools/horizon_cases.mjs';
+const t=horizon(1).projectCases[0];
+console.log(JSON.stringify(Object.fromEntries(t.writable.map(f=>[f,t.initial[f]]))));"""
+    files = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", code]))
+    expect(sorted(files) == [f"v{i:02d}.sql" for i in range(1, 37)], "Unexpected SQL fixture")
+    with ThreadingHTTPServer(("127.0.0.1", 0), Replay) as server, tempfile.TemporaryDirectory() as temp:
+        root = Path(temp).resolve()
+        for name, body in files.items():
+            (root / name).write_text(body, encoding="utf-8")
+        server.requests = []
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            async def collect():
+                return [row async for row in experiment(root, server, sorted(files))]
+            rows = asyncio.run(collect())
+            expect(len(server.requests) == 8, "Unexpected model request count")
+            print(json.dumps(rows))
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    run()

@@ -14,24 +14,6 @@ const windowId = 120;
 const textElement = { role: "AXTextField", label: "Name" };
 const submitElement = { role: "AXButton", label: "Submit" };
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
-const scriptModel = id => id.startsWith("script");
-
-function desktopScript(denied) {
-  return [
-    'const app = desktop.app("Filo Form Fixture");',
-    'const field = app.getByRole("AXTextField", {name:"Name"});',
-    'const filled = await field.fill("Filo");',
-    'if (!filled.ok) throw new Error(filled.error);',
-    'const button = app.getByRole("AXButton", {name:"Submit"});',
-    'const ready = await button.waitFor({timeoutMs: 100});',
-    'if (!ready.ok) throw new Error(ready.error);',
-    'const submitted = await button.click();',
-    denied
-      ? 'if (submitted.ok) throw new Error("Denied click executed"); return submitted.error;'
-      : 'if (!submitted.ok) throw new Error(submitted.error); return submitted.state.tree;',
-  ].join("\n");
-}
-
 // The adapter starts this code as its upstream stdio driver. Tool invocations and the resulting
 // fixture state are recorded separately from model output so the assertions check delivery.
 function fixtureDriver(audit) {
@@ -129,15 +111,15 @@ test.skipIf(!agent || !adapter)("Cua submits the same fixture with fewer request
       let previous = raw;
       try { previous = JSON.parse(raw); } catch { /* Permission denials are returned as text. */ }
       const read = { app: "Filo Form Fixture", include_screenshot: false };
-      const plan = scriptModel(body.model) ? [
-        () => {
-          expect(body.tools.find(tool => tool.function.name === "run_code").function.description)
-            .toContain("desktop.app");
-          return ["run_code", { code: desktopScript(body.model === "script-denied") }];
-        },
-      ] : [
+      expect(body.tools.some(t => t.function.name === "run_code")).toBe(false);
+      const plan = [
         () => ["get_window_state", read],
-        ...(body.model === "direct" ? [
+        ...(body.model === "remember" ? [
+          () => ["run_steps", {app:read.app,snapshot_id:previous.snapshot_id,steps:[
+            {action:"fill",role:textElement.role,name:textElement.label,value:"Filo"}]}],
+          () => ["run_steps", {app:read.app,snapshot_id:previous.observation.snapshot_id,steps:[
+            {action:"click",role:submitElement.role,name:submitElement.label}]}],
+        ] : body.model === "direct" ? [
           () => ["set_value", { element_token: previous.snapshot_id + ":0", value: "Filo" }],
           () => ["get_window_state", read],
           () => ["click", { element_token: previous.snapshot_id + ":1" }],
@@ -155,13 +137,10 @@ test.skipIf(!agent || !adapter)("Cua submits the same fixture with fewer request
         ]),
       ];
       const next = plan[steps.length]?.();
-      if (!next && scriptModel(body.model)) {
-        expect(body.messages.filter(message => message.role === "tool")).toHaveLength(1);
-      }
       steps.push(previous);
       seen.set(body.model, steps);
       return replay(next ? { tool_calls: [{ index: 0, id: "step-" + steps.length, type: "function",
-        function: { name: next[0] === "run_code" ? next[0] : prefix + next[0], arguments: JSON.stringify(next[1]) } }] } :
+        function: { name: prefix + next[0], arguments: JSON.stringify(next[1]) } }] } :
         { content: "Fixture finished" });
     },
   });
@@ -172,7 +151,6 @@ test.skipIf(!agent || !adapter)("Cua submits the same fixture with fewer request
   const call = (method, params) => core.call(method, params);
   async function run(threadId) {
     await call("ui/thread/start", { threadId, cwd: root, computer: true, tools: [], persist: false,
-      ...(!scriptModel(threadId) && { ptc: false }),
       model: { provider: "fixture", id: threadId }, basePrompt: "none" });
     await call("ui/thread/open", { threadId });
     await call("ui/turn/start", { threadId, input: [{ type: "text", text: "Submit the native form." }],
@@ -186,23 +164,15 @@ test.skipIf(!agent || !adapter)("Cua submits the same fixture with fewer request
       const { method, params } = event;
       if (method === "ui/request/added" && params.params.threadId === threadId) {
         expect(params.params.kind).toBe("computer");
-        const step = params.params.input.steps?.[0];
-        const denied = params.params.tool === prefix + "run_steps" &&
-          (threadId === "denied" || (threadId === "script-denied" && step?.action === "click"));
-        const remember = threadId === "script-remember" && step?.action === "fill";
-        if (scriptModel(threadId)) {
-          expect(params.params.parentToolCallId).toBe("step-1");
-          expect(params.params.input.app).toBe("Filo Form Fixture");
-          if (step) expect(params.params.input.steps).toHaveLength(1);
-          else expect(params.params.input.include_screenshot).toBe(false);
-        }
+        expect(params.params.parentToolCallId).toBeUndefined();
+        const denied = params.params.tool === prefix + "run_steps" && threadId === "denied";
+        const remember = threadId === "remember" && params.params.tool === prefix + "run_steps";
         if (remember) {
           expect(params.grantScope).toEqual({ kind: "application", label: "Filo Form Fixture" });
         }
         await call("ui/request/answer", { id: params.id,
           result: denied ? { decision: "deny", reason: "Denied by fixture" } :
-            { decision: "allow", ...(remember && { remember: true }),
-              ...(scriptModel(threadId) && { annotate: "Fixture permission note." }) } });
+            { decision: "allow", ...(remember && { remember: true }) } });
         allowed.push(params.params.tool);
       }
       if (method === "turn/settled" && params.threadId === threadId) {
@@ -224,7 +194,7 @@ test.skipIf(!agent || !adapter)("Cua submits the same fixture with fewer request
     await core.start();
     await call("host/providers/set", { providers: [{
       id: "fixture", api: "openai-completions", baseUrl: server.url.href, token: "fixture", headers: {},
-      models: ["direct", "batch", "failure", "denied", "script", "script-denied", "script-remember"].map(id => ({ id, name: id, contextWindow: 16000,
+      models: ["direct", "batch", "failure", "denied", "remember"].map(id => ({ id, name: id, contextWindow: 16000,
         maxTokens: 1024, input: ["text"], cost: {}, thinkingLevelMap: {} })),
     }] });
     expect((await run("direct")).length).toBe(5);
@@ -241,25 +211,16 @@ test.skipIf(!agent || !adapter)("Cua submits the same fixture with fewer request
     expect(stopped.observation.tree_diff).toBe("~ Name = Filo");
     await run("denied");
     expect(seen.get("denied").at(-1)).toBe("Denied by fixture");
-    const scriptCalls = [prefix + "get_window_state", ...Array(3).fill(prefix + "run_steps")];
-    expect(await run("script")).toEqual(scriptCalls);
-    expect(seen.get("script").at(-1)).toBe("~ Submitted Filo");
-    expect(await run("script-denied")).toEqual(scriptCalls);
-    expect(seen.get("script-denied").at(-1)).toBe("Denied by fixture");
-    expect(events.some(({method, params}) => method === "tool/started" &&
-      params.threadId === "script-denied" && params.input?.steps?.[0]?.action === "click")).toBe(false);
-    expect(await run("script-remember")).toEqual(scriptCalls.slice(0, 2));
-    expect(seen.get("script-remember").at(-1)).toBe("~ Submitted Filo");
+    expect(await run("remember")).toEqual([prefix + "get_window_state",prefix + "run_steps"]);
+    expect(seen.get("remember").at(-1).observation.tree_diff).toBe("~ Submitted Filo");
     const actions = (await readFile(audit, "utf8")).trim().split("\n").map(JSON.parse);
     expect(actions.map(action => [action.tool, action.submitted])).toEqual([
       ["set_value", false], ["click", true], ["set_value", false], ["click", true], ["set_value", false],
-      ["set_value", false], ["click", true], ["set_value", false],
       ["set_value", false], ["click", true],
     ]);
-    expect(new Set(actions.map(action => action.session)).size).toBe(6);
-    const rounds = ["direct", "batch", "script"].map(id => seen.get(id).length);
-    expect(rounds).toEqual([6, 3, 2]);
-    console.log("Cua replay " + rounds.join(" → ") + " model requests; all submitted Filo. Failed wait and denied script click stopped before submission.");
+    expect(new Set(actions.map(action => action.session)).size).toBe(4);
+    const rounds = ["direct", "batch"].map(id => seen.get(id).length);
+    expect(rounds).toEqual([6, 3]);
   } finally {
     try { await core.stop(); } finally {
       await server.stop(true);

@@ -206,6 +206,7 @@ impl TypedDecoder {
                             calls.push((index, call(item, "call_id", arguments)?));
                             items.push(item.clone());
                         }
+                        Some("web_search_call") => items.push(item.clone()),
                         Some("message") => {
                             if !self.response_text_seen {
                                 for segment in item["content"].as_array().into_iter().flatten() {
@@ -215,6 +216,16 @@ impl TypedDecoder {
                                         _ => continue,
                                     };
                                     emit_initial(&mut self.events, text, StreamEvent::TextDelta);
+                                }
+                            }
+                            if items.iter().any(|item| item["type"] == "web_search_call") {
+                                for segment in item["content"].as_array().into_iter().flatten() {
+                                    if let Some(annotations) = segment["annotations"].as_array() {
+                                        crate::stream::emit_citations(
+                                            &mut self.events,
+                                            annotations,
+                                        );
+                                    }
                                 }
                             }
                             items.push(item.clone());

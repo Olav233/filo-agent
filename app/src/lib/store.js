@@ -874,24 +874,6 @@ export async function switchMode(mode) {
 
 export const restart = () => navigationBusy.value ? undefined : startPi(state.cwd, state.sessionFile);
 
-// Web search for chat and hub conversations (src-tauri/src/web_search.rs), shared by the composer
-// toggle and Settings. pi reads the switch when it starts, so a change restarts the open chat or hub.
-export const webSearch = reactive({ enabled: false, hasKey: false, keyHint: "", loaded: false, saving: false });
-export async function loadWebSearch() {
-  try { Object.assign(webSearch, await pi.webSearchSettings(), { loaded: true }); }
-  catch (e) { toast(String(e?.message || e), "error"); }
-}
-export async function saveWebSearch(fields) {
-  if (webSearch.saving) return false;
-  webSearch.saving = true;
-  try {
-    Object.assign(webSearch, await pi.saveWebSearch(fields), { loaded: true });
-    if ((isChat.value || isHub.value) && state.running && !navigationBusy.value) restart();
-    return true;
-  } catch (e) { toast(String(e?.message || e), "error"); return false; }
-  finally { webSearch.saving = false; }
-}
-
 export async function testProviderModel(id, modelId) {
   if (navigationBusy.value || !state.running || !testCommand) throw new Error(tr('请在 pi 空闲时测试连接。'));
   state.updatingProviders = true;
@@ -1763,7 +1745,7 @@ function deliverReport(requirement, text) {
   queueReport(requirement, text);
 }
 function queueReport(requirement, text) {
-  const verb = { done: tr('已回报'), stopped: tr('已停止'), failed: tr('失败') }[requirement.status] || tr('有更新');
+  const verb = { done: tr('已完成'), stopped: tr('已停止'), failed: tr('失败') }[requirement.status] || tr('有更新');
   if (!requirement.hubSession) return toast(`${requirement.project.name} ${verb}：${requirement.title}`);
   const queued = saved(reportsKey, {});
   (queued[requirement.hubSession] ||= []).push(text);

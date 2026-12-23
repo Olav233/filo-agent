@@ -11,6 +11,7 @@
 | 文件 | 作用 | 什么时候读 |
 |---|---|---|
 | `docs/learning/progress.md` | 进度、我的设计笔记、待我决定的事、下次从哪开始 | **每次会话开始先读** |
+| [`docs/learning/full-eval-plan.md`](docs/learning/full-eval-plan.md) | Filo 与 pi 对照评测的默认方案。按第 9 节执行，第 6 节规定结论措辞，第 7、8 节规定验收线确认和逐层付费授权 | 每次准备、运行或汇报对照评测前读 |
 | `docs/learning/roadmap.md` | 学习路线：每个阶段要搞懂的问题、关键设计决定、核心算法与解法、实验、要点问答、工程交付 | 开始一个新阶段前读对应一节 |
 | `docs/design/agent-protocol.md` | 协议设计（权威） | 按 roadmap 指向的章节读 |
 | `docs/design/rust-agent.md` | Rust agent 实现方案（权威） | 同上 |

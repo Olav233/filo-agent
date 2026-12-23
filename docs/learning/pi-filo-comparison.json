@@ -1,0 +1,471 @@
+{
+  "date": "2026-12-14",
+  "utcOffset": "+08:00",
+  "model": "deepseek-flash",
+  "modelName": "DeepSeek V4.1 Flash",
+  "versions": {
+    "pi": "1.7.0",
+    "node": "24.19.0",
+    "filo": "0.1.0",
+    "filoDebugSha256": "55cacbb775a5f85df0ec685c25c72a3e05c8399f08a0aeb230f4f9ddc2f4db0b"
+  },
+  "test": {
+    "realProvider": "five post-read answers per engine",
+    "toolChoice": "scripted",
+    "checkpoint": "manual before turn 5 with a local fixed reply",
+    "readResults": "actual, synthetic batch.txt with 1500 records and literal backslash-n separators",
+    "expected": [
+      "QX-319",
+      "QX-319",
+      "QX-319",
+      "VX-072",
+      "VX-072"
+    ],
+    "maxOutputTokens": 2048,
+    "contextWindow": 262144,
+    "separateFreshTags": true,
+    "ordering": [
+      "pi",
+      "filo"
+    ]
+  },
+  "priceCnyPerMillionTokens": {
+    "hit": "0.04",
+    "miss": "2",
+    "output": "8"
+  },
+  "priceSource": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+  "balanceSource": "https://api-docs.deepseek.com/zh-cn/api/get-user-balance/",
+  "balanceConvention": "CNY decrease relative to first pre-check. Positive means debit. No absolute balances.",
+  "runs": {
+    "pi": {
+      "engine": "pi",
+      "start": "2026-12-14T15:26:50+08:00",
+      "end": "2026-12-14T15:27:00+08:00",
+      "usage": {
+        "input": 190996,
+        "hit": 104064,
+        "miss": 86932,
+        "output": 56,
+        "exact": 5,
+        "reads": 5
+      },
+      "priceCheckCny": "0.17847456",
+      "turns": [
+        {
+          "turn": 1,
+          "toolSizes": [
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 686,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 17537,
+          "hit": 0,
+          "miss": 17537,
+          "output": 14
+        },
+        {
+          "turn": 2,
+          "toolSizes": [
+            46992,
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 686,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 34633,
+          "hit": 17536,
+          "miss": 17097,
+          "output": 4
+        },
+        {
+          "turn": 3,
+          "toolSizes": [
+            46992,
+            46992,
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 686,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 51719,
+          "hit": 34560,
+          "miss": 17159,
+          "output": 4
+        },
+        {
+          "turn": 4,
+          "toolSizes": [
+            46992,
+            46992,
+            46992,
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 686,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 68805,
+          "hit": 51712,
+          "miss": 17093,
+          "output": 19
+        },
+        {
+          "turn": 5,
+          "toolSizes": [
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 686,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 18302,
+          "hit": 256,
+          "miss": 18046,
+          "output": 15
+        }
+      ],
+      "localSummaryInput": {
+        "messageTextCharacters": 10000,
+        "perMessageCharacters": [
+          310,
+          9690
+        ],
+        "roles": [
+          "system",
+          "user"
+        ],
+        "charged": false
+      },
+      "billing": {
+        "debitCny": {
+          "total": "0.18",
+          "granted": "0.00",
+          "toppedUp": "0.18"
+        },
+        "firstObservedAt": "2026-12-14T15:29:31+08:00",
+        "secondsAfterRun": 151,
+        "before": [
+          {
+            "at": "2026-12-14T15:26:36+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:26:50+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          }
+        ],
+        "after": [
+          {
+            "at": "2026-12-14T15:27:07+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:27:36+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:28:05+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:28:33+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:29:02+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:29:31+08:00",
+            "delta": {
+              "total": "0.18",
+              "granted": "0.00",
+              "toppedUp": "0.18"
+            }
+          },
+          {
+            "at": "2026-12-14T15:29:47+08:00",
+            "delta": {
+              "total": "0.18",
+              "granted": "0.00",
+              "toppedUp": "0.18"
+            }
+          }
+        ],
+        "unchangedAt": "2026-12-14T15:30:03+08:00",
+        "unavailableAt": []
+      }
+    },
+    "filo": {
+      "engine": "filo",
+      "start": "2026-12-14T15:30:17+08:00",
+      "end": "2026-12-14T15:30:25+08:00",
+      "usage": {
+        "input": 106165,
+        "hit": 52992,
+        "miss": 53173,
+        "output": 47,
+        "exact": 5,
+        "reads": 5
+      },
+      "priceCheckCny": "0.10884168",
+      "turns": [
+        {
+          "turn": 1,
+          "toolSizes": [
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 524,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 17494,
+          "hit": 0,
+          "miss": 17494,
+          "output": 12
+        },
+        {
+          "turn": 2,
+          "toolSizes": [
+            46992,
+            206
+          ],
+          "rolePresent": true,
+          "schemaChars": 524,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 17642,
+          "hit": 17408,
+          "miss": 234,
+          "output": 21
+        },
+        {
+          "turn": 3,
+          "toolSizes": [
+            46992,
+            206,
+            206
+          ],
+          "rolePresent": true,
+          "schemaChars": 524,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 17790,
+          "hit": 17536,
+          "miss": 254,
+          "output": 4
+        },
+        {
+          "turn": 4,
+          "toolSizes": [
+            46992,
+            206,
+            206,
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 524,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 34876,
+          "hit": 17792,
+          "miss": 17084,
+          "output": 5
+        },
+        {
+          "turn": 5,
+          "toolSizes": [
+            46992
+          ],
+          "rolePresent": true,
+          "schemaChars": 524,
+          "rawBytes": 46992,
+          "exact": true,
+          "reads": 1,
+          "rawFull": true,
+          "input": 18363,
+          "hit": 256,
+          "miss": 18107,
+          "output": 5
+        }
+      ],
+      "localSummaryInput": {
+        "messageTextCharacters": 95688,
+        "perMessageCharacters": [
+          69,
+          60,
+          0,
+          46992,
+          6,
+          60,
+          0,
+          206,
+          6,
+          60,
+          0,
+          206,
+          6,
+          60,
+          0,
+          46992,
+          6,
+          959
+        ],
+        "roles": [
+          "system",
+          "user",
+          "assistant",
+          "tool",
+          "assistant",
+          "user",
+          "assistant",
+          "tool",
+          "assistant",
+          "user",
+          "assistant",
+          "tool",
+          "assistant",
+          "user",
+          "assistant",
+          "tool",
+          "assistant",
+          "user"
+        ],
+        "charged": false
+      },
+      "billing": {
+        "debitCny": {
+          "total": "0.11",
+          "granted": "0.00",
+          "toppedUp": "0.11"
+        },
+        "firstObservedAt": "2026-12-14T15:33:23+08:00",
+        "secondsAfterRun": 178,
+        "before": [
+          {
+            "at": "2026-12-14T15:30:05+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:30:17+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          }
+        ],
+        "after": [
+          {
+            "at": "2026-12-14T15:30:31+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:31:01+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:32:24+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:32:54+08:00",
+            "delta": {
+              "total": "0.00",
+              "granted": "0.00",
+              "toppedUp": "0.00"
+            }
+          },
+          {
+            "at": "2026-12-14T15:33:23+08:00",
+            "delta": {
+              "total": "0.11",
+              "granted": "0.00",
+              "toppedUp": "0.11"
+            }
+          },
+          {
+            "at": "2026-12-14T15:33:39+08:00",
+            "delta": {
+              "total": "0.11",
+              "granted": "0.00",
+              "toppedUp": "0.11"
+            }
+          }
+        ],
+        "unchangedAt": "2026-12-14T15:33:55+08:00",
+        "unavailableAt": [
+          "2026-12-14T15:31:34+08:00",
+          "2026-12-14T15:32:01+08:00"
+        ]
+      }
+    }
+  }
+}

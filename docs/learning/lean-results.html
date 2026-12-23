@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none'">
+<title>Filo 1215b · 四种会话工具与 pi 实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f5;color:#192e32;font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:0 auto;width:min(1000px,92%);padding:42px 0 64px}h1,h2,p{margin:0}h1{font-size:clamp(25px,4.2vw,40px);line-height:1.28;letter-spacing:-.04em}h2{font-size:18px}
+header{margin-bottom:25px}header p{margin-top:10px;color:#526567}header small{display:block;font-weight:700;margin-bottom:9px;letter-spacing:.12em;color:#176950}small,.note{font-size:13px;color:#54676a}
+nav,.numbers,.panels{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+button{border:1px solid #d2dedc;border-radius:12px;background:#fff;padding:13px 18px;color:inherit;text-align:left;cursor:pointer;font:inherit}
+button span{font-size:14px;display:block;color:#556766;margin-top:4px}button b{font-size:16px}button:hover{border-color:#147564}
+button[aria-pressed=true]{background:#0c5047;color:white;border-color:#0c5047}button[aria-pressed=true] span{color:#ccede4}
+summary:focus-visible,button:focus-visible{outline:3px solid #e49448;outline-offset:2px}
+article,details{background:white;border:1px solid #e0e6e3;border-radius:14px;padding:20px 24px;margin-top:16px}
+.flex{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px;justify-content:space-between}
+.numbers{margin:18px 0;border-block:1px solid #e4eae7;padding:12px 0}
+.numbers b{display:block;font-size:30px;line-height:1.4;letter-spacing:-.04em;color:#046650}
+#tools{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}code{color:#255c51;background:#ecf5f1;border-radius:5px;font:14px/1.55 ui-monospace,monospace;padding:3px 8px;overflow-wrap:anywhere}
+#why{margin:12px 0 4px;color:#354b4d}
+.panels{grid-template-columns:1fr 1fr}.panels article{padding:18px 21px}.panels h2{margin-bottom:16px}
+.bar{margin:13px 0}i{display:block;height:8px;background:#f0f2f1;border-radius:3px;margin-top:4px}i span{height:100%;display:block;border-radius:3px}
+.pi{background:#6466aa}.current{background:#839297}.active{background:#0e8266}.bar strong{font-size:14px}.bar:last-child{margin-bottom:2px}
+table{font-size:14px;width:100%;border-collapse:collapse;margin-top:12px}td,th{text-align:right;border-bottom:1px solid #e8eceb;padding:8px 0}th{font-weight:500;color:#556769}
+td:first-child,th:first-child{text-align:left}tbody tr:last-child td{border:0}td:last-child{font-weight:650;color:#006349}
+caption{text-align:left;margin-bottom:6px;font-weight:630}details summary{cursor:pointer;font-weight:650}details[open] summary{margin-bottom:14px}.note{margin:10px 0 0}a{color:#075d4a;text-underline-offset:3px}
+footer{margin-top:18px;font-size:13px;color:#54676a}footer a{margin-right:18px}
+@media(max-width:750px){main{padding:22px 0}nav{gap:6px}button{padding:10px 5px;text-align:center;border-radius:8px}button b{font-size:13px}button span{display:none}.panels{grid-template-columns:1fr;gap:0}.numbers b{font-size:24px}.numbers{gap:5px}.numbers small{font-size:12px}article,details,.panels article{padding:14px 15px;margin-top:10px}td,th{font-size:12px}.flex{gap:3px}thead th{line-height:1.4}header{margin-bottom:18px}code{font-size:12px}#why,header p{font-size:14px}}
+@media(max-width:430px){#details th:nth-child(2),#details td:nth-child(2){display:none}td:first-child{max-width:86px;overflow-wrap:anywhere}footer a{display:block;margin:6px 0}.numbers b{font-size:22px}.numbers small{font-size:11px}}
+nav{grid-template-columns:repeat(4,minmax(0,1fr))}button{min-width:0}#clock{font-variant-numeric:tabular-nums}#clock th:last-child{font-weight:650}#clock td:last-child{color:#0c5047}@media(max-width:510px){#clock td,#clock th{font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+<header><small>FILO　/　1215b　/　本地回放　·　2026.12.15</small>
+<h1>从 18 个工具减到 4 个</h1>
+<p>新项目会话默认用基础工具。首条消息发出前，可以改选计算、检索或协作。</p></header>
+<nav aria-label="选择新项目会话工具">
+<button data-id="lean" aria-pressed="true"><b>基础</b><span>日常编程与修改</span></button>
+<button data-id="data" aria-pressed="false"><b>计算</b><span>批量核算与依赖追踪</span></button>
+<button data-id="lookup" aria-pressed="false"><b>检索</b><span>原生搜索与目录浏览</span></button>
+<button data-id="team" aria-pressed="false"><b>协作</b><span>分工与项目地图维护</span></button>
+</nav>
+<article aria-live="polite">
+<div class="flex"><h2 id="choice"></h2><small>未接入个人技能和外部服务</small></div>
+<div id="tools"></div>
+<div class="numbers">
+<div><small>编程工具数</small><b id="count"></b></div><div><small>首包缩小</small><b id="first"></b></div><div><small>34 步总量减少</small><b id="total"></b></div>
+</div>
+<p id="why"></p><p class="note" id="remark"></p>
+</article>
+<div class="panels">
+<article><div class="flex"><h2>首个请求</h2><small>单文件修改 · 字节</small></div><div id="single"></div></article>
+<article><div class="flex"><h2>34 步固定回放</h2><small>102 次请求合计 · 字节</small></div><div id="whole"></div></article>
+</div>
+<p class="note">百分比相对旧 Filo。六组回放均通过 34 步和 5,406 项 SQL 检查。模型动作已预设，字节降幅不能换算成提速或准确率。</p>
+<article>
+<div class="flex"><h2>基础模式比旧版少用 10.9% 的本地执行时间</h2><small>34 步累计 · 毫秒</small></div>
+<table id="clock"><thead><tr><th>固定动作</th><th>第一轮</th><th>第二轮</th><th>第三轮</th><th>中位数</th></tr></thead><tbody id="time"></tbody></table>
+<p class="note">三轮轮换执行顺序。每步从发出输入到执行结束计时，包含工具和回环网络，不含建会话、评分或真实模型等待。Filo 每个会话启动独立引擎并写盘，pi SDK 使用内存会话。两者运行方式有差异，不能单独归因于工具数量。</p>
+<p class="note">本机只用预设应答。上次自主执行的 32 步中，旧 Filo 有 16 轮只更新进度。基础模式没有该工具。新版实际会减少几轮、是否更快、准确率如何，仍待真实模型验证。</p>
+</article>
+<details open><summary>同一道 JavaScript 题，首包差异来自哪里？</summary>
+<table><thead><tr><th>构成（字节）</th><th>旧 Filo</th><th>pi 1.7.0</th><th class="picked"></th></tr></thead><tbody id="split"></tbody></table>
+<p class="note">系统正文包含角色指令、目录和项目地图等实际发送的文字。其余字节包含用户输入、消息结构和请求参数。</p></details>
+<details><summary>为什么保留可选脚本？</summary>
+<table><thead><tr><th>固定样例</th><th>pi</th><th>基础</th><th>计算</th></tr></thead><tbody id="samples"></tbody></table>
+<p class="note">每格为请求轮数及总字节数。多份已知文件可以直接同批读取。有依赖关系时，脚本能在一次调用中连续查找，仍逐项检查权限。此表用独立样例，与上面的配置切换无关。</p></details>
+<details id="details"><summary>查看 24 个会话的实际请求大小</summary>
+<table><thead><tr><th>会话</th><th>请求数</th><th>旧 Filo</th><th>pi</th><th class="picked"></th></tr></thead><tbody id="sessions"></tbody></table>
+<p class="note">每格按该会话所有请求的字节数求和。基础模式在只读题使用 read、grep、find、ls。计算模式另有脚本和历史。检索模式保留受限的只读命令入口，仍按题目权限执行。</p></details>
+<details><summary>测量条件与边界</summary>
+<p class="note">用隔离目录和 pi 1.7.0 SDK、Filo 0.1.0 调试版。首包使用 Responses 格式与相同 High 设置，由本机接收器截取。整套使用 Chat Completions 格式和固定应答，含 112 次读取、24 次编辑和 14 次命令。两项实验独立测量，未调用真实模型。旧 Filo 是改动前同一项目的主控，四个新选项来自修改后的核心与 Rust 引擎。实际项目的工具数会随配置变化。</p>
+<p class="note">上次真实运行受睡眠影响，只有 32 步可比。当时 Filo 有 147 次模型响应，pi 有 77 次。这里的 34 步仅用于离线验证，未替换历史成绩。</p></details>
+<footer><a href="lean-results.md">回放与验证方法</a><a href="lean-vs-pi.md">原始提案</a><a href="sol-harness.html">上次真实模型成绩</a></footer>
+</main>
+<script type="application/json" id="raw">{"current":{"first":11277,"tools":7836,"system":2717,"names":["read","write","edit","bash","grep","find","ls","session_history","run_worker","collect_worker","read_worker_report","update_plan","update_project_map","web_search","web_fetch","tool_search","mcp_invoke","run_code"],"bytes":1785854,"rows":[["minutes1",1,1,11100],["policy1",1,4,48384],["notice1",1,1,11157],["tickets1",1,1,11165],["ledger1",1,2,23510],["rates1",1,3,34995],["plan1",1,1,11118],["stock1",1,5,97494],["backup1",1,4,46773],["patch1",1,4,47533],["minutes2",1,1,11100],["policy2",1,4,48384],["notice2",1,1,11157],["tickets2",1,1,11165],["ledger2",1,2,23512],["rates2",1,3,34995],["plan2",1,1,11119],["stock2",1,5,97490],["backup2",1,4,46774],["patch2",1,4,47533],["feature",1,9,158543],["repair",1,16,391155],["feature",2,9,158543],["repair",2,16,391155]],"turnMs":[[83,72,37,38,48,61,37,51,13,13,14,72,77,39,75,40,42,53,61,41,52,14,14,14,73,79,312,118,340,225,266,119,344,225],[79,73,39,39,48,60,40,51,14,13,13,72,75,40,73,38,39,50,62,38,52,13,13,14,75,75,315,118,352,231,270,121,345,227],[84,74,38,38,49,60,38,51,14,13,14,73,74,40,76,40,38,50,60,37,53,13,13,14,72,74,319,121,348,228,272,120,346,234]]},"pi":{"first":5816,"tools":2789,"system":2440,"names":["read","bash","edit","write"],"bytes":1217364,"rows":[["minutes1",1,1,6033],["policy1",1,4,26488],["notice1",1,1,6090],["tickets1",1,1,6098],["ledger1",1,2,12604],["rates1",1,3,18603],["plan1",1,1,6051],["stock1",1,5,70384],["backup1",1,4,25085],["patch1",1,4,25967],["minutes2",1,1,6033],["policy2",1,4,26488],["notice2",1,1,6090],["tickets2",1,1,6098],["ledger2",1,2,12606],["rates2",1,3,18603],["plan2",1,1,6052],["stock2",1,5,70380],["backup2",1,4,25086],["patch2",1,4,25967],["feature",1,9,107631],["repair",1,16,297648],["feature",2,9,107631],["repair",2,16,297648]],"examples":[["small",2,12192],["large",2,27192],["chain",4,23973]],"turnMs":[[75,17,4,5,8,11,4,7,3,2,2,11,11,4,11,4,4,6,8,4,6,3,2,2,10,11,295,89,195,172,167,89,180,169],[74,17,5,4,7,13,4,7,3,2,2,10,12,3,11,3,3,5,10,4,6,3,2,2,11,11,288,89,191,171,167,89,180,172],[74,18,5,4,11,10,4,6,3,2,2,11,13,4,11,4,3,6,8,4,5,3,2,2,10,11,291,88,190,173,170,89,181,171]]},"lean":{"first":2881,"tools":1568,"system":670,"names":["read","bash","edit","write"],"bytes":935222,"rows":[["minutes1",1,1,2798],["policy1",1,4,15176],["notice1",1,1,2855],["tickets1",1,1,2863],["ledger1",1,2,6906],["rates1",1,3,10089],["plan1",1,1,2816],["stock1",1,5,55984],["backup1",1,4,13565],["patch1",1,4,14061],["minutes2",1,1,2798],["policy2",1,4,15176],["notice2",1,1,2855],["tickets2",1,1,2863],["ledger2",1,2,6908],["rates2",1,3,10089],["plan2",1,1,2817],["stock2",1,5,55980],["backup2",1,4,13566],["patch2",1,4,14061],["feature",1,9,83231],["repair",1,16,257267],["feature",2,9,83231],["repair",2,16,257267]],"examples":[["small",2,6585],["large",2,21585],["chain",4,12645]],"turnMs":[[31,59,29,27,36,48,28,40,13,12,12,63,68,32,63,30,29,40,51,29,41,12,12,13,64,66,296,112,317,220,247,115,321,219],[34,59,29,24,40,49,30,40,12,12,12,65,68,31,60,29,31,42,53,30,43,12,12,12,76,68,298,114,324,222,249,114,319,222],[31,61,30,27,36,49,29,41,12,12,12,69,65,31,62,29,29,42,50,28,41,12,13,12,64,68,305,116,319,221,253,117,322,224]]},"data":{"first":4327,"tools":2911,"system":773,"names":["read","bash","edit","write","session_history","run_code"],"bytes":1082174,"rows":[["minutes1",1,1,4237],["policy1",1,4,20932],["notice1",1,1,4294],["tickets1",1,1,4302],["ledger1",1,2,9784],["rates1",1,3,14406],["plan1",1,1,4255],["stock1",1,5,63179],["backup1",1,4,19321],["patch1",1,4,19829],["minutes2",1,1,4237],["policy2",1,4,20932],["notice2",1,1,4294],["tickets2",1,1,4302],["ledger2",1,2,9786],["rates2",1,3,14406],["plan2",1,1,4256],["stock2",1,5,63175],["backup2",1,4,19322],["patch2",1,4,19829],["feature",1,9,96209],["repair",1,16,280339],["feature",2,9,96209],["repair",2,16,280339]],"examples":[["small",2,8849],["large",2,8849],["chain",2,8946]]},"lookup":{"first":3987,"tools":2674,"system":670,"names":["read","bash","edit","write","grep","find","ls"],"bytes":1010858,"rows":[["minutes1",1,1,3067],["policy1",1,4,16252],["notice1",1,1,3124],["tickets1",1,1,3132],["ledger1",1,2,7444],["rates1",1,3,10896],["plan1",1,1,3085],["stock1",1,5,57329],["backup1",1,4,14641],["patch1",1,4,18461],["minutes2",1,1,3067],["policy2",1,4,16252],["notice2",1,1,3124],["tickets2",1,1,3132],["ledger2",1,2,7446],["rates2",1,3,10896],["plan2",1,1,3086],["stock2",1,5,57325],["backup2",1,4,14642],["patch2",1,4,18461],["feature",1,9,93131],["repair",1,16,274867],["feature",2,9,93131],["repair",2,16,274867]],"examples":[["small",2,7123],["large",2,22123],["chain",4,13721]]},"team":{"first":9340,"tools":6404,"system":2247,"names":["read","write","edit","bash","grep","find","ls","session_history","run_worker","collect_worker","read_worker_report","update_plan","update_project_map","run_code"],"bytes":1589184,"rows":[["minutes1",1,1,9173],["policy1",1,4,40676],["notice1",1,1,9230],["tickets1",1,1,9238],["ledger1",1,2,19656],["rates1",1,3,29214],["plan1",1,1,9191],["stock1",1,5,87859],["backup1",1,4,39065],["patch1",1,4,39817],["minutes2",1,1,9173],["policy2",1,4,40676],["notice2",1,1,9230],["tickets2",1,1,9238],["ledger2",1,2,19658],["rates2",1,3,29214],["plan2",1,1,9192],["stock2",1,5,87855],["backup2",1,4,39066],["patch2",1,4,39817],["feature",1,9,141182],["repair",1,16,360291],["feature",2,9,141182],["repair",2,16,360291]],"examples":[["small",2,18721],["large",2,18721],["chain",2,18818]]}}</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const D=JSON.parse($("raw").textContent),n=v=>v.toLocaleString("en-US"),pct=(v,b)=>((1-v/b)*100).toFixed(1)+"%";
+const labels={lean:"基础",data:"计算",lookup:"检索",team:"协作"};
+const notes={
+ team:"保留计算、检索、派发、回报查询、进度和地图维护。多角色协作需要更多工具定义，独立核对能降低关键错误时再派发。",
+ lean:"已知路径可以直接批读。普通检索交给允许的 shell 命令。默认不单独更新计划、维护地图或派发子任务。",
+ data:"增加沙箱脚本和历史结果，适合跨文件追踪、金额及组合验算。代价是脚本编写和失败重试可能增加往返。",
+ lookup:"保留原生搜索、路径查找和目录列表，避免所有检索都依赖命令行。普通编程会多携带三份工具定义。"
+};
+const titles={minutes:"会议纪要",policy:"条款核对",notice:"中文通知",tickets:"工单抽取",ledger:"去重核算",rates:"逐笔取整",plan:"约束排程",stock:"库存修订",backup:"故障恢复",patch:"精确修改",feature:"退款开发",repair:"回归修复"};
+const row=cells=>"<tr>"+cells.map(t=>"<td>"+t+"</td>").join("")+"</tr>";
+$("time").innerHTML=["current","lean","pi"].map((k,i)=>{
+ const sums=D[k].turnMs.map(t=>t.reduce((a,b)=>a+b,0));
+ return row([["旧 Filo","基础","pi 1.7.0"][i],...sums.map(n),n([...sums].sort((a,b)=>a-b)[1])]);
+}).join("");
+const sampleLabel=["五份小文件","五份大文件","三层依赖链"];
+$("samples").innerHTML=sampleLabel.map((x,i)=>row([x,...["pi","lean","data"].map(k=>D[k].examples[i][1]+" 轮 / "+n(D[k].examples[i][2]))])).join("");
+function select(key){
+ const a=D[key],base=D.current, arms=[base,D.pi,a], name=labels[key];
+ for(const btn of document.querySelectorAll("button"))btn.setAttribute("aria-pressed",String(btn.dataset.id===key));
+ for(const el of document.querySelectorAll(".picked"))el.textContent=name;
+ $("choice").textContent=name;
+ $("tools").innerHTML=a.names.map(t=>"<code>"+t+"</code>").join("");
+ $("count").textContent=base.names.length+" → "+a.names.length;
+ $("first").textContent=pct(a.first,base.first);
+ $("total").textContent=pct(a.bytes,base.bytes);
+ $("why").textContent=notes[key];
+ $("remark").textContent="相同动作下，34 步累计请求体比 pi "+(a.bytes<D.pi.bytes?"小 ":"大 ")+Math.abs((1-a.bytes/D.pi.bytes)*100).toFixed(1)+"%。";
+ function bars(id,field){
+  $(id).innerHTML=arms.map((x,i)=>'<div class="bar"><div class="flex"><span>'+["旧 Filo","pi 1.7.0",name][i]+'</span><strong>'+n(x[field])+'</strong></div><i><span class="'+["current","pi","active"][i]+'" style="width:'+100*x[field]/base[field]+'%"></span></i></div>').join("");
+ }
+ bars("single","first");bars("whole","bytes");
+ $("split").innerHTML=[["系统正文",x=>x.system],["工具定义",x=>x.tools],["其余内容",x=>x.first-x.system-x.tools],["合计",x=>x.first]].map(([l,f])=>row([l,...arms.map(x=>n(f(x)))])).join("");
+ $("sessions").innerHTML=a.rows.map(([id,rep,requests],i)=>row([titles[id.replace(/[0-9]/g,"")]+" "+(id.match(/[0-9]/)?.[0]||rep),requests,...arms.map(o=>n(o.rows[i][3]))])).join("");
+}
+for(const btn of document.querySelectorAll("button"))btn.onclick=()=>select(btn.dataset.id);
+select("lean");
+</script>
+</body></html>

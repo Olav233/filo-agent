@@ -46,8 +46,8 @@ const status = computed(() => {
   return props.settled ? "skipped" : "pending";
 });
 
-const icon = computed(() => ({ bash: "terminal", read: "file", edit: "pencil", write: "file", grep: "search", find: "search", web_search: "search", web_fetch: "file", ls: "folder", propose_requirement: "hub", propose_new_project: "folder-plus", follow_up_requirement: "hub", ask_user: "chat" })[props.call.name] || "tool");
-const names = computed(() => ({ ask_user: tr('提问'), propose_requirement: tr('需求卡'), propose_new_project: tr('新建项目'), follow_up_requirement: tr('追加到需求') }));
+const icon = computed(() => ({ bash: "terminal", read: "file", edit: "pencil", write: "file", grep: "search", find: "search", web_search: "search", web_fetch: "file", ls: "folder", propose_requirement: "hub", propose_new_project: "folder-plus", follow_up_requirement: "hub", steer_requirement: "hub", requirement_status: "hub", stop_requirement: "hub", ask_user: "chat" })[props.call.name] || "tool");
+const names = computed(() => ({ ask_user: tr('提问'), propose_requirement: tr('需求卡'), propose_new_project: tr('新建项目'), follow_up_requirement: tr('追加到需求'), steer_requirement: tr('调整当前需求'), requirement_status: tr('查询需求进度'), stop_requirement: tr('停止需求') }));
 
 const summary = computed(() => {
   const a = args.value;
@@ -69,6 +69,7 @@ const summary = computed(() => {
       return [a.project, a.requirement].filter(Boolean).join(" · ");
     case "propose_new_project":
       return [a.name, a.requirement].filter(Boolean).join(" · ");
+    case "steer_requirement":
     case "follow_up_requirement":
       return a.message;
     case "ask_user": {

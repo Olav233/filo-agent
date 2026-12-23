@@ -207,7 +207,6 @@ button {
 @keyframes lift-in { from { transform: translateY(6px); } }
 @keyframes drop-in { from { transform: translateY(-6px); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
-@keyframes slide-in-right { from { opacity: 0; transform: translateX(14px); } }
 @keyframes scrim-in { from { background-color: transparent; } }
 @keyframes dialog-in { from { transform: translateY(8px) scale(.985); } }
 
@@ -225,7 +224,6 @@ button {
 .toast { animation: drop-in 220ms var(--ease-out); } /* toasts sit at the top: they drop in */
 .approval-card, .hub-card, .agent-card { animation: rise-in 240ms var(--ease-out); }
 .new-projects { animation: lift-in 240ms var(--ease-out); }
-.context-panel { animation: slide-in-right 220ms var(--ease-out); }
 /* conversation: messages settle in; a switched settings section fades in */
 [data-msg] { animation: rise-in 240ms var(--ease-out); }
 .settings-content section { animation: fade-in var(--t) ease-out; }

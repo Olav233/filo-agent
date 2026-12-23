@@ -153,6 +153,16 @@ pub struct HostTool {
     pub prompt_guidelines: Vec<String>,
     pub read_only: bool,
     pub sequential: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models: Option<Vec<ModelRef>>,
+}
+
+impl HostTool {
+    pub fn supports(&self, model: &ModelRef) -> bool {
+        self.models
+            .as_ref()
+            .is_none_or(|allowed| allowed.contains(model))
+    }
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -245,8 +255,9 @@ pub struct ThreadSettings {
 #[derive(Deserialize, Serialize, JsonSchema, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum CompactionMode {
-    #[default]
+    // Retained for previous clients and recorded events.
     Background,
+    #[default]
     Blocking,
 }
 
@@ -261,7 +272,8 @@ pub struct ThreadOptions {
     #[serde(flatten)]
     pub settings: ThreadSettings,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ptc: Option<bool>,
+    #[schemars(extend("not" = {"const":1}, "maximum" = u32::MAX))]
+    pub repeat_failure_threshold: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub persist: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

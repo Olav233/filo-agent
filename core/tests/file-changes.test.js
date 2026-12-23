@@ -16,22 +16,20 @@ async function waitFor(read, predicate) {
   throw new Error("Timed out waiting for the file change fixture");
 }
 
-test.skipIf(!agent)("scripted writes are counted once live and once when rebuilding the history", async () => {
-  const cwd = await realpath(await mkdtemp(join(tmpdir(), "filo-script-file-changes-")));
+test.skipIf(!agent)("direct writes are counted once live and once when rebuilding the history", async () => {
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), "filo-file-changes-")));
   const path = join(cwd, "sample.txt");
   const options = { binary: agent, dataDir: join(cwd, "core"), sessionsDir: join(cwd, "sessions") };
-  const code = `
-    const write = await tools.write({path: "sample.txt", content: "before\\n"});
-    if (!write.ok) throw Error(write.error);
-    const edit = await tools.edit({path: "sample.txt", edits: [{oldText: "before\\n", newText: "after\\nextra\\n"}]});
-    if (!edit.ok) throw Error(edit.error);
-    return "Done";
-  `;
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const { messages } = await request.json();
-    const completed = messages.at(-1).role === "tool";
-    const delta = completed ? { content: "The run completed." } : { tool_calls: [{ index: 0, id: "fixture-script",
-      type: "function", function: { name: "run_code", arguments: JSON.stringify({ code }) } }] };
+    const steps = [
+      ["write", {path:"sample.txt",content:"before\n"}],
+      ["edit", {path:"sample.txt",edits:[{oldText:"before\n",newText:"after\nextra\n"}]}],
+    ];
+    const step = steps[messages.filter(m=>m.role==="tool").length];
+    const completed = !step;
+    const delta = completed ? {content:"Done"} : {tool_calls:[{index:0,id:"change-"+step[0],
+      type:"function",function:{name:step[0],arguments:JSON.stringify(step[1])}}]};
     const frames = [{ choices: [{ index: 0, delta, finish_reason: null }] },
       { choices: [{ index: 0, delta: {}, finish_reason: completed ? "stop" : "tool_calls" }] }];
     return new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join("") + "data: [DONE]\n\n",
@@ -40,7 +38,7 @@ test.skipIf(!agent)("scripted writes are counted once live and once when rebuild
   let core = new Core(options);
   const call = (method, params = {}) => core.call(method, params);
   const model = { provider: "fixture", id: "model" };
-  const view = () => call("ui/thread/open", { threadId: "script" });
+  const view = () => call("ui/thread/open", { threadId: "changes" });
   const summaries = thread => thread.items.filter(item => item.fileChanges?.length).map(item => item.fileChanges);
   try {
     await core.start();
@@ -50,13 +48,13 @@ test.skipIf(!agent)("scripted writes are counted once live and once when rebuild
         models: [{ id: "model", name: "Fixture", contextWindow: 16000, maxTokens: 1024,
           input: ["text"], cost: {}, thinkingLevelMap: {} }] }],
     });
-    await call("ui/thread/start", { threadId: "script", cwd, persist: true, model, ptc: true });
-    await call("ui/turn/start", { threadId: "script", input: [{ type: "text", text: "Update the fixture." }],
+    await call("ui/thread/start", { threadId: "changes", cwd, persist: true, model });
+    await call("ui/turn/start", { threadId: "changes", input: [{ type: "text", text: "Update the fixture." }],
       context: { sections: {} } });
     for (const tool of ["write", "edit"]) {
       const permission = await waitFor(async () => (await call("ui/subscribe")).requests.find(request =>
         request.params?.tool === tool), Boolean);
-      expect(permission.params.parentToolCallId).toBe("fixture-script");
+      expect(permission.params.parentToolCallId).toBeUndefined();
       await call("ui/request/answer", { id: permission.id, result: { decision: "allow" } });
     }
     const finished = await waitFor(view, thread => thread.status === "done");

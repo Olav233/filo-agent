@@ -12,7 +12,9 @@ const HEADER: &str = "<!-- Filo 项目地图：项目主控在任务结束时更
 
 fn project_dir(path: &str) -> Result<PathBuf, String> {
     let dir = PathBuf::from(path.trim());
-    if !dir.is_absolute() || !dir.is_dir() { return Err(format!("项目目录不存在：{path}")); }
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(format!("项目目录不存在：{path}"));
+    }
     Ok(dir)
 }
 
@@ -22,16 +24,32 @@ pub(crate) fn with_task(text: &str, entry: &str) -> String {
     let start = lines.iter().position(|l| l.trim_end() == TASKS);
     let (before, old, after): (Vec<&str>, Vec<&str>, Vec<&str>) = match start {
         Some(i) => {
-            let end = lines[i + 1..].iter().position(|l| l.starts_with("## ")).map_or(lines.len(), |n| i + 1 + n);
-            (lines[..i].to_vec(), lines[i + 1..end].to_vec(), lines[end..].to_vec())
+            let end = lines[i + 1..]
+                .iter()
+                .position(|l| l.starts_with("## "))
+                .map_or(lines.len(), |n| i + 1 + n);
+            (
+                lines[..i].to_vec(),
+                lines[i + 1..end].to_vec(),
+                lines[end..].to_vec(),
+            )
         }
         None => (lines.clone(), Vec::new(), Vec::new()),
     };
     let mut tasks = vec![entry.to_string()];
-    tasks.extend(old.iter().filter(|l| l.starts_with("- ")).map(|l| l.to_string()).take(KEEP_TASKS - 1));
+    tasks.extend(
+        old.iter()
+            .filter(|l| l.starts_with("- "))
+            .map(|l| l.to_string())
+            .take(KEEP_TASKS - 1),
+    );
     let mut out: Vec<String> = before.iter().map(|l| l.to_string()).collect();
-    if out.is_empty() { out.push(HEADER.into()); }
-    while out.last().is_some_and(|l| l.trim().is_empty()) { out.pop(); }
+    if out.is_empty() {
+        out.push(HEADER.into());
+    }
+    while out.last().is_some_and(|l| l.trim().is_empty()) {
+        out.pop();
+    }
     out.push(String::new());
     out.push(TASKS.into());
     out.extend(tasks);
@@ -44,17 +62,41 @@ pub(crate) fn with_task(text: &str, entry: &str) -> String {
 
 /// One 最近任务 line: date, title and the first few changed files (relative to the project).
 pub(crate) fn task_line(date: &str, title: &str, files: &[String], root: &Path) -> String {
-    let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect();
-    let rel: Vec<String> = files.iter().map(|f| {
-        Path::new(f).strip_prefix(root).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| f.clone())
-    }).collect();
+    let title: String = title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(60)
+        .collect();
+    let rel: Vec<String> = files
+        .iter()
+        .map(|f| {
+            Path::new(f)
+                .strip_prefix(root)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| f.clone())
+        })
+        .collect();
     let shown: Vec<String> = rel.iter().take(6).map(|f| format!("`{f}`")).collect();
-    let more = if rel.len() > 6 { format!(" 等 {} 个", rel.len()) } else { String::new() };
-    if shown.is_empty() { format!("- {date} {title}") } else { format!("- {date} {title} — {}{more}", shown.join(", ")) }
+    let more = if rel.len() > 6 {
+        format!(" 等 {} 个", rel.len())
+    } else {
+        String::new()
+    };
+    if shown.is_empty() {
+        format!("- {date} {title}")
+    } else {
+        format!("- {date} {title} — {}{more}", shown.join(", "))
+    }
 }
 
 #[tauri::command]
-pub(crate) async fn record_project_task(path: String, title: String, files: Vec<String>) -> Result<(), String> {
+pub(crate) async fn record_project_task(
+    path: String,
+    title: String,
+    files: Vec<String>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = project_dir(&path)?;
         let file = dir.join(FILE);
@@ -63,7 +105,9 @@ pub(crate) async fn record_project_task(path: String, title: String, files: Vec<
         let next = with_task(&text, &task_line(&date, &title, &files, &dir));
         fs::create_dir_all(dir.join(".filo")).map_err(|e| format!("无法创建 .filo：{e}"))?;
         fs::write(&file, next).map_err(|e| format!("无法写入项目地图：{e}"))
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -78,10 +122,16 @@ pub(crate) fn read_project_context(path: String) -> Result<String, String> {
 
 #[tauri::command]
 pub(crate) fn save_project_context(path: String, content: String) -> Result<(), String> {
-    if content.len() > MAX_BYTES { return Err("项目地图太长，请精简到 64 KB 以内。".into()); }
+    if content.len() > MAX_BYTES {
+        return Err("项目地图太长，请精简到 64 KB 以内。".into());
+    }
     let dir = project_dir(&path)?;
     fs::create_dir_all(dir.join(".filo")).map_err(|e| format!("无法创建 .filo：{e}"))?;
-    let text = if content.trim().is_empty() { String::new() } else { content.trim_end().to_string() + "\n" };
+    let text = if content.trim().is_empty() {
+        String::new()
+    } else {
+        content.trim_end().to_string() + "\n"
+    };
     fs::write(dir.join(FILE), text).map_err(|e| format!("无法保存项目地图：{e}"))
 }
 
@@ -92,16 +142,32 @@ mod tests {
     #[test]
     fn recent_tasks_keep_the_newest_and_other_sections() {
         let root = Path::new("/p");
-        let line = |n: usize| task_line("2026-12-07", &format!("任务 {n}"), &["/p/src/a.js".into()], root);
+        let line = |n: usize| {
+            task_line(
+                "2026-12-07",
+                &format!("任务 {n}"),
+                &["/p/src/a.js".into()],
+                root,
+            )
+        };
         assert_eq!(line(1), "- 2026-12-07 任务 1 — `src/a.js`");
-        let mut text = format!("{HEADER}\n\n## 约定\n<!-- filo:commit abc -->\n- 样式写在 `src/style.css`\n");
-        for n in 0..10 { text = with_task(&text, &line(n)); }
+        let mut text =
+            format!("{HEADER}\n\n## 约定\n<!-- filo:commit abc -->\n- 样式写在 `src/style.css`\n");
+        for n in 0..10 {
+            text = with_task(&text, &line(n));
+        }
         let tasks: Vec<&str> = text.lines().filter(|l| l.starts_with("- 2026")).collect();
         assert_eq!(tasks.len(), KEEP_TASKS);
-        assert!(tasks[0].contains("任务 9") && tasks[KEEP_TASKS - 1].contains(&format!("任务 {}", 10 - KEEP_TASKS)));
+        assert!(
+            tasks[0].contains("任务 9")
+                && tasks[KEEP_TASKS - 1].contains(&format!("任务 {}", 10 - KEEP_TASKS))
+        );
         assert!(text.contains("## 约定\n<!-- filo:commit abc -->\n- 样式写在 `src/style.css`"));
         // A section after 最近任务 survives too.
-        let more = with_task(&(text.clone() + "\n## 注意事项\n- 不要改 `dist/`\n"), &line(10));
+        let more = with_task(
+            &(text.clone() + "\n## 注意事项\n- 不要改 `dist/`\n"),
+            &line(10),
+        );
         assert!(more.ends_with("## 注意事项\n- 不要改 `dist/`\n"));
         assert!(with_task("", &line(0)).starts_with(HEADER));
         let many: Vec<String> = (0..9).map(|n| format!("/p/f{n}.js")).collect();

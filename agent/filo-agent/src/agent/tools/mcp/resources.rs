@@ -167,10 +167,7 @@ impl ResourceCall {
                     payload["errors"] = json!(errors);
                 }
                 payload[key] = json!(entries);
-                let mut output = Output::text(serde_json::to_string(&payload)?);
-                if run.parent_tool_call_id.is_some() {
-                    output.script_data = Some(payload);
-                }
+                let output = Output::text(serde_json::to_string(&payload)?);
                 limit_text(output, scratch)
             }
             Query::Read(args) => {
@@ -186,27 +183,14 @@ impl ResourceCall {
                     })
                     .await;
                 super::publish_status(server, alias, before, run).await?;
-                let mut data = Vec::new();
                 let mut output = Output::text(String::new());
                 let result = result?;
                 let labeled = result.contents.len() > 1;
                 for item in result.contents {
-                    if append_resource(&mut output, &item, labeled, scratch)?
-                        && run.parent_tool_call_id.is_some()
-                    {
-                        let mut item = serde_json::to_value(item)?;
-                        item.as_object_mut()
-                            .expect("resource content object")
-                            .remove("_meta");
-                        data.push(item);
-                    }
+                    append_resource(&mut output, &item, labeled, scratch)?;
                 }
                 if output.text.is_empty() && output.extra.is_empty() {
                     output.text = format!("Resource {} is empty.", args.uri);
-                }
-                if run.parent_tool_call_id.is_some() {
-                    output.script_data =
-                        Some(json!({"server":alias,"uri":args.uri,"contents":data}));
                 }
                 limit_text(output, scratch)
             }

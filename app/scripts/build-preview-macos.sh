@@ -10,8 +10,6 @@ app_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 project_root=$(dirname "$app_root")
 preview_kind=dispatch
 product_name='Filo Dispatch Preview'
-cargo_profile=dev
-target_profile=debug
 case "${1:-}" in
   --original-ui)
     preview_kind=original
@@ -21,8 +19,6 @@ case "${1:-}" in
   --cutover)
     preview_kind=cutover
     product_name='Filo Agent'
-    cargo_profile=release
-    target_profile=release
     shift
     ;;
 esac
@@ -67,17 +63,18 @@ bundle="$build_dir/$product_name.app"
 macos="$bundle/Contents/MacOS"
 mkdir -p "$macos" "$bundle/Contents/Resources"
 
-# Reuse the native development cache. Cross-compile the other slice only on request.
+# Always package optimized binaries. Debug builds slow down as a session grows and stay
+# in dev-preview-macos.sh. Cross-compile the other slice only on request.
 build_rust_binary() {
   binary=$1
   target_dir=$2
   shift 2
-  set -- --locked --profile "$cargo_profile" --bin "$binary" "$@"
+  set -- --locked --release --bin "$binary" "$@"
   CARGO_TARGET_DIR="$target_dir" cargo build "$@"
-  native="$target_dir/$target_profile/$binary"
+  native="$target_dir/release/$binary"
   if [ "$universal" = true ]; then
     MACOSX_DEPLOYMENT_TARGET=13.0 CARGO_TARGET_DIR="$target_dir" cargo build "$@" --target "$other_target"
-    lipo -create "$native" "$target_dir/$other_target/$target_profile/$binary" -output "$macos/$binary"
+    lipo -create "$native" "$target_dir/$other_target/release/$binary" -output "$macos/$binary"
   else
     install -m 755 "$native" "$macos/$binary"
   fi

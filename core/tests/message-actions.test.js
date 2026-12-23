@@ -206,7 +206,8 @@ test.skipIf(!agent)("automatic retry is visible after resubscription and clears 
     expect(state.retry).toMatchObject({ attempt:1, delayMs:1000 });
     expect(JSON.stringify(state.retry)).not.toContain("untrusted fixture error");
     expect((await view()).retry).toEqual(state.retry);
-    await expect(call("ui/thread/usage", { threadId })).resolves.toBeNull();
+    // A running turn, retrying included, reports its live usage.
+    expect(await call("ui/thread/usage", { threadId })).toMatchObject({ composition: expect.any(Object) });
   };
   try {
     await core.start();
@@ -356,3 +357,52 @@ test.skipIf(!agent)("clearing a running hub returns unsent attachments once, wit
     await rm(root, { recursive: true, force: true });
   }
 }, 15_000);
+
+test.skipIf(!agent)("ordinary project messages default to steering in the active turn", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-default-steer-")));
+  const requests = [];
+  const hold = Promise.withResolvers();
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    requests.push(await request.json());
+    if (requests.length === 1) {
+      await hold.promise;
+      return response({ tool_calls: [{ index: 0, id: "list", type: "function",
+        function: { name: "ls", arguments: "{}" } }] });
+    }
+    return response({ content: "Received." });
+  } });
+  const model = { provider: "fixture", id: "model" };
+  const core = new Core({ binary: agent, dataDir: join(root, "core"), sessionsDir: join(root, "sessions") });
+  const threadId = "project";
+  const send = value => core.call("ui/turn/start", { threadId, input: [text(value)], context: { sections: {} } });
+  const view = () => core.call("ui/thread/open", { threadId });
+  try {
+    await core.start();
+    await core.call("host/runtime/configure", {
+      dispatch: { hub: { cwd: root, model }, leadModel: model, workerModel: model,
+        projects: [{ id: "demo", name: "Demo", cwd: root, enabled: true }] },
+      providers: [{ id: "fixture", api: "openai-completions", baseUrl: server.url.toString(), token: "loopback", headers: {},
+        models: [{ id: "model", name: "Fixture", contextWindow: 16000, maxTokens: 1024,
+          input: ["text"], cost: {}, thinkingLevelMap: {} }] }],
+    });
+    await core.call("ui/thread/start", { threadId, role: "act", projectId: "demo" });
+    const first = await send("List files");
+    await waitFor(() => requests, list => list.length === 1, "pending stream");
+    for (const message of ["Focus on tests", "Keep it short"]) {
+      expect((await send(message)).turnId).toBe(first.turnId);
+    }
+    expect((await view()).queue).toEqual({
+      steering: [{ input: [text("Focus on tests")] }, { input: [text("Keep it short")] }], followUp: [],
+    });
+    expect(requests).toHaveLength(1);
+    hold.resolve();
+    await waitFor(view, snapshot => snapshot.status === "done", "steered turn to finish");
+    expect(requests.slice(1).map(body => messageText(body.messages.at(-1)))).toEqual(["Focus on tests", "Keep it short"]);
+    expect(requests[1].messages.at(-2).role).toBe("tool");
+  } finally {
+    hold.resolve();
+    await core.stop();
+    server.stop(true);
+    await rm(root, { recursive: true, force: true });
+  }
+}, 15000);

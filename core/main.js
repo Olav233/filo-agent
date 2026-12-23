@@ -1,4 +1,5 @@
 import { isAbsolute } from "node:path";
+import { desktopStream } from "./desktop-stream.js";
 import { Core } from "./core.js";
 import { RpcError, RpcPeer } from "./rpc.js";
 
@@ -24,13 +25,15 @@ async function shutdown() {
   finally { peer.close(); process.stdin.pause(); }
 }
 
+const desktop = desktopStream((method, params) => {
+  try { peer.send({ method, params }); } catch { /* The host has disconnected. */ }
+});
+
 const core = new Core({
   binary, dataDir, sessionsDir,
   browser: browserBinary && { binary: browserBinary },
   computer,
-  emit: (method, params) => {
-    try { peer.send({ method, params }); } catch { /* The host has disconnected. */ }
-  },
+  emit: desktop.emit,
 });
 
 const ready = core.start();
@@ -39,7 +42,13 @@ const peer = new RpcPeer(process.stdin, process.stdout, {
   onRequest: async ({ id, method, params }, channel) => {
     try {
       await ready;
+      if (method === "ui/stream/ack") {
+        desktop.ack(params.through);
+        channel.send({ id, result: null });
+        return;
+      }
       if (method === "host/shutdown") {
+        desktop.flush();
         channel.send({id,result:null});
         await shutdown();
         return;
@@ -51,12 +60,16 @@ const peer = new RpcPeer(process.stdin, process.stdout, {
         return;
       }
       if (["ui/subscribe", "ui/sidebar/search", "ui/model/list", "ui/capability/list", "ui/capability/reconnect", "ui/thread/start", "ui/thread/resume", "ui/thread/fork", "ui/thread/edit", "ui/thread/handoff",
-        "ui/turn/start", "ui/turn/retry", "ui/shell/run", "ui/requirement/start",
+        "ui/turn/start", "ui/turn/retry", "ui/shell/run", "ui/requirement/start", "ui/requirement/reply", "ui/requirement/retry",
         "host/requirement/create/prepare", "host/requirement/create/finish", "host/project/note/generate",
         "host/archive/delete"].includes(method)) {
         await catalogReady.catch(() => {});
       }
-      channel.send({ id, result: await core.call(method, params) });
+      if (method === "ui/subscribe") desktop.subscribe(params.streamAck);
+      const result = await core.call(method, params);
+      // A snapshot already includes the pending suffix. Do not append it after the reply.
+      if (method === "ui/thread/open" || method === "ui/thread/close") desktop.flush();
+      channel.send({ id, result });
     } catch (error) {
       try {
         channel.send({ id, error: error instanceof RpcError

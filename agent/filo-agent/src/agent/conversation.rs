@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt, io,
     path::Path,
+    sync::{Arc, Mutex},
 };
 
 use filo_llm::{
@@ -11,14 +12,16 @@ use filo_protocol::{
     requests::ThreadReadResult,
     types::{ForkPosition, InputPart, Item, ItemKind, ModelRef, ThinkingLevel},
 };
-use filo_session::{Journal, Session, project, project_with_ids, timestamp};
+use filo_session::{Journal, Session, timestamp};
 use serde_json::{Value, json};
 
 use super::catalog::{Rates, level_name};
+use super::dedup::{Index, project, project_with_ids};
 
 const HIDDEN: &str = "filo.hidden-input";
 const ATTACHMENTS: &str = "filo.attachments";
 const BASE: &str = "filo.base";
+const CWD: &str = "filo.cwd";
 const CONTEXT: &str = "filo.context.";
 
 pub(super) struct Conversation {
@@ -27,6 +30,41 @@ pub(super) struct Conversation {
     last_model: Option<ModelRef>,
     last_thinking: Option<ThinkingLevel>,
     pub history: Vec<ChatMessage>,
+    results: Index,
+    pub reuse: super::tools::Reuse,
+    live: LiveStats,
+}
+
+/// What `thread/stats` answers while a turn runs. The turn holds the conversation, so the actor's
+/// mailbox loop cannot compute stats then; instead every append during the turn refreshes this
+/// snapshot (the user message, each model reply, each tool result).
+#[derive(Clone, Default)]
+pub(super) struct LiveStats(Arc<Mutex<Option<LiveSnapshot>>>);
+
+struct LiveSnapshot {
+    window: Option<u64>,
+    stats: Value,
+}
+
+impl LiveStats {
+    /// The context window to recompute with, or None while no turn is tracked.
+    fn window(&self) -> Option<Option<u64>> {
+        self.0.lock().unwrap().as_ref().map(|live| live.window)
+    }
+
+    fn refresh(&self, stats: Value) {
+        if let Some(live) = self.0.lock().unwrap().as_mut() {
+            live.stats = stats;
+        }
+    }
+
+    pub(super) fn get(&self) -> Option<Value> {
+        self.0
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|live| live.stats.clone())
+    }
 }
 
 #[derive(Default)]
@@ -38,6 +76,30 @@ struct Prompt {
 }
 
 impl Prompt {
+    // Legacy checkpoints without a directory section retain their original key order.
+    fn render(
+        text: &[String],
+        sections: &BTreeMap<String, String>,
+        default_prompt: bool,
+    ) -> Vec<ChatMessage> {
+        let first: &[&str] = if sections.contains_key(CWD) {
+            &[BASE, "filo.context.host-tools", "filo.context.role", CWD]
+        } else {
+            &[]
+        };
+        text.iter()
+            .filter(|_| default_prompt)
+            .chain(first.iter().filter_map(|key| sections.get(*key)))
+            .chain(
+                sections
+                    .iter()
+                    .filter_map(|(key, value)| (!first.contains(&key.as_str())).then_some(value)),
+            )
+            .cloned()
+            .map(ChatMessage::System)
+            .collect()
+    }
+
     fn freeze(&mut self) {
         if self.frozen.is_none() {
             self.frozen = Some((self.text.clone(), self.sections.clone()));
@@ -65,11 +127,14 @@ impl Prompt {
         for name in frozen.keys().filter(|name| !next.contains_key(*name)) {
             changes.insert(name.clone(), Value::Null);
         }
-        if changes.is_empty() {
+        // Each notice lists every difference from the system prompt, so a section that went back
+        // to its system prompt value is simply absent. When all of them did, an empty notice still
+        // has to replace the last one, or the model keeps following the values it announced.
+        if changes.is_empty() && self.sections == *frozen {
             return None;
         }
         Some(format!(
-            "<filo-context-update>\nUse these current context sections for this turn and disregard superseded values. Null removes a section.\n{}\n</filo-context-update>",
+            "<filo-context-update>\nUse these current context sections for this turn and disregard superseded values. Sections not listed are as in the system prompt. Null removes a section.\n{}\n</filo-context-update>",
             Value::Object(changes.clone())
         ))
     }
@@ -112,12 +177,15 @@ impl Prompt {
         tools: &[ToolDefinition],
     ) -> Value {
         let mut desired = self.sections.clone();
-        desired.retain(|key, _| !key.starts_with(CONTEXT) && key != BASE && default_prompt);
+        desired.retain(|key, _| {
+            !key.starts_with(CONTEXT) && key != BASE && key != CWD && default_prompt
+        });
         if default_prompt {
-            desired.insert(BASE.into(), format!(
-                "You are Filo, an assistant running in {}. Use available tools to help the user.",
-                cwd.display(),
-            ));
+            desired.insert(
+                BASE.into(),
+                "You are Filo. Use available tools to help the user.".into(),
+            );
+            desired.insert(CWD.into(), format!("Working directory: {}", cwd.display()));
         }
         desired.extend(
             context
@@ -179,20 +247,48 @@ impl std::error::Error for SaveFailure {
 
 impl Conversation {
     pub(super) fn load(session: Session) -> Self {
-        let (prompt, history) = Self::restore(session.journal());
+        let (prompt, history, results) = Self::restore(session.journal());
         let last_model = model_from(session.journal());
         let last_thinking = thinking_from(session.journal());
         Self {
+            live: LiveStats::default(),
+            reuse: Default::default(),
             session: Some(session),
             prompt,
             last_model,
             last_thinking,
             history,
+            results,
         }
     }
 
-    fn restore(journal: &Journal) -> (Prompt, Vec<ChatMessage>) {
-        Self::restore_messages(project(&journal.active_path()))
+    fn restore(journal: &Journal) -> (Prompt, Vec<ChatMessage>, Index) {
+        let mut index = Index::default();
+        let messages = index.rebuild(&journal.active_path());
+        let (prompt, history) = Self::restore_messages(messages.into_iter().map(|(_, m)| m));
+        (prompt, history, index)
+    }
+
+    pub(super) fn result_reference(
+        &mut self,
+        call: &ToolCall,
+        record: &mut Value,
+    ) -> Option<String> {
+        if !matches!(call.name.as_str(), "write" | "edit")
+            && record["message"]["details"]["filoDedup"] != true
+        {
+            return None;
+        }
+        let id = filo_session::entry_id();
+        record["id"] = json!(id);
+        let args = if matches!(call.name.as_str(), "write" | "edit") {
+            Value::Null
+        } else {
+            Value::Object(call.arguments.clone())
+        };
+        self.results
+            .observe(&id, &args, &record["message"])
+            .map(|reference| reference.text)
     }
 
     fn restore_messages(messages: impl IntoIterator<Item = Value>) -> (Prompt, Vec<ChatMessage>) {
@@ -290,14 +386,7 @@ impl Conversation {
         default_prompt: bool,
     ) -> io::Result<(Vec<ChatMessage>, Vec<ChatMessage>)> {
         let (prompt, history) = Self::restore_messages(project(&journal.path(Some(leaf))?));
-        let prompts = prompt
-            .text
-            .iter()
-            .filter(|_| default_prompt)
-            .chain(prompt.sections.values())
-            .cloned()
-            .map(ChatMessage::System)
-            .collect();
+        let prompts = Prompt::render(&prompt.text, &prompt.sections, default_prompt);
         Ok((prompts, history))
     }
 
@@ -313,9 +402,10 @@ impl Conversation {
     }
 
     pub(super) fn reload(&mut self) {
-        let (prompt, history) = Self::restore(self.journal());
+        let (prompt, history, results) = Self::restore(self.journal());
         self.prompt = prompt;
         self.history = history;
+        self.results = results;
     }
 
     pub(super) fn prefix(&self, keep: &str) -> Vec<ChatMessage> {
@@ -337,12 +427,7 @@ impl Conversation {
             (&self.prompt.text, &self.prompt.sections),
             |(text, sections)| (text, sections),
         );
-        text.iter()
-            .filter(|_| default_prompt)
-            .chain(sections.values())
-            .cloned()
-            .map(ChatMessage::System)
-            .collect()
+        Prompt::render(text, sections, default_prompt)
     }
 
     fn checkpoint(&self) -> Value {
@@ -357,25 +442,34 @@ impl Conversation {
         &mut self,
         keep: &str,
         summary: &str,
+        details: Value,
         tokens: usize,
-        usage: Vec<Value>,
+        additional: Vec<Value>,
     ) -> io::Result<()> {
         let mut records = vec![json!({
             "type":"compaction","firstKeptEntryId":keep,"summary":summary,
-            "tokensBefore":tokens,"systemMessage":self.checkpoint(),
+            "tokensBefore":tokens,"systemMessage":self.checkpoint(),"details":details,
         })];
-        records.extend(usage);
+        records.extend(additional);
         self.append(records).await?;
         self.reload();
         Ok(())
     }
 
-    pub(super) fn temporary_compaction(&self, keep: &str, summary: &str) -> Vec<ChatMessage> {
-        let path = self.journal().active_path();
-        let marker = json!({"type":"compaction","firstKeptEntryId":keep,"summary":summary});
-        let mut projected = path;
-        projected.push(&marker);
-        Self::restore_messages(project(&projected)).1
+    pub(super) fn preview(
+        &self,
+        checkpoint: Option<(&str, &str)>,
+        edits: &[Value],
+    ) -> Vec<ChatMessage> {
+        let mut path = self.journal().active_path();
+        let marker = checkpoint.map(|(keep, summary)| {
+            json!({
+                "type":"compaction","firstKeptEntryId":keep,"summary":summary
+            })
+        });
+        path.extend(marker.as_ref());
+        path.extend(edits);
+        Self::restore_messages(project(&path)).1
     }
 
     pub(super) async fn compact(
@@ -384,6 +478,7 @@ impl Conversation {
         summary: &str,
         estimated_tokens: usize,
         recorded_usage: Option<Value>,
+        budget: usize,
     ) -> io::Result<bool> {
         if let Some(session) = &self.session {
             let path = session.journal().active_path();
@@ -392,39 +487,102 @@ impl Conversation {
                 .rev()
                 .find(|entry| entry["message"]["role"] == "user")
                 .and_then(|entry| entry["id"].as_str())
+                .map(str::to_owned)
             else {
                 return Ok(false);
             };
-            let record = json!({
-                "type":"compaction","firstKeptEntryId":first_kept,"summary":summary,
-                "tokensBefore":estimated_tokens,"systemMessage":self.checkpoint(),
-            });
-            let mut entries = vec![record];
-            entries.extend(recorded_usage);
-            self.append(entries).await?;
+            let Some((guarded, details)) =
+                super::compaction::fallback(&path, &first_kept, summary, budget)
+            else {
+                return Ok(false);
+            };
+            self.commit_compaction(
+                &first_kept,
+                &guarded,
+                details,
+                estimated_tokens,
+                recorded_usage.into_iter().collect(),
+            )
+            .await?;
+        } else {
+            self.history.splice(..split, [summary_message(summary)]);
         }
-        self.history.splice(..split, [summary_message(summary)]);
         Ok(true)
+    }
+
+    /// A user message recorded without a model reply (`thread/append`). Context sections and the
+    /// model stay as they are; the next turn's user message follows it in the history.
+    pub(super) async fn append_user(&mut self, id: &str, input: &[InputPart]) -> io::Result<()> {
+        let (content, attachments) = input_content(input)?;
+        let content = json!(content);
+        let mut entries = Vec::new();
+        if !attachments.is_empty() {
+            entries.push(json!({
+                "type":"custom","customType":ATTACHMENTS,
+                "data":{"userId":id,"parts":attachments},
+            }));
+        }
+        let mut user = message(json!({"role":"user","content":content}));
+        user["id"] = json!(id);
+        entries.push(user);
+        self.append(entries).await?;
+        self.prompt.freeze();
+        self.history.push(user_message(&content));
+        Ok(())
+    }
+
+    /// Starts answering `thread/stats` from a snapshot for the turn about to run.
+    pub(super) fn start_live(&mut self, window: Option<u64>) -> LiveStats {
+        let tokens = super::compaction::estimate(&self.history);
+        let stats = super::sessions::stats(self.journal(), Some(tokens), window);
+        *self.live.0.lock().unwrap() = Some(LiveSnapshot { window, stats });
+        self.live.clone()
+    }
+
+    pub(super) fn stop_live(&self) {
+        *self.live.0.lock().unwrap() = None;
+    }
+
+    pub(super) async fn append_notice(&mut self, text: String) -> io::Result<()> {
+        self.append(vec![json!({
+            "type":"custom_message","customType":HIDDEN,"content":text,"display":false,
+        })])
+        .await?;
+        append_hidden(self.history.last_mut(), &text);
+        Ok(())
     }
 
     pub(super) async fn append(&mut self, entries: Vec<Value>) -> io::Result<()> {
         if entries.is_empty() {
             return Ok(());
         }
+        let live = self.live.window();
+        let snapshot = move |session: &Session| {
+            live.map(|window| super::sessions::stats(session.journal(), None, window))
+        };
         if let Some(mut session) = self.session.take() {
             if !session.is_persistent() {
                 let result = session.append(entries);
+                if result.is_ok()
+                    && let Some(stats) = snapshot(&session)
+                {
+                    self.live.refresh(stats);
+                }
                 self.session = Some(session);
                 return result;
             }
-            let (session, result) = tokio::task::spawn_blocking(move || {
+            let (session, result, stats) = tokio::task::spawn_blocking(move || {
                 let result = session.append(entries);
-                (session, result)
+                let stats = result.is_ok().then(|| snapshot(&session)).flatten();
+                (session, result, stats)
             })
             .await
             .map_err(|failure| io::Error::other(SaveFailure(failure.into())))?;
             self.session = Some(session);
             result.map_err(|failure| io::Error::other(SaveFailure(failure)))?;
+            if let Some(stats) = stats {
+                self.live.refresh(stats);
+            }
         }
         Ok(())
     }
@@ -689,6 +847,9 @@ impl ResponseRecord<'_> {
             "thinkingLevel":level_name(self.thinking),
             "content":content,"stopReason":self.reason,"usage":usage_value(self.usage, self.rates),
         });
+        if self.usage.is_some_and(|u| u.cached_input_tokens.is_none()) {
+            response["usage"]["cacheReadReported"] = json!(false);
+        }
         if let Some(error) = self.error {
             response["errorMessage"] = json!(error);
         }
@@ -760,7 +921,7 @@ fn text_only(content: &Value) -> Option<String> {
 
 fn append_hidden(message: Option<&mut ChatMessage>, hidden: &str) {
     match message {
-        Some(ChatMessage::User(previous)) => {
+        Some(ChatMessage::User(previous) | ChatMessage::Tool { text: previous, .. }) => {
             previous.push_str("\n\n");
             previous.push_str(hidden);
         }
@@ -842,6 +1003,49 @@ fn calls(content: &Value) -> Vec<ToolCall> {
         .collect()
 }
 
+fn read_path<'a>(call: &'a ToolCall, result: &ChatMessage) -> Option<&'a str> {
+    if call.name == "read"
+        && let ChatMessage::Tool {
+            call_id,
+            is_error: false,
+            images,
+            ..
+        } = result
+        && call_id == &call.id
+        && images.is_empty()
+    {
+        return call.arguments.get("path")?.as_str();
+    }
+    None
+}
+
+// Apply after deduplication and pairing, only to the model's copy. Use the path
+// the model supplied rather than disclosing a resolved path or symlink target.
+pub(super) fn label_read_batch(messages: &mut [ChatMessage]) {
+    let Some((ChatMessage::Assistant { tool_calls, .. }, results)) = messages.split_first_mut()
+    else {
+        return;
+    };
+    let mut paths = tool_calls
+        .iter()
+        .zip(results.iter())
+        .filter_map(|(call, result)| read_path(call, result));
+    let Some(first) = paths.next() else { return };
+    if !paths.any(|path| path != first) {
+        return;
+    }
+    for (call, result) in tool_calls.iter().zip(results) {
+        if let Some(path) = read_path(call, result)
+            && let ChatMessage::Tool { text, .. } = result
+        {
+            let start = path.ceil_char_boundary(path.len().saturating_sub(160));
+            let prefix = if start == 0 { "" } else { "…" };
+            let name = path[start..].escape_debug().to_string().replace(']', "\\]");
+            text.insert_str(0, &format!("[{prefix}{name}]\n"));
+        }
+    }
+}
+
 fn complete_pairs(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
     let mut messages = messages.into_iter().peekable();
     let mut paired = Vec::new();
@@ -852,6 +1056,7 @@ fn complete_pairs(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
                     .iter()
                     .map(|call| call.id.clone())
                     .collect::<Vec<_>>();
+                let start = paired.len();
                 paired.push(entry);
                 let mut by_call = BTreeMap::new();
                 while matches!(messages.peek(), Some(ChatMessage::Tool { .. })) {
@@ -871,6 +1076,7 @@ fn complete_pairs(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
                             is_error: true,
                         })
                 }));
+                label_read_batch(&mut paired[start..]);
             }
             ChatMessage::Tool { .. } => (),
             _ => paired.push(entry),
@@ -977,13 +1183,19 @@ pub(super) fn context_stats(
     live_tokens: Option<usize>,
     window: Option<u64>,
 ) -> Value {
-    let messages = project(&journal.active_path());
+    let path = journal.active_path();
+    let messages = project(&path);
     let composition = composition(&messages);
     let tokens = live_tokens.unwrap_or_else(|| {
         let (_, history) = Conversation::restore_messages(messages);
         super::compaction::estimate(&history)
     });
-    json!({"estimatedInputTokens":tokens, "window":window,"composition":composition})
+    let mut stats =
+        json!({"estimatedInputTokens":tokens, "window":window,"composition":composition});
+    if let Some(metrics) = super::compaction::last_compaction(&path) {
+        stats["lastCompaction"] = metrics;
+    }
+    stats
 }
 
 // Only the user-facing transcript and offline viewer join these parts back in.
@@ -1121,6 +1333,96 @@ pub(super) fn read_result(journal: &Journal, include_items: bool) -> ThreadReadR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restored_batch_sources_follow_call_ids_without_changing_the_original_text() {
+        let read = |id: &str, path: &str| {
+            json!({"type":"toolCall","id":id,
+            "name":"read","arguments":{"path":path}})
+        };
+        let result = |id: &str, text: &str, failed: bool| {
+            json!({
+                "role":"toolResult","toolName":"read","toolCallId":id,
+                "content":[{"type":"text","text":text}],"isError":failed
+            })
+        };
+        let (_, history) = Conversation::restore_messages([
+            json!({"role":"assistant","content":[read("a","left/x"),read("b","right/x"),
+                 read("c","gone"),read("d","strange\nname")]}),
+            result("b", "2", false),
+            result("c", "denied", true),
+            result("d", "3", false),
+            result("a", "1", false),
+            json!({"role":"assistant","content":[read("a","only"),read("b","only")]}),
+            result("a", "[only]\noriginal", false),
+            result("b", "again", false),
+        ]);
+        let text = history
+            .iter()
+            .filter_map(|m| match m {
+                ChatMessage::Tool { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            text,
+            [
+                "[left/x]\n1",
+                "[right/x]\n2",
+                "denied",
+                "[strange\\nname]\n3",
+                "[only]\noriginal",
+                "again"
+            ]
+        );
+    }
+
+    #[test]
+    fn base_prompt_separates_the_directory_from_stable_content() {
+        let prompt = Prompt::default();
+        let sections = BTreeMap::from([
+            ("host-tools".into(), "tools".into()),
+            ("role".into(), "lead".into()),
+            ("project-map".into(), "project".into()),
+            ("date".into(), "today".into()),
+        ]);
+        let patch = prompt.update(true, Path::new("sample"), sections.clone(), &[]);
+        assert!(
+            !patch["message"]["sections"][BASE]
+                .as_str()
+                .unwrap()
+                .contains("sample")
+        );
+        assert_eq!(
+            patch["message"]["sections"]["filo.cwd"],
+            "Working directory: sample"
+        );
+        let no_base = prompt.update(false, Path::new("sample"), sections, &[]);
+        assert!(no_base["message"]["sections"].get("filo.cwd").is_none());
+        assert!(no_base["message"]["sections"].get(BASE).is_none());
+    }
+
+    #[test]
+    fn a_section_back_at_its_system_prompt_value_is_still_announced() {
+        let role = |value: &str| json!({"message":{"sections":{"filo.context.role":value}}});
+        let mut prompt = Prompt::default();
+        prompt.apply(&role("lead")["message"]);
+        prompt.freeze();
+
+        let direct = role("direct");
+        let notice = prompt.update_notice(&direct).unwrap();
+        assert!(notice.contains(r#""filo.context.role":"direct""#));
+        prompt.apply(&direct["message"]);
+
+        // Back to the system prompt's value: an empty notice replaces the one that said "direct".
+        let lead = role("lead");
+        let notice = prompt.update_notice(&lead).unwrap();
+        assert!(notice.contains("Sections not listed are as in the system prompt."));
+        assert!(notice.contains("\n{}\n"));
+        prompt.apply(&lead["message"]);
+
+        assert!(prompt.update_notice(&Value::Null).is_none());
+    }
 
     #[test]
     fn display_only_images_stay_out_of_model_history() {

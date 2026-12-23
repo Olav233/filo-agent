@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Write};
 
-use super::{Session, close_session, connect_profile, detect};
+use super::{Launch, Session, close_session, connect_profile, detect};
 #[cfg(unix)]
 type Channel = std::os::unix::net::UnixStream;
 #[cfg(windows)]
@@ -71,7 +71,9 @@ pub fn run_shared() -> io::Result<()> {
 fn test_shell(path: Option<std::path::PathBuf>) -> io::Result<std::path::PathBuf> {
     path.and_then(|p| p.canonicalize().ok())
         .filter(|p| {
-            p.is_file() && p.file_name().is_some_and(|name| name == "chrome-headless-shell")
+            p.is_file()
+                && p.file_name()
+                    .is_some_and(|name| name == "chrome-headless-shell")
         })
         .ok_or_else(|| {
             io::Error::other("请将 FILO_TEST_HEADLESS_SHELL 指向独立的 chrome-headless-shell。")
@@ -116,7 +118,8 @@ pub fn run_standalone(headless: bool) -> io::Result<()> {
                     result = async {
                         if session.is_none() {
                             session = Some(
-                                connect_profile(profile.path().into(), executable.clone(), headless).await?,
+                                connect_profile(profile.path().into(), executable.clone(),
+                                    if headless { Launch::Headless } else { Launch::Background }).await?,
                             );
                         }
                         session.as_mut().unwrap().call(&owner, tool, args).await

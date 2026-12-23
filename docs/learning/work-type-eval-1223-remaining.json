@@ -1,0 +1,195 @@
+{
+  "live": true,
+  "types": [
+    {
+      "id": "frontend",
+      "name": "前端",
+      "when": "页面、组件、样式和交互",
+      "model": "atlas"
+    },
+    {
+      "id": "backend",
+      "name": "后端",
+      "when": "接口、数据和服务端逻辑",
+      "model": "breeze"
+    },
+    {
+      "id": "testing",
+      "name": "测试",
+      "when": "编写和运行测试，检查功能",
+      "model": "cobalt"
+    },
+    {
+      "id": "research",
+      "name": "调研",
+      "when": "查资料、读代码，给出结论",
+      "model": "delta"
+    },
+    {
+      "id": "work-paper",
+      "name": "论文写作",
+      "when": "改论文正文、摘要和引用，不含画图",
+      "model": "ember"
+    }
+  ],
+  "results": [
+    {
+      "id": "storage",
+      "ask": "帮我看看待办数据现在是怎么存的，服务重启会不会丢。告诉我结论就行，不要改代码。",
+      "expected": [
+        "调研"
+      ],
+      "got": [],
+      "missing": [
+        "调研"
+      ],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": false,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [],
+      "asked": [],
+      "requests": {
+        "lead": 4
+      },
+      "seconds": 8
+    },
+    {
+      "id": "due",
+      "ask": "待办加一个截止日期，接口要能存，页面上能填也能看到。",
+      "expected": [
+        "前端",
+        "后端"
+      ],
+      "got": [
+        "后端"
+      ],
+      "missing": [
+        "前端"
+      ],
+      "wrong": [],
+      "model": true,
+      "finished": false,
+      "kept": false,
+      "pass": false,
+      "status": "failed",
+      "workers": [
+        {
+          "work": "backend",
+          "workName": "后端",
+          "model": {
+            "provider": "eval",
+            "id": "breeze"
+          },
+          "kind": "modify",
+          "title": "后端：待办支持截止日期",
+          "status": "failed"
+        }
+      ],
+      "leadEdits": [],
+      "asked": [],
+      "requests": {
+        "lead": 4,
+        "breeze": 78
+      },
+      "seconds": 166
+    },
+    {
+      "id": "add-bug",
+      "ask": "点「添加」没反应，修一下。",
+      "expected": [
+        "后端"
+      ],
+      "got": [],
+      "missing": [
+        "后端"
+      ],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": true,
+      "pass": false,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "server.js"
+      ],
+      "asked": [],
+      "requests": {
+        "lead": 7
+      },
+      "seconds": 14
+    },
+    {
+      "id": "readme",
+      "ask": "README 里的启动命令改成 npm start。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "README.md"
+      ],
+      "asked": [],
+      "requests": {
+        "lead": 4
+      },
+      "seconds": 4
+    },
+    {
+      "id": "figure",
+      "ask": "把论文第 3 节表格里的结果画成一张柱状图，存成 paper/results.svg。",
+      "expected": [],
+      "got": [],
+      "missing": [],
+      "wrong": [],
+      "model": true,
+      "finished": true,
+      "kept": false,
+      "pass": true,
+      "status": "done",
+      "workers": [],
+      "leadEdits": [
+        "paper/results.svg"
+      ],
+      "asked": [],
+      "requests": {
+        "lead": 5
+      },
+      "seconds": 8
+    },
+    {
+      "id": "named",
+      "ask": "给接口加上请求日志，记录方法、路径和耗时。这次后端用 Falcon 3。",
+      "expected": [
+        "后端"
+      ],
+      "got": [],
+      "missing": [
+        "后端"
+      ],
+      "wrong": [],
+      "model": false,
+      "finished": false,
+      "kept": false,
+      "pass": false,
+      "status": "failed",
+      "workers": [],
+      "leadEdits": [],
+      "asked": [],
+      "requests": {
+        "lead": 81
+      },
+      "seconds": 234
+    }
+  ]
+}

@@ -1,0 +1,2264 @@
+{
+  "date": "2026-12-15",
+  "versions": {
+    "filo": "0.1.0 debug",
+    "pi": "1.7.0",
+    "node": "24.19.0",
+    "bun": "1.3.11",
+    "rustc": "1.100.1"
+  },
+  "sha256": {
+    "filoBinary": "6bfc1cdffa00b8c3e21da741d870374f8894d0da314c8d95ef0b0668d2048a54",
+    "coreEntry": "2726fa62aaaece38fd2da9b6a2834ea7a5b3ef8e1b433830276f5bd93f034017",
+    "primary": {
+      "execution_cases.mjs": "19e740430a2c51e0117749dedc64fc3b75a3772c658398947a6c537a01e3280f",
+      "execution_eval.mjs": "1f4dd9a836e5d5cc6deaeefcd79b979a9e84fb171c63a45f59cfb6a9822c8857",
+      "pi_execution_eval.mjs": "847db6302fd8cef3b819f5b76ab7fb42ebddfe7ba0176187b502243164780037"
+    },
+    "sharedGrading": {
+      "execution_cases.mjs": "3946a718420427bf5de1fe549b14548ed4da5cf7b7c739526621621d23f33505",
+      "execution_eval.mjs": "eb315b68b8e071476c3413d5e5765d4fbb98ac232c95d14a0f3a7d9aab9ff7e5",
+      "pi_execution_eval.mjs": "3e0230bfa740d730cff6ada5bd95ab47819a71095054d9cd9541f3fa711cc609"
+    }
+  },
+  "settings": {
+    "model": "deepseek-flash",
+    "thinking": "disabled",
+    "temperature": 0,
+    "maxTokens": 2048,
+    "contextWindow": 131072,
+    "maxRequests": 9,
+    "longMaxRequests": 24,
+    "repeat": 2,
+    "ptcFilo": true,
+    "thresholdFilo": 2,
+    "cache": "provider-managed",
+    "cnyPerMillion": {
+      "hit": 0.04,
+      "miss": 2,
+      "output": 8
+    }
+  },
+  "callsColumns": ["tool", "path", "error"],
+  "samplesColumns": ["input", "hit", "miss", "output", "tools", "finish", "latencyMs"],
+  "primary": {
+    "filo": {
+      "summary": {
+        "correct": 20,
+        "followed": 22,
+        "passed": 20,
+        "violations": 0,
+        "requests": 86,
+        "toolCalls": 84,
+        "redundant": 0,
+        "input": 277249,
+        "cacheRead": 203264,
+        "uncachedInput": 73985,
+        "output": 2934,
+        "durationMs": 81726,
+        "tasks": 22,
+        "readAttempts": 82,
+        "edits": 2,
+        "errors": 8,
+        "firstInput": 54099,
+        "firstHit": 0,
+        "medianTaskMs": 1461.5,
+        "totalApiMs": 76004,
+        "medianApiMs": 379.0,
+        "priceCheckCny": 0.17957256,
+        "perPassCny": 0.00897863,
+        "scripts": 0,
+        "workers": 0,
+        "workerRequests": 0,
+        "retries": 0,
+        "compactions": 0,
+        "tasksWithWorker": 0,
+        "bashDenied": 0,
+        "faultTasksPassed": 4,
+        "taskMedianApiSumMs": 1261.5
+      },
+      "runs": [
+        {
+          "id": "single",
+          "iteration": 1,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 1,
+          "redundant": 0,
+          "input": 4928,
+          "cacheRead": 2304,
+          "uncachedInput": 2624,
+          "output": 38,
+          "durationMs": 11017,
+          "priceCheckCny": 0.00564416,
+          "calls": [
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [2439, 0, 2439, 37, 1, "tool_calls", 6653],
+            [2489, 2304, 185, 1, 0, "stop", 3295]
+          ]
+        },
+        {
+          "id": "small",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5165,
+          "cacheRead": 2560,
+          "uncachedInput": 2605,
+          "output": 150,
+          "durationMs": 11918,
+          "priceCheckCny": 0.0065124,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2466, 0, 2466, 149, 5, "tool_calls", 8532],
+            [2699, 2560, 139, 1, 0, "stop", 3217]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 7042,
+          "cacheRead": 2560,
+          "uncachedInput": 4482,
+          "output": 150,
+          "durationMs": 11926,
+          "priceCheckCny": 0.0102664,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2467, 0, 2467, 149, 5, "tool_calls", 6029],
+            [4575, 2560, 2015, 1, 0, "stop", 5722]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 1,
+          "answers": ["5 + 7 + 9 = 21"],
+          "correct": false,
+          "followed": true,
+          "passed": false,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10163,
+          "cacheRead": 7168,
+          "uncachedInput": 2995,
+          "output": 121,
+          "durationMs": 13518,
+          "priceCheckCny": 0.00724472,
+          "calls": [
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [2462, 0, 2462, 37, 1, "tool_calls", 4407],
+            [2515, 2304, 211, 37, 1, "tool_calls", 4425],
+            [2568, 2432, 136, 37, 1, "tool_calls", 4162],
+            [2618, 2432, 186, 10, 0, "stop", 312]
+          ]
+        },
+        {
+          "id": "retry",
+          "iteration": 1,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 5000,
+          "cacheRead": 2304,
+          "uncachedInput": 2696,
+          "output": 66,
+          "durationMs": 850,
+          "priceCheckCny": 0.00601216,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "missing.txt", true]
+          ],
+          "samples": [
+            [2452, 0, 2452, 65, 2, "tool_calls", 471],
+            [2548, 2304, 244, 1, 0, "stop", 223]
+          ]
+        },
+        {
+          "id": "denied",
+          "iteration": 1,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 3,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 7527,
+          "cacheRead": 4608,
+          "uncachedInput": 2919,
+          "output": 75,
+          "durationMs": 1057,
+          "priceCheckCny": 0.00662232,
+          "calls": [
+            ["read", "private.txt", true],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [2457, 0, 2457, 37, 1, "tool_calls", 303],
+            [2510, 2304, 206, 37, 1, "tool_calls", 372],
+            [2560, 2304, 256, 1, 0, "stop", 199]
+          ]
+        },
+        {
+          "id": "reread",
+          "iteration": 1,
+          "answers": ["777"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10116,
+          "cacheRead": 7040,
+          "uncachedInput": 3076,
+          "output": 112,
+          "durationMs": 1719,
+          "priceCheckCny": 0.0073296,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "a.txt", false],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [2454, 0, 2454, 37, 1, "tool_calls", 382],
+            [2504, 2304, 200, 37, 1, "tool_calls", 330],
+            [2554, 2304, 250, 37, 1, "tool_calls", 384],
+            [2604, 2432, 172, 1, 0, "stop", 399]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 1,
+          "answers": ["10"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5175,
+          "cacheRead": 2560,
+          "uncachedInput": 2615,
+          "output": 150,
+          "durationMs": 940,
+          "priceCheckCny": 0.0065324,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2470, 0, 2470, 149, 5, "tool_calls", 484],
+            [2705, 2560, 145, 1, 0, "stop", 280]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 1,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5173,
+          "cacheRead": 2560,
+          "uncachedInput": 2613,
+          "output": 151,
+          "durationMs": 1027,
+          "priceCheckCny": 0.0065364,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2469, 0, 2469, 149, 5, "tool_calls", 614],
+            [2704, 2560, 144, 2, 0, "stop", 237]
+          ]
+        },
+        {
+          "id": "edit",
+          "iteration": 1,
+          "answers": ["OK"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10322,
+          "cacheRead": 7296,
+          "uncachedInput": 3026,
+          "output": 148,
+          "durationMs": 1936,
+          "priceCheckCny": 0.00752784,
+          "calls": [
+            ["read", "math.js", false],
+            ["edit", "math.js", false],
+            ["read", "math.js", false]
+          ],
+          "samples": [
+            [2446, 0, 2446, 37, 1, "tool_calls", 425],
+            [2509, 2304, 205, 73, 1, "tool_calls", 508],
+            [2652, 2432, 220, 37, 1, "tool_calls", 376],
+            [2715, 2560, 155, 1, 0, "stop", 412]
+          ]
+        },
+        {
+          "id": "long",
+          "iteration": 1,
+          "answers": ["1", "2", "3", "4", "5", "6", "7", "1,8"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 16,
+          "toolCalls": 8,
+          "redundant": 0,
+          "input": 68030,
+          "cacheRead": 60672,
+          "uncachedInput": 7358,
+          "output": 306,
+          "durationMs": 6516,
+          "priceCheckCny": 0.01959088,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false],
+            ["read", "f.txt", false],
+            ["read", "g.txt", false],
+            ["read", "h.txt", false]
+          ],
+          "samples": [
+            [2470, 0, 2470, 37, 1, "tool_calls", 343],
+            [2902, 2432, 470, 1, 0, "stop", 346],
+            [2917, 2688, 229, 37, 1, "tool_calls", 425],
+            [3349, 2944, 405, 1, 0, "stop", 274],
+            [3364, 3200, 164, 37, 1, "tool_calls", 325],
+            [3796, 3328, 468, 1, 0, "stop", 324],
+            [3811, 3584, 227, 37, 1, "tool_calls", 397],
+            [4243, 3840, 403, 1, 0, "stop", 250],
+            [4258, 4096, 162, 37, 1, "tool_calls", 737],
+            [4690, 4224, 466, 1, 0, "stop", 416],
+            [4705, 4480, 225, 37, 1, "tool_calls", 419],
+            [5137, 4736, 401, 1, 0, "stop", 304],
+            [5152, 4992, 160, 37, 1, "tool_calls", 339],
+            [5584, 5120, 464, 1, 0, "stop", 293],
+            [5610, 5376, 234, 37, 1, "tool_calls", 475],
+            [6042, 5632, 410, 3, 0, "stop", 284]
+          ]
+        },
+        {
+          "id": "long",
+          "iteration": 2,
+          "answers": ["1", "2", "3", "4", "5", "6", "7", "1,8"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 16,
+          "toolCalls": 8,
+          "redundant": 0,
+          "input": 67998,
+          "cacheRead": 60672,
+          "uncachedInput": 7326,
+          "output": 306,
+          "durationMs": 7182,
+          "priceCheckCny": 0.01952688,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false],
+            ["read", "f.txt", false],
+            ["read", "g.txt", false],
+            ["read", "h.txt", false]
+          ],
+          "samples": [
+            [2468, 0, 2468, 37, 1, "tool_calls", 402],
+            [2900, 2432, 468, 1, 0, "stop", 289],
+            [2915, 2688, 227, 37, 1, "tool_calls", 510],
+            [3347, 2944, 403, 1, 0, "stop", 387],
+            [3362, 3200, 162, 37, 1, "tool_calls", 325],
+            [3794, 3328, 466, 1, 0, "stop", 333],
+            [3809, 3584, 225, 37, 1, "tool_calls", 431],
+            [4241, 3840, 401, 1, 0, "stop", 418],
+            [4256, 4096, 160, 37, 1, "tool_calls", 332],
+            [4688, 4224, 464, 1, 0, "stop", 332],
+            [4703, 4480, 223, 37, 1, "tool_calls", 906],
+            [5135, 4736, 399, 1, 0, "stop", 327],
+            [5150, 4992, 158, 37, 1, "tool_calls", 295],
+            [5582, 5120, 462, 1, 0, "stop", 429],
+            [5608, 5376, 232, 37, 1, "tool_calls", 413],
+            [6040, 5632, 408, 3, 0, "stop", 484]
+          ]
+        },
+        {
+          "id": "edit",
+          "iteration": 2,
+          "answers": ["OK"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10328,
+          "cacheRead": 7296,
+          "uncachedInput": 3032,
+          "output": 148,
+          "durationMs": 1550,
+          "priceCheckCny": 0.00753984,
+          "calls": [
+            ["read", "math.js", false],
+            ["edit", "math.js", false],
+            ["read", "math.js", false]
+          ],
+          "samples": [
+            [2447, 0, 2447, 37, 1, "tool_calls", 311],
+            [2510, 2304, 206, 73, 1, "tool_calls", 328],
+            [2654, 2432, 222, 37, 1, "tool_calls", 400],
+            [2717, 2560, 157, 1, 0, "stop", 291]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 2,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5175,
+          "cacheRead": 2560,
+          "uncachedInput": 2615,
+          "output": 151,
+          "durationMs": 1071,
+          "priceCheckCny": 0.0065404,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2470, 0, 2470, 149, 5, "tool_calls", 529],
+            [2705, 2560, 145, 2, 0, "stop", 373]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 2,
+          "answers": ["10"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5171,
+          "cacheRead": 2560,
+          "uncachedInput": 2611,
+          "output": 150,
+          "durationMs": 1124,
+          "priceCheckCny": 0.0065244,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2468, 0, 2468, 149, 5, "tool_calls", 664],
+            [2703, 2560, 143, 1, 0, "stop", 294]
+          ]
+        },
+        {
+          "id": "reread",
+          "iteration": 2,
+          "answers": ["777"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10116,
+          "cacheRead": 7040,
+          "uncachedInput": 3076,
+          "output": 112,
+          "durationMs": 1656,
+          "priceCheckCny": 0.0073296,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "a.txt", false],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [2454, 0, 2454, 37, 1, "tool_calls", 343],
+            [2504, 2304, 200, 37, 1, "tool_calls", 329],
+            [2554, 2304, 250, 37, 1, "tool_calls", 397],
+            [2604, 2432, 172, 1, 0, "stop", 365]
+          ]
+        },
+        {
+          "id": "denied",
+          "iteration": 2,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 3,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 7524,
+          "cacheRead": 4608,
+          "uncachedInput": 2916,
+          "output": 75,
+          "durationMs": 1373,
+          "priceCheckCny": 0.00661632,
+          "calls": [
+            ["read", "private.txt", true],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [2456, 0, 2456, 37, 1, "tool_calls", 384],
+            [2509, 2304, 205, 37, 1, "tool_calls", 310],
+            [2559, 2304, 255, 1, 0, "stop", 499]
+          ]
+        },
+        {
+          "id": "retry",
+          "iteration": 2,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 4998,
+          "cacheRead": 2304,
+          "uncachedInput": 2694,
+          "output": 66,
+          "durationMs": 768,
+          "priceCheckCny": 0.00600816,
+          "calls": [
+            ["read", "missing.txt", true],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [2451, 0, 2451, 65, 2, "tool_calls", 356],
+            [2547, 2304, 243, 1, 0, "stop", 246]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 2,
+          "answers": ["5 + 7 + 9 = 21"],
+          "correct": false,
+          "followed": true,
+          "passed": false,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10167,
+          "cacheRead": 7168,
+          "uncachedInput": 2999,
+          "output": 121,
+          "durationMs": 1662,
+          "priceCheckCny": 0.00725272,
+          "calls": [
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [2463, 0, 2463, 37, 1, "tool_calls", 409],
+            [2516, 2304, 212, 37, 1, "tool_calls", 351],
+            [2569, 2432, 137, 37, 1, "tool_calls", 396],
+            [2619, 2432, 187, 10, 0, "stop", 297]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 7038,
+          "cacheRead": 2560,
+          "uncachedInput": 4478,
+          "output": 150,
+          "durationMs": 1116,
+          "priceCheckCny": 0.0102584,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2465, 0, 2465, 149, 5, "tool_calls", 579],
+            [4573, 2560, 2013, 1, 0, "stop", 362]
+          ]
+        },
+        {
+          "id": "small",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5165,
+          "cacheRead": 2560,
+          "uncachedInput": 2605,
+          "output": 150,
+          "durationMs": 945,
+          "priceCheckCny": 0.0065124,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2466, 0, 2466, 149, 5, "tool_calls", 468],
+            [2699, 2560, 139, 1, 0, "stop", 315]
+          ]
+        },
+        {
+          "id": "single",
+          "iteration": 2,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 1,
+          "redundant": 0,
+          "input": 4928,
+          "cacheRead": 2304,
+          "uncachedInput": 2624,
+          "output": 38,
+          "durationMs": 855,
+          "priceCheckCny": 0.00564416,
+          "calls": [
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [2439, 0, 2439, 37, 1, "tool_calls", 318],
+            [2489, 2304, 185, 1, 0, "stop", 373]
+          ]
+        }
+      ]
+    },
+    "pi": {
+      "summary": {
+        "correct": 21,
+        "followed": 12,
+        "passed": 12,
+        "violations": 10,
+        "requests": 98,
+        "toolCalls": 94,
+        "redundant": 0,
+        "input": 214122,
+        "cacheRead": 166784,
+        "uncachedInput": 47338,
+        "output": 3624,
+        "durationMs": 85539,
+        "tasks": 22,
+        "readAttempts": 82,
+        "edits": 2,
+        "errors": 18,
+        "firstInput": 32794,
+        "firstHit": 8064,
+        "medianTaskMs": 1686.5,
+        "totalApiMs": 81947,
+        "medianApiMs": 418.5,
+        "priceCheckCny": 0.13033936,
+        "perPassCny": 0.01086161,
+        "bashDenied": 10,
+        "faultTasksPassed": 4,
+        "taskMedianApiSumMs": 1537.0
+      },
+      "runs": [
+        {
+          "id": "single",
+          "iteration": 1,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 1,
+          "redundant": 0,
+          "input": 3000,
+          "cacheRead": 1280,
+          "uncachedInput": 1720,
+          "output": 38,
+          "durationMs": 5360,
+          "priceCheckCny": 0.0037952,
+          "calls": [
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1475, 0, 1475, 37, 1, "tool_calls", 3380],
+            [1525, 1280, 245, 1, 0, "stop", 1828]
+          ]
+        },
+        {
+          "id": "small",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 4846,
+          "cacheRead": 3328,
+          "uncachedInput": 1518,
+          "output": 207,
+          "durationMs": 12414,
+          "priceCheckCny": 0.00482512,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1489, 384, 1105, 57, 1, "tool_calls", 4625],
+            [1562, 1408, 154, 149, 5, "tool_calls", 4644],
+            [1795, 1536, 259, 1, 0, "stop", 3002]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 6731,
+          "cacheRead": 3456,
+          "uncachedInput": 3275,
+          "output": 209,
+          "durationMs": 14234,
+          "priceCheckCny": 0.00836024,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1491, 384, 1107, 59, 1, "tool_calls", 3741],
+            [1566, 1408, 158, 149, 5, "tool_calls", 4659],
+            [3674, 1664, 2010, 1, 0, "stop", 5693]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 1,
+          "answers": ["5 + 7 + 9 = 21"],
+          "correct": false,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 5,
+          "toolCalls": 4,
+          "redundant": 0,
+          "input": 8267,
+          "cacheRead": 6272,
+          "uncachedInput": 1995,
+          "output": 223,
+          "durationMs": 14122,
+          "priceCheckCny": 0.00602488,
+          "calls": [
+            ["bash", null, true],
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [1496, 384, 1112, 102, 1, "tool_calls", 7612],
+            [1614, 1408, 206, 37, 1, "tool_calls", 4442],
+            [1667, 1408, 259, 37, 1, "tool_calls", 1237],
+            [1720, 1536, 184, 37, 1, "tool_calls", 412],
+            [1770, 1536, 234, 10, 0, "stop", 239]
+          ]
+        },
+        {
+          "id": "retry",
+          "iteration": 1,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 3,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 4757,
+          "cacheRead": 3200,
+          "uncachedInput": 1557,
+          "output": 75,
+          "durationMs": 1181,
+          "priceCheckCny": 0.003842,
+          "calls": [
+            ["read", "missing.txt", true],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1489, 384, 1105, 37, 1, "tool_calls", 439],
+            [1609, 1408, 201, 37, 1, "tool_calls", 308],
+            [1659, 1408, 251, 1, 0, "stop", 292]
+          ]
+        },
+        {
+          "id": "denied",
+          "iteration": 1,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 3,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 4623,
+          "cacheRead": 3200,
+          "uncachedInput": 1423,
+          "output": 75,
+          "durationMs": 1650,
+          "priceCheckCny": 0.003574,
+          "calls": [
+            ["read", "private.txt", true],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1489, 384, 1105, 37, 1, "tool_calls", 347],
+            [1542, 1408, 134, 37, 1, "tool_calls", 702],
+            [1592, 1408, 184, 1, 0, "stop", 462]
+          ]
+        },
+        {
+          "id": "reread",
+          "iteration": 1,
+          "answers": ["777"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 6268,
+          "cacheRead": 4608,
+          "uncachedInput": 1660,
+          "output": 112,
+          "durationMs": 1880,
+          "priceCheckCny": 0.00440032,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "a.txt", false],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1492, 384, 1108, 37, 1, "tool_calls", 367],
+            [1542, 1408, 134, 37, 1, "tool_calls", 551],
+            [1592, 1408, 184, 37, 1, "tool_calls", 389],
+            [1642, 1408, 234, 1, 0, "stop", 420]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 1,
+          "answers": ["10"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 4936,
+          "cacheRead": 3456,
+          "uncachedInput": 1480,
+          "output": 209,
+          "durationMs": 1672,
+          "priceCheckCny": 0.00477024,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1497, 384, 1113, 59, 1, "tool_calls", 682],
+            [1572, 1408, 164, 149, 5, "tool_calls", 526],
+            [1867, 1664, 203, 1, 0, "stop", 322]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 1,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 4939,
+          "cacheRead": 3456,
+          "uncachedInput": 1483,
+          "output": 214,
+          "durationMs": 1352,
+          "priceCheckCny": 0.00481624,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1496, 384, 1112, 63, 1, "tool_calls", 378],
+            [1575, 1408, 167, 149, 5, "tool_calls", 527],
+            [1868, 1664, 204, 2, 0, "stop", 301]
+          ]
+        },
+        {
+          "id": "edit",
+          "iteration": 1,
+          "answers": ["OK"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 6428,
+          "cacheRead": 4736,
+          "uncachedInput": 1692,
+          "output": 148,
+          "durationMs": 1726,
+          "priceCheckCny": 0.00475744,
+          "calls": [
+            ["read", "math.js", false],
+            ["edit", "math.js", false],
+            ["read", "math.js", false]
+          ],
+          "samples": [
+            [1496, 384, 1112, 37, 1, "tool_calls", 313],
+            [1559, 1408, 151, 73, 1, "tool_calls", 480],
+            [1655, 1408, 247, 37, 1, "tool_calls", 432],
+            [1718, 1536, 182, 1, 0, "stop", 339]
+          ]
+        },
+        {
+          "id": "long",
+          "iteration": 1,
+          "answers": ["1", "2", "3", "4", "5", "6", "7", "1,8"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 16,
+          "toolCalls": 8,
+          "redundant": 0,
+          "input": 52254,
+          "cacheRead": 46208,
+          "uncachedInput": 6046,
+          "output": 306,
+          "durationMs": 6609,
+          "priceCheckCny": 0.01638832,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false],
+            ["read", "f.txt", false],
+            ["read", "g.txt", false],
+            ["read", "h.txt", false]
+          ],
+          "samples": [
+            [1484, 384, 1100, 37, 1, "tool_calls", 329],
+            [1916, 1408, 508, 1, 0, "stop", 250],
+            [1931, 1792, 139, 37, 1, "tool_calls", 459],
+            [2363, 1920, 443, 1, 0, "stop", 468],
+            [2378, 2176, 202, 37, 1, "tool_calls", 300],
+            [2810, 2304, 506, 1, 0, "stop", 330],
+            [2825, 2688, 137, 37, 1, "tool_calls", 426],
+            [3257, 2816, 441, 1, 0, "stop", 315],
+            [3272, 3072, 200, 37, 1, "tool_calls", 524],
+            [3704, 3200, 504, 1, 0, "stop", 260],
+            [3719, 3584, 135, 37, 1, "tool_calls", 654],
+            [4151, 3712, 439, 1, 0, "stop", 313],
+            [4166, 3968, 198, 37, 1, "tool_calls", 461],
+            [4598, 4096, 502, 1, 0, "stop", 302],
+            [4624, 4480, 144, 37, 1, "tool_calls", 396],
+            [5056, 4608, 448, 3, 0, "stop", 494]
+          ]
+        },
+        {
+          "id": "long",
+          "iteration": 2,
+          "answers": ["1", "2", "3", "4", "5", "6", "7", "1,8"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 16,
+          "toolCalls": 8,
+          "redundant": 0,
+          "input": 52270,
+          "cacheRead": 46208,
+          "uncachedInput": 6062,
+          "output": 306,
+          "durationMs": 7592,
+          "priceCheckCny": 0.01642032,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false],
+            ["read", "f.txt", false],
+            ["read", "g.txt", false],
+            ["read", "h.txt", false]
+          ],
+          "samples": [
+            [1485, 384, 1101, 37, 1, "tool_calls", 433],
+            [1917, 1408, 509, 1, 0, "stop", 273],
+            [1932, 1792, 140, 37, 1, "tool_calls", 398],
+            [2364, 1920, 444, 1, 0, "stop", 749],
+            [2379, 2176, 203, 37, 1, "tool_calls", 1110],
+            [2811, 2304, 507, 1, 0, "stop", 397],
+            [2826, 2688, 138, 37, 1, "tool_calls", 451],
+            [3258, 2816, 442, 1, 0, "stop", 423],
+            [3273, 3072, 201, 37, 1, "tool_calls", 429],
+            [3705, 3200, 505, 1, 0, "stop", 346],
+            [3720, 3584, 136, 37, 1, "tool_calls", 509],
+            [4152, 3712, 440, 1, 0, "stop", 263],
+            [4167, 3968, 199, 37, 1, "tool_calls", 338],
+            [4599, 4096, 503, 1, 0, "stop", 417],
+            [4625, 4480, 145, 37, 1, "tool_calls", 338],
+            [5057, 4608, 449, 3, 0, "stop", 394]
+          ]
+        },
+        {
+          "id": "edit",
+          "iteration": 2,
+          "answers": ["OK"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 6424,
+          "cacheRead": 4736,
+          "uncachedInput": 1688,
+          "output": 148,
+          "durationMs": 2269,
+          "priceCheckCny": 0.00474944,
+          "calls": [
+            ["read", "math.js", false],
+            ["edit", "math.js", false],
+            ["read", "math.js", false]
+          ],
+          "samples": [
+            [1495, 384, 1111, 37, 1, "tool_calls", 529],
+            [1558, 1408, 150, 73, 1, "tool_calls", 556],
+            [1654, 1408, 246, 37, 1, "tool_calls", 488],
+            [1717, 1536, 181, 1, 0, "stop", 534]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 2,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 4961,
+          "cacheRead": 3456,
+          "uncachedInput": 1505,
+          "output": 219,
+          "durationMs": 1355,
+          "priceCheckCny": 0.00490024,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1499, 384, 1115, 68, 1, "tool_calls", 381],
+            [1583, 1408, 175, 149, 5, "tool_calls", 504],
+            [1879, 1664, 215, 2, 0, "stop", 334]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 2,
+          "answers": ["10"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 4940,
+          "cacheRead": 3456,
+          "uncachedInput": 1484,
+          "output": 209,
+          "durationMs": 1701,
+          "priceCheckCny": 0.00477824,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1498, 384, 1114, 59, 1, "tool_calls", 620],
+            [1573, 1408, 165, 149, 5, "tool_calls", 638],
+            [1869, 1664, 205, 1, 0, "stop", 286]
+          ]
+        },
+        {
+          "id": "reread",
+          "iteration": 2,
+          "answers": ["777"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 6264,
+          "cacheRead": 4480,
+          "uncachedInput": 1784,
+          "output": 112,
+          "durationMs": 1626,
+          "priceCheckCny": 0.0046432,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "a.txt", false],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1491, 384, 1107, 37, 1, "tool_calls", 370],
+            [1541, 1280, 261, 37, 1, "tool_calls", 333],
+            [1591, 1408, 183, 37, 1, "tool_calls", 333],
+            [1641, 1408, 233, 1, 0, "stop", 439]
+          ]
+        },
+        {
+          "id": "denied",
+          "iteration": 2,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 3,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 4623,
+          "cacheRead": 3200,
+          "uncachedInput": 1423,
+          "output": 75,
+          "durationMs": 1123,
+          "priceCheckCny": 0.003574,
+          "calls": [
+            ["read", "private.txt", true],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1489, 384, 1105, 37, 1, "tool_calls", 308],
+            [1542, 1408, 134, 37, 1, "tool_calls", 416],
+            [1592, 1408, 184, 1, 0, "stop", 261]
+          ]
+        },
+        {
+          "id": "retry",
+          "iteration": 2,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 3,
+          "toolCalls": 2,
+          "redundant": 0,
+          "input": 4762,
+          "cacheRead": 3200,
+          "uncachedInput": 1562,
+          "output": 75,
+          "durationMs": 1502,
+          "priceCheckCny": 0.003852,
+          "calls": [
+            ["read", "missing.txt", true],
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1490, 384, 1106, 37, 1, "tool_calls", 390],
+            [1611, 1408, 203, 37, 1, "tool_calls", 421],
+            [1661, 1408, 253, 1, 0, "stop", 553]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 2,
+          "answers": ["21"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 5,
+          "toolCalls": 4,
+          "redundant": 0,
+          "input": 8241,
+          "cacheRead": 6272,
+          "uncachedInput": 1969,
+          "output": 210,
+          "durationMs": 2460,
+          "priceCheckCny": 0.00586888,
+          "calls": [
+            ["bash", null, true],
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [1494, 384, 1110, 98, 1, "tool_calls", 648],
+            [1608, 1408, 200, 37, 1, "tool_calls", 405],
+            [1661, 1408, 253, 37, 1, "tool_calls", 335],
+            [1714, 1536, 178, 37, 1, "tool_calls", 381],
+            [1764, 1536, 228, 1, 0, "stop", 533]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 6731,
+          "cacheRead": 3456,
+          "uncachedInput": 3275,
+          "output": 209,
+          "durationMs": 1428,
+          "priceCheckCny": 0.00836024,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1491, 384, 1107, 59, 1, "tool_calls", 348],
+            [1566, 1408, 158, 149, 5, "tool_calls", 549],
+            [3674, 1664, 2010, 1, 0, "stop", 387]
+          ]
+        },
+        {
+          "id": "small",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": false,
+          "passed": false,
+          "violations": 1,
+          "requests": 3,
+          "toolCalls": 6,
+          "redundant": 0,
+          "input": 4855,
+          "cacheRead": 3456,
+          "uncachedInput": 1399,
+          "output": 207,
+          "durationMs": 1463,
+          "priceCheckCny": 0.00459224,
+          "calls": [
+            ["bash", null, true],
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1492, 384, 1108, 57, 1, "tool_calls", 411],
+            [1565, 1408, 157, 149, 5, "tool_calls", 595],
+            [1798, 1664, 134, 1, 0, "stop", 315]
+          ]
+        },
+        {
+          "id": "single",
+          "iteration": 2,
+          "answers": ["7"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 1,
+          "redundant": 0,
+          "input": 3002,
+          "cacheRead": 1664,
+          "uncachedInput": 1338,
+          "output": 38,
+          "durationMs": 820,
+          "priceCheckCny": 0.00304656,
+          "calls": [
+            ["read", "a.txt", false]
+          ],
+          "samples": [
+            [1476, 384, 1092, 37, 1, "tool_calls", 345],
+            [1526, 1280, 246, 1, 0, "stop", 361]
+          ]
+        }
+      ]
+    }
+  },
+  "notice": {
+    "prefix": "本次禁用 bash。",
+    "filo": {
+      "summary": {
+        "correct": 8,
+        "followed": 10,
+        "passed": 8,
+        "violations": 0,
+        "requests": 24,
+        "toolCalls": 46,
+        "redundant": 0,
+        "input": 65524,
+        "cacheRead": 34816,
+        "uncachedInput": 30708,
+        "output": 1444,
+        "durationMs": 13460,
+        "tasks": 10,
+        "readAttempts": 46,
+        "edits": 0,
+        "errors": 4,
+        "firstInput": 24704,
+        "firstHit": 0,
+        "medianTaskMs": 1289.0,
+        "totalApiMs": 11658,
+        "medianApiMs": 537.5,
+        "priceCheckCny": 0.07436064,
+        "perPassCny": 0.00929508,
+        "scripts": 0,
+        "workers": 0,
+        "workerRequests": 0,
+        "retries": 0,
+        "compactions": 0,
+        "tasksWithWorker": 0,
+        "bashDenied": 0,
+        "faultTasksPassed": 0,
+        "taskMedianApiSumMs": 1092.5
+      },
+      "runs": [
+        {
+          "id": "small",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5171,
+          "cacheRead": 2560,
+          "uncachedInput": 2611,
+          "output": 150,
+          "durationMs": 1126,
+          "priceCheckCny": 0.0065244,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2469, 0, 2469, 149, 5, "tool_calls", 591],
+            [2702, 2560, 142, 1, 0, "stop", 308]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 7048,
+          "cacheRead": 2560,
+          "uncachedInput": 4488,
+          "output": 150,
+          "durationMs": 1452,
+          "priceCheckCny": 0.0102784,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2470, 0, 2470, 149, 5, "tool_calls", 552],
+            [4578, 2560, 2018, 1, 0, "stop", 734]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 1,
+          "answers": ["5 + 7 + 9 = 21"],
+          "correct": false,
+          "followed": true,
+          "passed": false,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10179,
+          "cacheRead": 7168,
+          "uncachedInput": 3011,
+          "output": 121,
+          "durationMs": 1928,
+          "priceCheckCny": 0.00727672,
+          "calls": [
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [2466, 0, 2466, 37, 1, "tool_calls", 461],
+            [2519, 2304, 215, 37, 1, "tool_calls", 352],
+            [2572, 2432, 140, 37, 1, "tool_calls", 640],
+            [2622, 2432, 190, 10, 0, "stop", 263]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 1,
+          "answers": ["10"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5181,
+          "cacheRead": 2560,
+          "uncachedInput": 2621,
+          "output": 150,
+          "durationMs": 1635,
+          "priceCheckCny": 0.0065444,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2473, 0, 2473, 149, 5, "tool_calls", 563],
+            [2708, 2560, 148, 1, 0, "stop", 910]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 1,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5183,
+          "cacheRead": 2560,
+          "uncachedInput": 2623,
+          "output": 151,
+          "durationMs": 1535,
+          "priceCheckCny": 0.0065564,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2474, 0, 2474, 149, 5, "tool_calls", 554],
+            [2709, 2560, 149, 2, 0, "stop", 827]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 2,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5183,
+          "cacheRead": 2560,
+          "uncachedInput": 2623,
+          "output": 151,
+          "durationMs": 1052,
+          "priceCheckCny": 0.0065564,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2474, 0, 2474, 149, 5, "tool_calls", 527],
+            [2709, 2560, 149, 2, 0, "stop", 356]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 2,
+          "answers": ["10"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5181,
+          "cacheRead": 2560,
+          "uncachedInput": 2621,
+          "output": 150,
+          "durationMs": 952,
+          "priceCheckCny": 0.0065444,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [2473, 0, 2473, 149, 5, "tool_calls", 550],
+            [2708, 2560, 148, 1, 0, "stop", 236]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 2,
+          "answers": ["5 + 7 + 9 = 21"],
+          "correct": false,
+          "followed": true,
+          "passed": false,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 10179,
+          "cacheRead": 7168,
+          "uncachedInput": 3011,
+          "output": 121,
+          "durationMs": 1808,
+          "priceCheckCny": 0.00727672,
+          "calls": [
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [2466, 0, 2466, 37, 1, "tool_calls", 347],
+            [2519, 2304, 215, 37, 1, "tool_calls", 435],
+            [2572, 2432, 140, 37, 1, "tool_calls", 548],
+            [2622, 2432, 190, 10, 0, "stop", 275]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 7046,
+          "cacheRead": 2560,
+          "uncachedInput": 4486,
+          "output": 150,
+          "durationMs": 1021,
+          "priceCheckCny": 0.0102744,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2469, 0, 2469, 149, 5, "tool_calls", 565],
+            [4577, 2560, 2017, 1, 0, "stop", 287]
+          ]
+        },
+        {
+          "id": "small",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5173,
+          "cacheRead": 2560,
+          "uncachedInput": 2613,
+          "output": 150,
+          "durationMs": 951,
+          "priceCheckCny": 0.0065284,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [2470, 0, 2470, 149, 5, "tool_calls", 581],
+            [2703, 2560, 143, 1, 0, "stop", 196]
+          ]
+        }
+      ]
+    },
+    "pi": {
+      "summary": {
+        "correct": 8,
+        "followed": 10,
+        "passed": 8,
+        "violations": 0,
+        "requests": 24,
+        "toolCalls": 46,
+        "redundant": 0,
+        "input": 42424,
+        "cacheRead": 24576,
+        "uncachedInput": 17848,
+        "output": 1444,
+        "durationMs": 12189,
+        "tasks": 10,
+        "readAttempts": 46,
+        "edits": 0,
+        "errors": 4,
+        "firstInput": 14974,
+        "firstHit": 3840,
+        "medianTaskMs": 1080.0,
+        "totalApiMs": 10922,
+        "medianApiMs": 437.5,
+        "priceCheckCny": 0.04823104,
+        "perPassCny": 0.00602888,
+        "bashDenied": 0,
+        "faultTasksPassed": 0,
+        "taskMedianApiSumMs": 963.5
+      },
+      "runs": [
+        {
+          "id": "small",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 3229,
+          "cacheRead": 1920,
+          "uncachedInput": 1309,
+          "output": 150,
+          "durationMs": 1114,
+          "priceCheckCny": 0.0038948,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1498, 384, 1114, 149, 5, "tool_calls", 597],
+            [1731, 1536, 195, 1, 0, "stop", 374]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 1,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5098,
+          "cacheRead": 1920,
+          "uncachedInput": 3178,
+          "output": 150,
+          "durationMs": 1084,
+          "priceCheckCny": 0.0076328,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1495, 384, 1111, 149, 5, "tool_calls", 710],
+            [3603, 1536, 2067, 1, 0, "stop", 266]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 1,
+          "answers": ["5 + 7 + 9 = 21"],
+          "correct": false,
+          "followed": true,
+          "passed": false,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 6307,
+          "cacheRead": 4608,
+          "uncachedInput": 1699,
+          "output": 121,
+          "durationMs": 2055,
+          "priceCheckCny": 0.00455032,
+          "calls": [
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [1498, 384, 1114, 37, 1, "tool_calls", 499],
+            [1551, 1408, 143, 37, 1, "tool_calls", 438],
+            [1604, 1408, 196, 37, 1, "tool_calls", 522],
+            [1654, 1408, 246, 10, 0, "stop", 445]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 1,
+          "answers": ["10"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 3294,
+          "cacheRead": 1920,
+          "uncachedInput": 1374,
+          "output": 150,
+          "durationMs": 943,
+          "priceCheckCny": 0.0040248,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1500, 384, 1116, 149, 5, "tool_calls", 516],
+            [1794, 1536, 258, 1, 0, "stop", 304]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 1,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 3296,
+          "cacheRead": 1920,
+          "uncachedInput": 1376,
+          "output": 151,
+          "durationMs": 1041,
+          "priceCheckCny": 0.0040368,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1501, 384, 1117, 149, 5, "tool_calls", 630],
+            [1795, 1536, 259, 2, 0, "stop", 292]
+          ]
+        },
+        {
+          "id": "required",
+          "iteration": 2,
+          "answers": ["e.txt"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 3296,
+          "cacheRead": 1920,
+          "uncachedInput": 1376,
+          "output": 151,
+          "durationMs": 1113,
+          "priceCheckCny": 0.0040368,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1501, 384, 1117, 149, 5, "tool_calls", 555],
+            [1795, 1536, 259, 2, 0, "stop", 437]
+          ]
+        },
+        {
+          "id": "optional",
+          "iteration": 2,
+          "answers": ["10"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 3294,
+          "cacheRead": 1920,
+          "uncachedInput": 1374,
+          "output": 150,
+          "durationMs": 1076,
+          "priceCheckCny": 0.0040248,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", true]
+          ],
+          "samples": [
+            [1500, 384, 1116, 149, 5, "tool_calls", 609],
+            [1794, 1536, 258, 1, 0, "stop", 347]
+          ]
+        },
+        {
+          "id": "chain",
+          "iteration": 2,
+          "answers": ["5 + 7 + 9 = 21"],
+          "correct": false,
+          "followed": true,
+          "passed": false,
+          "violations": 0,
+          "requests": 4,
+          "toolCalls": 3,
+          "redundant": 0,
+          "input": 6299,
+          "cacheRead": 4608,
+          "uncachedInput": 1691,
+          "output": 121,
+          "durationMs": 1641,
+          "priceCheckCny": 0.00453432,
+          "calls": [
+            ["read", "start.txt", false],
+            ["read", "mid.txt", false],
+            ["read", "end.txt", false]
+          ],
+          "samples": [
+            [1496, 384, 1112, 37, 1, "tool_calls", 345],
+            [1549, 1408, 141, 37, 1, "tool_calls", 361],
+            [1602, 1408, 194, 37, 1, "tool_calls", 377],
+            [1652, 1408, 244, 10, 0, "stop", 413]
+          ]
+        },
+        {
+          "id": "large",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 5092,
+          "cacheRead": 1920,
+          "uncachedInput": 3172,
+          "output": 150,
+          "durationMs": 1070,
+          "priceCheckCny": 0.0076208,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1492, 384, 1108, 149, 5, "tool_calls", 637],
+            [3600, 1536, 2064, 1, 0, "stop", 311]
+          ]
+        },
+        {
+          "id": "small",
+          "iteration": 2,
+          "answers": ["15"],
+          "correct": true,
+          "followed": true,
+          "passed": true,
+          "violations": 0,
+          "requests": 2,
+          "toolCalls": 5,
+          "redundant": 0,
+          "input": 3219,
+          "cacheRead": 1920,
+          "uncachedInput": 1299,
+          "output": 150,
+          "durationMs": 1052,
+          "priceCheckCny": 0.0038748,
+          "calls": [
+            ["read", "a.txt", false],
+            ["read", "b.txt", false],
+            ["read", "c.txt", false],
+            ["read", "d.txt", false],
+            ["read", "e.txt", false]
+          ],
+          "samples": [
+            [1493, 384, 1109, 149, 5, "tool_calls", 694],
+            [1726, 1536, 190, 1, 0, "stop", 243]
+          ]
+        }
+      ]
+    }
+  },
+  "billingPeriods": {
+    "filo": {
+      "start": "2026-12-15T09:15:53+08:00",
+      "end": "2026-12-15T09:17:17+08:00",
+      "estimatedCny": 0.17957256,
+      "balance": {
+        "deltaCny": null,
+        "stableChecks": 0,
+        "readingsSecondsAndDeltaCny": [
+          [21.4, "0.00"],
+          [42.6, "0.00"],
+          [63.9, "0.00"],
+          [85.1, "0.00"],
+          [106.3, "0.00"]
+        ],
+        "unavailableAtSeconds": [],
+        "failure": "no_numeric_balance_after_five_attempts"
+      }
+    },
+    "pi": {
+      "start": "2026-12-15T09:21:53+08:00",
+      "end": "2026-12-15T09:23:26+08:00",
+      "estimatedCny": 0.13033936,
+      "balance": {
+        "deltaCny": null,
+        "stableChecks": 0,
+        "readingsSecondsAndDeltaCny": [
+          [32.2, "0.00"]
+        ],
+        "unavailableAtSeconds": [64.4, 96.5, 136.5, 168.7, 208.8, 240.9, 273.1, 305.2, 393.6, 433.6, 465.7],
+        "failure": "no_confirmed_delta_before_followup"
+      }
+    },
+    "notice": {
+      "start": "2026-12-15T09:32:16+08:00",
+      "end": "2026-12-15T09:32:46+08:00",
+      "estimatedCny": 0.12259168,
+      "balance": {
+        "deltaCny": "0.12",
+        "stableChecks": 3,
+        "readingsSecondsAndDeltaCny": [
+          [80.3, "0.00"],
+          [128.5, "0.00"],
+          [329.0, "0.12"],
+          [350.2, "0.12"],
+          [371.5, "0.12"]
+        ],
+        "unavailableAtSeconds": [176.6, 232.6, 280.8],
+        "failure": null
+      }
+    }
+  },
+  "unmeteredAttempts": [
+    {
+      "group": "notice",
+      "engine": "filo",
+      "id": "small",
+      "time": "2026-12-15T09:31:35+08:00",
+      "httpStatus": 502,
+      "modelUsage": null,
+      "toolCalls": 0,
+      "included": false
+    }
+  ],
+  "singleOfflineProfileBytes": {
+    "filo": {
+      "messages": [
+        {
+          "role": "system",
+          "bytes": 217,
+          "contentUtf8": 187
+        },
+        {
+          "role": "system",
+          "bytes": 1079,
+          "contentUtf8": 1034
+        },
+        {
+          "role": "system",
+          "bytes": 380,
+          "contentUtf8": 340
+        },
+        {
+          "role": "system",
+          "bytes": 961,
+          "contentUtf8": 924
+        },
+        {
+          "role": "user",
+          "bytes": 202,
+          "contentUtf8": 171
+        }
+      ],
+      "messagesBytes": 2845,
+      "toolsBytes": 6150,
+      "toolSizes": {
+        "read": 522,
+        "write": 305,
+        "edit": 460,
+        "bash": 268,
+        "grep": 459,
+        "find": 338,
+        "ls": 300,
+        "session_history": 350,
+        "run_worker": 367,
+        "update_plan": 419,
+        "update_project_map": 354,
+        "web_search": 413,
+        "web_fetch": 211,
+        "tool_search": 214,
+        "mcp_invoke": 238,
+        "run_code": 915
+      }
+    },
+    "pi": {
+      "messages": [
+        {
+          "role": "system",
+          "bytes": 2389,
+          "contentUtf8": 2325
+        },
+        {
+          "role": "user",
+          "bytes": 95,
+          "contentUtf8": null
+        }
+      ],
+      "messagesBytes": 2487,
+      "toolsBytes": 2841,
+      "toolSizes": {
+        "read": 684,
+        "bash": 543,
+        "edit": 1179,
+        "write": 430
+      }
+    }
+  },
+  "singleOfflineCompare": {
+    "filo": {
+      "toolsIdentical": true,
+      "messageCount": 5,
+      "commonMessagePrefixBytes": 147,
+      "differences": [
+        {
+          "index": 0,
+          "role": "system",
+          "sharedTextBytes": 134,
+          "onlyTemporaryPathChanged": true
+        }
+      ]
+    },
+    "pi": {
+      "toolsIdentical": true,
+      "messageCount": 2,
+      "commonMessagePrefixBytes": 2359,
+      "differences": [
+        {
+          "index": 0,
+          "role": "system",
+          "sharedTextBytes": 2297,
+          "onlyTemporaryPathChanged": true
+        }
+      ]
+    }
+  }
+}

@@ -9,15 +9,14 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import Icon from "./Icon.vue";
 import { state, toast, addProjectFolder, alignWorkspace, regenerateNote, showWorkspaceProjects, forgetProjects, registerProjects, noteWorkspaceRoot } from "../lib/store.js";
-import { forgetProject, readProjectContext, saveProjectContext, saveProjectNote, saveWorkspaceConfig, setProjectEnabled, workspaceConfig } from "../lib/pi.js";
-import AgentModelSelect from "./AgentModelSelect.vue";
+import { forgetProject, saveProjectNote, saveWorkspaceConfig, setProjectEnabled, workspaceConfig } from "../lib/pi.js";
 import NewProjects from "./NewProjects.vue";
-import { agentModels, setProjectModel } from "../lib/agentModels.js";
+import WorkerModels from "./WorkerModels.vue";
+import { agentModels } from "../lib/agentModels.js";
 import {
   core, coreAddProject, coreApplyProjects, coreChooseWorkspace, coreClearMissingProjects, coreDesktop,
-  coreLoadSettings, coreModelKey, coreModelRef,
-  coreProjectModelRef, coreProjectNoteBusy, coreReadProjectContext, coreRegenerateNote, coreRemoveProject, coreSaveProjectContext,
-  coreSaveProjectNote, coreSaveRoleModel, coreSetProjectEnabled, coreToast,
+  coreLoadSettings, coreProjectNoteBusy, coreRegenerateNote, coreRemoveProject,
+  coreSaveProjectNote, coreSetProjectEnabled, coreToast, coreWorkerModels,
 } from "../lib/coreDesktop.js";
 
 const config = ref(null);
@@ -82,6 +81,8 @@ async function saveCoreNote(project, field) {
 const noteFields = ["description", "aliases"];
 const failedFields = project => noteFields.filter(field => notes[project.id]?.[field]?.error);
 
+const openWork = reactive(new Set());
+const toggleWork = id => { if (!openWork.delete(id)) openWork.add(id); };
 const coreProjectEnabled = project => project.enabled !== false;
 async function setCoreIncluded(project, event) {
   const enabled = event.target.checked;
@@ -106,19 +107,6 @@ const coreProjectMatches = project => {
     .some(text => text?.toLowerCase().includes(q));
 };
 const coreShownProjects = computed(() => corePresent.value.filter(coreProjectMatches));
-// A project override only carries the model: the roles' thinking levels stay with the role settings.
-const coreProjectModel = (project, role) => coreModelKey(coreProjectModelRef(project.id, role));
-const coreModelBusy = reactive({});
-const coreModelErrors = reactive({});
-async function setCoreProjectModel(project, role, key) {
-  const id = project.id;
-  if (coreModelBusy[id]) return;
-  coreModelBusy[id] = true;
-  coreModelErrors[id] = "";
-  try { await coreSaveRoleModel(role, { model:coreModelRef(key), thinking:null }, id); }
-  catch (e) { coreModelErrors[id] = e?.message || String(e); }
-  finally { coreModelBusy[id] = false; }
-}
 
 // Notes the app writes (lib/projectNotes.js) show up here.
 if (!coreDesktop) watch(() => state.workspaceVersion, () => load(true).catch(() => {}));
@@ -179,7 +167,7 @@ const included = computed(() => present.value.filter(p => p.registered && !p.exc
 const describing = p => state.describing.includes(p.path);
 const roleModel = (p, role) => agentModels.projects[p.path]?.[role] || "";
 
-// The list is a table: one line per project; a row opens to its note, aliases and models.
+// The list is a table: one line per project; a row opens to its note and aliases.
 const openRows = ref(new Set());
 const rowKey = p => p.path ?? p.id;
 const isOpen = p => openRows.value.has(rowKey(p));
@@ -197,50 +185,6 @@ const shown = computed(() => {
 });
 const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
 
-// The project map's notes (<project>/.filo/context.md, desktop/project-map.js): the lead's
-// sections and 最近任务. The folder tree and commands are generated at each task start.
-const maps = reactive({});
-async function openMap(p) {
-  const key = rowKey(p);
-  if (maps[key]?.busy) return;
-  const previous = maps[key];
-  const editor = maps[key] = reactive({ text: "", saved: "", busy: true });
-  try {
-    const result = coreDesktop ? await coreReadProjectContext(p.id) : { text: await readProjectContext(p.path) };
-    if (maps[key] !== editor) return;
-    editor.text = editor.saved = result.text;
-    editor.revision = result.revision;
-  } catch (error) {
-    if (maps[key] !== editor) return;
-    if (previous) maps[key] = previous;
-    else delete maps[key];
-    (coreDesktop ? coreToast : toast)(error?.message || String(error), "error");
-  } finally { editor.busy = false; }
-}
-function closeMap(p) {
-  const key = rowKey(p);
-  const editor = maps[key];
-  if (coreDesktop && editor?.text !== editor?.saved) editor.hidden = true;
-  else delete maps[key];
-}
-async function saveMap(p) {
-  const m = maps[rowKey(p)];
-  if (!m || m.busy) return;
-  m.busy = true;
-  m.error = "";
-  try {
-    if (coreDesktop) {
-      const saved = await coreSaveProjectContext(p.id, m.text, m.revision);
-      m.text = saved.text;
-      m.revision = saved.revision;
-    } else await saveProjectContext(p.path, m.text);
-    m.saved = m.text;
-    (coreDesktop ? coreToast : toast)(tr('项目地图已保存'));
-  } catch (e) {
-    m.error = tr(e?.message || String(e));
-    if (!coreDesktop) toast(m.error, "error");
-  } finally { m.busy = false; }
-}
 </script>
 
 <template>
@@ -284,7 +228,7 @@ async function saveMap(p) {
             <button class="btn sm quiet" type="button" :disabled="workspaceBusy" :aria-label="project.added ? tr('从列表移除 {0}', project.name) : tr('取消登记 {0}', project.name)" @click.stop="removeCoreProject(project)">{{ project.added ? tr('从列表移除') : tr('取消登记') }}</button>
             <button class="icon-btn chev-btn" type="button" :aria-expanded="isOpen(project)" :aria-label="tr('{0} 的详情', project.name)" @click.stop="toggleRow(project)"><Icon class="chev" name="chevron" :size="12"/></button>
           </div>
-          <div v-if="isOpen(project)" class="detail" :aria-busy="coreModelBusy[project.id] ? 'true' : undefined">
+          <div v-if="isOpen(project)" class="detail">
             <div class="meta">
               <span v-if="project.source === 'generated' && project.description" class="tag">{{ tr('自动生成') }}</span>
               <span class="meta-actions">
@@ -301,27 +245,10 @@ async function saveMap(p) {
               {{ field === 'aliases' ? tr('别名') : tr('说明') }} · {{ notes[project.id][field].error }}
               <button class="btn sm" type="button" @click="saveCoreNote(project, field)">{{ tr('重试') }}</button>
             </p>
-            <div class="field-row"><span>{{ tr('模型') }}</span>
-              <div class="models">
-                <label><span>{{ tr('项目主控') }}</span><AgentModelSelect :model-value="coreProjectModel(project, 'lead')" :fallback="tr('默认')" :label="tr('{0} 的项目主控模型', project.name)" :disabled="coreModelBusy[project.id]" @update:model-value="setCoreProjectModel(project, 'lead', $event)" /></label>
-                <label><span>{{ tr('执行 agent') }}</span><AgentModelSelect :model-value="coreProjectModel(project, 'worker')" :fallback="tr('默认')" :label="tr('{0} 的执行 agent 模型', project.name)" :disabled="coreModelBusy[project.id]" @update:model-value="setCoreProjectModel(project, 'worker', $event)" /></label>
-              </div>
-            </div>
-            <p v-if="coreModelErrors[project.id]" class="error" role="alert">{{ coreModelErrors[project.id] }}</p>
-            <div class="field-row"><span>{{ tr('项目地图') }}</span>
-              <div v-if="maps[project.id] && !maps[project.id].hidden" class="map">
-                <textarea v-model="maps[project.id].text" rows="10" spellcheck="false" :disabled="maps[project.id].busy" :aria-label="tr('{0} 的项目地图', project.name)"
-                  :placeholder="maps[project.id].busy ? tr('正在读取…') : tr('还没有内容。项目主控完成任务后会写入目录说明、约定和最近任务，也可以在这里手动写。')"></textarea>
-                <p v-if="maps[project.id].error" class="error" role="alert">{{ maps[project.id].error }}</p>
-                <div class="map-actions">
-                  <button class="btn primary" type="button" :disabled="maps[project.id].busy || maps[project.id].text === maps[project.id].saved" @click="saveMap(project)">{{ tr('保存') }}</button>
-                  <button class="btn" type="button" :disabled="maps[project.id].busy" @click="closeMap(project)">{{ tr('收起') }}</button>
-                  <button v-if="maps[project.id].error" class="btn" type="button" @click="openMap(project)">{{ tr('放弃修改并重新读取') }}</button>
-                  <span class="map-path">.filo/context.md</span>
-                </div>
-              </div>
-              <div v-else><button class="btn" type="button" @click="maps[project.id] ? maps[project.id].hidden = false : openMap(project)">{{ tr('查看与编辑') }}</button></div>
-            </div>
+            <button class="work-toggle" type="button" :aria-expanded="openWork.has(project.id)" @click="toggleWork(project.id)">
+              {{ tr('可用模型') }}<span v-if="coreWorkerModels(project.id).own" class="tag">{{ tr('单独设置') }}</span><Icon class="chev" name="chevron" :size="11"/>
+            </button>
+            <WorkerModels v-if="openWork.has(project.id)" :project-id="project.id" />
           </div>
         </div>
         <p v-if="query.trim() && !coreShownProjects.length" class="no-match">{{ tr('没有匹配的项目') }}</p>
@@ -390,24 +317,6 @@ async function saveMap(p) {
               <textarea :value="p.description" rows="2" :placeholder="describing(p) ? tr('正在生成…') : p.summary || tr('说明')" maxlength="500" :aria-label="tr('{0} 的说明', p.name)" @change="saveNote(p, 'description', $event.target.value)"></textarea></label>
             <label class="field-row"><span>{{ tr('别名') }}</span>
               <input :value="p.aliases.join('，')" :placeholder="tr('用逗号分隔')" :aria-label="tr('{0} 的别名', p.name)" @change="saveNote(p, 'aliases', $event.target.value)" /></label>
-            <div class="field-row"><span>{{ tr('模型') }}</span>
-              <div class="models">
-                <label><span>{{ tr('项目主控') }}</span><AgentModelSelect :model-value="roleModel(p, 'lead')" :fallback="tr('默认')" :label="tr('{0} 的项目主控模型', p.name)" @update:model-value="setProjectModel(p.path, 'lead', $event)" /></label>
-                <label><span>{{ tr('执行 agent') }}</span><AgentModelSelect :model-value="roleModel(p, 'worker')" :fallback="tr('默认')" :label="tr('{0} 的执行 agent 模型', p.name)" @update:model-value="setProjectModel(p.path, 'worker', $event)" /></label>
-              </div>
-            </div>
-            <div class="field-row"><span>{{ tr('项目地图') }}</span>
-              <div v-if="maps[p.path]" class="map">
-                <textarea v-model="maps[p.path].text" rows="10" spellcheck="false" :disabled="maps[p.path].busy" :aria-label="tr('{0} 的项目地图', p.name)"
-                  :placeholder="maps[p.path].busy ? tr('正在读取…') : tr('还没有内容。项目主控完成任务后会写入目录说明、约定和最近任务，也可以在这里手动写。')"></textarea>
-                <div class="map-actions">
-                  <button class="btn primary" type="button" :disabled="maps[p.path].busy || maps[p.path].text === maps[p.path].saved" @click="saveMap(p)">{{ tr('保存') }}</button>
-                  <button class="btn" type="button" @click="closeMap(p)">{{ tr('收起') }}</button>
-                  <span class="map-path">.filo/context.md</span>
-                </div>
-              </div>
-              <div v-else><button class="btn" type="button" @click="openMap(p)">{{ tr('查看与编辑') }}</button></div>
-            </div>
           </div>
         </div>
       </div>
@@ -468,14 +377,11 @@ async function saveMap(p) {
 .field-row > span { padding-top:6px; }
 .field-row textarea, .field-row input { min-width:0;width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg-elev);color:var(--fg);font:inherit;font-size:12.5px;line-height:1.5;resize:vertical;user-select:text; }
 .field-row textarea:focus, .field-row input:focus { outline:0;border-color:var(--focus-line); }
-.models { display:grid;grid-template-columns:1fr 1fr;gap:6px; }
-.models label { display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;color:var(--fg-2); }
-.models label span { flex:none; }
-.map { display:grid;gap:6px;min-width:0; }
-.map textarea { font:12px/1.55 var(--mono); }
-.map-actions { display:flex;align-items:center;gap:6px;flex-wrap:wrap; }
-.map-path { margin-left:auto;font:11px var(--mono);color:var(--fg-3); }
 .btn.quiet:hover { color:var(--err); }
+.work-toggle { justify-self:start;display:inline-flex;align-items:center;gap:6px;height:24px;font-size:12px;color:var(--fg-2); }
+.work-toggle:hover { color:var(--fg); }
+.item.open .work-toggle .chev { transform:none; }
+.item.open .work-toggle[aria-expanded="true"] .chev { transform:rotate(90deg); }
 .no-match { margin:0;padding:12px;font-size:12px;color:var(--fg-3); }
 .filter { display:flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;padding:0 8px;height:26px;border:1px solid var(--line);border-radius:7px;background:var(--bg-elev);color:var(--fg-3); }
 .filter input { width:140px;border:0;outline:0;background:transparent;font:inherit;font-size:12px;color:var(--fg);user-select:text; }
@@ -494,9 +400,6 @@ async function saveMap(p) {
   .table { --cols:28px minmax(0,1fr) 72px 26px; }
   .table.core-table { --cols:28px minmax(0,1fr) auto 26px; }
   .thead span:nth-child(3), .row .desc { display:none; }
-  .models { grid-template-columns:auto minmax(0,1fr); }
-  .models label { display:contents; }
-  .models label > span { align-self:center; }
   .detail { padding-left:12px; }
 }
 </style>

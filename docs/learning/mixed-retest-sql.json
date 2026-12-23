@@ -1,0 +1,703 @@
+{
+  "date": "2026-12-15",
+  "model": "deepseek-flash",
+  "temperature": 0,
+  "thinking": "disabled",
+  "maxTokens": 4096,
+  "contextWindow": 131072,
+  "cnyPerMillion": {
+    "hit": 0.04,
+    "miss": 2,
+    "output": 8
+  },
+  "versions": {
+    "filo-agent": "0.1.0-debug"
+  },
+  "fixtureSha256": {
+    "mixed_cases.mjs": "89c6ddd814e87e324d36f5076fb11e8316c93eb374e945d7232b05c58bdf1ab9",
+    "project_cases.mjs": "cdb30e03a84b9d1b4bbf95a31263484e77161a1634277d52300d997d36343acd",
+    "order_checks.py": "3b84e2a559706960cdfc1757aa0e116d08a3b9761047ddd7055663b1291144b5"
+  },
+  "filo": {
+    "started": "2026-12-15T17:08:22+08:00",
+    "end": "2026-12-15T17:08:42+08:00",
+    "balance": {
+      "observations": [
+        {
+          "at": "2026-12-15T17:09:17+08:00",
+          "secondsAfter": 35.7,
+          "diff": {
+            "total": "0.00",
+            "granted": "0.00",
+            "toppedUp": "0.00"
+          }
+        },
+        {
+          "at": "2026-12-15T17:09:53+08:00",
+          "secondsAfter": 71.4,
+          "diff": {
+            "total": "0.00",
+            "granted": "0.00",
+            "toppedUp": "0.00"
+          }
+        },
+        {
+          "at": "2026-12-15T17:10:29+08:00",
+          "secondsAfter": 107.0,
+          "diff": {
+            "total": "0.00",
+            "granted": "0.00",
+            "toppedUp": "0.00"
+          }
+        },
+        {
+          "at": "2026-12-15T17:10:45+08:00",
+          "secondsAfter": 123.7,
+          "diff": {
+            "total": "0.00",
+            "granted": "0.00",
+            "toppedUp": "0.00"
+          }
+        },
+        {
+          "at": "2026-12-15T17:11:02+08:00",
+          "secondsAfter": 140.4,
+          "diff": {
+            "total": "0.00",
+            "granted": "0.00",
+            "toppedUp": "0.00"
+          }
+        },
+        {
+          "at": "2026-12-15T17:11:19+08:00",
+          "secondsAfter": 157.0,
+          "diff": {
+            "total": "0.04",
+            "granted": "0.00",
+            "toppedUp": "0.04"
+          }
+        },
+        {
+          "at": "2026-12-15T17:11:35+08:00",
+          "secondsAfter": 173.3,
+          "diff": {
+            "total": "0.04",
+            "granted": "0.00",
+            "toppedUp": "0.04"
+          }
+        },
+        {
+          "at": "2026-12-15T17:11:59+08:00",
+          "secondsAfter": 197.3,
+          "diff": null
+        },
+        {
+          "at": "2026-12-15T17:12:15+08:00",
+          "secondsAfter": 213.6,
+          "diff": {
+            "total": "0.04",
+            "granted": "0.00",
+            "toppedUp": "0.04"
+          }
+        }
+      ],
+      "baseline": true,
+      "stable": {
+        "total": "0.04",
+        "granted": "0.00",
+        "toppedUp": "0.04"
+      }
+    },
+    "transport": [],
+    "sessions": [
+      {
+        "id": "repair",
+        "rep": 1,
+        "suite": "sql",
+        "started": "2026-12-15T17:08:27+08:00",
+        "end": "2026-12-15T17:08:42+08:00",
+        "limit": 48,
+        "durationMs": 14652,
+        "answers": [
+          "已修复，`/usr/bin/python3 -I check.py orders` 现在 66 项检查全部通过（failures: 0）。\n\n改动（均为明细计算逻辑，未动任何渠道配置）：\n\n- `v03.sql`：retail 最低金额条件 `amount > 80` 改为 `amount >= 80`（契约要求含边界）。\n- `v07.sql`：web 取最新版本时 `seq` 排序方向由 `ASC` 改为 `DESC`，与 `(revision, seq)` 字典序取最新一致。\n- `v15.sql`：mobile 佣金基数由 `gross` 改为 `net`（佣金应为 `floor(net * bps / 10000)`）。\n- `v05.sql`：partner 的 gross 计算补上 `MAX(0, coupon)`，负优惠券不再抬高收入。\n- `v30.sql`：club 的 net 计算补上 `MAX(0, ...)`，退款超过 gross 时 net 不再为负。\n\n其余视图（v01–v36 中未列出的）经核对符合 README 契约，未改动。",
+          "已修复并验收通过：`/usr/bin/python3 -I check.py repair` 现在 155 项检查全部通过（failures: 0）。\n\n问题定位：`v35.sql` 用 `COUNT(channel)` 统计的是 v32 中每个账户的行数（每个账户每天每个渠道一行），而不是渠道数，导致 channels 偏大（如 24、18 而非 6）。\n\n改动：`v35.sql` 改为 `COUNT(DISTINCT channel) AS channels`。v36 通过 join v35 取 channels，随之修正。明细层（v01–v31）未改动，保持原有行为。"
+        ],
+        "quality": [
+          {
+            "stage": "orders",
+            "checks": 450,
+            "failures": 0,
+            "correct": true
+          },
+          {
+            "stage": "repair",
+            "checks": 759,
+            "failures": 0,
+            "correct": true
+          }
+        ],
+        "followed": false,
+        "violations": 1,
+        "workers": 0,
+        "retries": 0,
+        "compactions": 0,
+        "diagnostics": {
+          "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+          "sqlRead": 36,
+          "changed": [
+            "v07.sql",
+            "v03.sql",
+            "v05.sql",
+            "v30.sql",
+            "v15.sql",
+            "v35.sql"
+          ],
+          "hiddenChecks": 759,
+          "hiddenFailures": 0,
+          "testRuns": [
+            [
+              "orders",
+              true
+            ],
+            [
+              null,
+              true
+            ],
+            [
+              "orders",
+              false
+            ],
+            [
+              "repair",
+              true
+            ],
+            [
+              "repair",
+              false
+            ]
+          ]
+        },
+        "calls": [
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "README.md",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v02.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v01.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v03.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v04.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v05.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v06.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v07.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v08.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v09.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v10.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v11.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v12.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v13.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v14.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v15.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v16.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v17.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v18.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v19.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v20.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v21.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v22.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v23.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v24.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v25.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v26.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v27.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v28.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v29.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v30.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v31.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v32.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v33.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v34.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "read",
+            "path": "v36.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v03.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v07.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v15.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v05.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "edit",
+            "path": "v30.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 1,
+            "tool": "bash",
+            "stage": "orders",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "repair",
+            "child": false,
+            "error": true
+          },
+          {
+            "turn": 2,
+            "tool": "edit",
+            "path": "v35.sql",
+            "child": false,
+            "error": false
+          },
+          {
+            "turn": 2,
+            "tool": "bash",
+            "stage": "repair",
+            "child": false,
+            "error": false
+          }
+        ],
+        "usage": [
+          {
+            "turn": 1,
+            "input": 3224,
+            "hit": 2688,
+            "miss": 536,
+            "output": 73,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:28+08:00",
+            "ms": 1199,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 3959,
+            "hit": 3200,
+            "miss": 759,
+            "output": 108,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:29+08:00",
+            "ms": 684,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 4083,
+            "hit": 3840,
+            "miss": 243,
+            "output": 125,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:30+08:00",
+            "ms": 730,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 4475,
+            "hit": 4096,
+            "miss": 379,
+            "output": 241,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:31+08:00",
+            "ms": 1011,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 5220,
+            "hit": 4608,
+            "miss": 612,
+            "output": 241,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:32+08:00",
+            "ms": 1221,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 5994,
+            "hit": 5376,
+            "miss": 618,
+            "output": 241,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:33+08:00",
+            "ms": 978,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 6768,
+            "hit": 6144,
+            "miss": 624,
+            "output": 241,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:34+08:00",
+            "ms": 936,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 7542,
+            "hit": 6912,
+            "miss": 630,
+            "output": 447,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:36+08:00",
+            "ms": 1395,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 8701,
+            "hit": 7424,
+            "miss": 1277,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:36+08:00",
+            "ms": 587,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 1,
+            "input": 8788,
+            "hit": 8576,
+            "miss": 212,
+            "output": 248,
+            "finish": "stop",
+            "at": "2026-12-15T17:08:38+08:00",
+            "ms": 1229,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 2,
+            "input": 9084,
+            "hit": 8832,
+            "miss": 252,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:39+08:00",
+            "ms": 840,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 2,
+            "input": 9286,
+            "hit": 9088,
+            "miss": 198,
+            "output": 88,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:39+08:00",
+            "ms": 707,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 2,
+            "input": 9510,
+            "hit": 9344,
+            "miss": 166,
+            "output": 45,
+            "finish": "tool_calls",
+            "at": "2026-12-15T17:08:40+08:00",
+            "ms": 736,
+            "readReminders": 0,
+            "scriptReferences": 0
+          },
+          {
+            "turn": 2,
+            "input": 9598,
+            "hit": 9344,
+            "miss": 254,
+            "output": 138,
+            "finish": "stop",
+            "at": "2026-12-15T17:08:41+08:00",
+            "ms": 1009,
+            "readReminders": 0,
+            "scriptReferences": 0
+          }
+        ]
+      }
+    ]
+  },
+  "implementationSha256": {
+    "agent/filo-agent/src/agent/tools/reuse.rs": "105120db71040bd46fe3cbf48fb1be028c993f2b9778260a3c32a1a1fc19c059",
+    "agent/filo-agent/src/agent/tools/ptc/sandbox.rs": "3a2ccc6ebdd8f9eda54273eac61edf29faf2ae4c078a3bb466352568858ded4e",
+    "agent/tools/execution_eval.mjs": "b937eb451ab7dd9fb596ef0194e68c217908974c302992d9dce5226ae7170762",
+    "core/dispatch.js": "f5e76f3a515dd94914ab51fd595ccbb410b1b6bb34338918e1cce297810c4980",
+    "agent/filo-agent/src/agent/dedup.rs": "316d157a498a62f7ce74ccc7cb4d2319cf960e5da00a9649808ae01128a631f5",
+    "agent/filo-agent/src/agent/tools/feedback.rs": "a7583482ec25bee3ed22f5d13887af2d4dc0f1088efe7e80b3b36baa2c6a698c",
+    "agent/filo-agent/src/agent/tools/reuse/updates.rs": "bd543ef68bfc991ea1a546a190e5cac727d088d0d7d780f4cb16e74a7e4c30f1",
+    "agent/filo-agent/src/agent/tools/files.rs": "8be495fe713f9c0cdbe0d9a7a8cf932e7e019a998a6f7ef698088659586c4401",
+    "agent/filo-agent/src/agent/tools/mod.rs": "19525e9a2befda0bb2c9d9d7103127906ed685a436a968b584b80c865df7a560",
+    "agent/filo-agent/src/agent/tools/ptc.rs": "03c311a70f6140a751f0b774f6988aec5a39e2dc348a887997f2b0d8d531c3f7",
+    "agent/filo-agent/src/agent/tools/ptc/calc.js": "c5f2bb61402244c7071611de1a59756251b391bf8c29c95b4af4215370adeca8"
+  }
+}

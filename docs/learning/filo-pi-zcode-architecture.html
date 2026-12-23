@@ -1,0 +1,741 @@
+
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:;base-uri 'none';form-action 'none'">
+<title>Filo × pi × ZCode · Agent 架构图解</title>
+<style>
+:root{--ink:#1d2928;--muted:#60706e;--dim:#70817e;--f:#106b57;--f2:#14846b;--mint:#e8f5ef;--p:#39485b;--palep:#eef1f5;--edge:#dce4e2;--linen:#f6f8f7;--sand:#fff4de;--rust:#985413;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--rail:226px}
+*{box-sizing:border-box}html{scroll-padding-top:82px}body{margin:0;color:var(--ink);background:white;font:15px/1.68 -apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}button,input,select{font:inherit;color:inherit}button,a{touch-action:manipulation}button{cursor:pointer;border:0;background:transparent;padding:0;line-height:1.45;text-align:inherit}a{color:var(--f);text-decoration:none}a:hover{text-decoration:underline}button:disabled{opacity:.4;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #57ae95;outline-offset:3px}button:active:not(:disabled){transform:translateY(1px)}
+h1,h2,h3,h4,p{margin:0}h1,h2,h3,h4{line-height:1.42;letter-spacing:-.02em}h1{font-size:clamp(28px,2.5vw,36px);font-weight:700;letter-spacing:-.035em}h2{font-size:21px}h3{font-size:17px}h4{font-size:15px}p{color:#43524f}b,strong{font-weight:620}code,.mono,.num,.eyebrow{font-family:var(--mono);font-variant-numeric:tabular-nums}code{font-size:.91em;overflow-wrap:anywhere}p code,td code,li code{background:#f0f4f2;color:#304a44;border-radius:4px;padding:2px 4px}small,.small{font-size:13px;line-height:1.65;color:var(--muted)}.muted{color:var(--muted)}.ic{width:18px;height:18px;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+.flex,.split,.btn,.link,.sideitem,.tag,.tinyhead,.chip{display:flex;align-items:center;gap:9px}.wrap{flex-wrap:wrap}.split{justify-content:space-between}.grow{flex:1}.stack{display:grid;gap:14px}.twins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.twins>*{min-width:0}.eyebrow{font-size:11px;color:var(--muted);letter-spacing:.08em;font-weight:550}.off{display:none!important}
+#rail{position:fixed;inset:0 auto 0 0;width:var(--rail);border-right:1px solid var(--edge);background:#f7f9f8;z-index:10;display:flex;flex-direction:column;overflow-y:auto}.brand{display:flex;align-items:center;gap:12px;padding:28px 24px 12px;color:var(--ink)}.brand:hover{text-decoration:none}.brand svg{width:34px;flex:none}.brand b{font-size:22px;line-height:1.25;letter-spacing:-.04em}.brand b span{font-weight:380;color:#94a39e;margin:0 3px}.brand small{display:block;font-size:11px;letter-spacing:.1em;margin-top:2px}
+nav{padding:2px 14px}nav h4{font-size:11px;letter-spacing:.12em;color:var(--dim);margin:28px 13px 10px;font-weight:520}.sideitem{font-size:14px;gap:12px;border-radius:8px;min-height:43px;color:#485956;margin:3px 0;padding:0 13px;font-weight:480}.sideitem:hover{background:#ebefed;text-decoration:none}.sideitem[aria-current]{color:var(--f);background:#dfefe8;font-weight:640}.sideitem .num{margin-left:auto;font-size:11px;color:#81908c}.sideitem[aria-current] .num{color:inherit}.railfoot{padding:26px 25px;margin-top:auto;font-size:12px;color:var(--muted)}.railfoot .flex{padding-top:16px;margin-bottom:6px;border-top:1px solid var(--edge);font-weight:550;color:#455754}
+.topbar{position:sticky;top:0;z-index:6;min-height:60px;background:#fffffff5;backdrop-filter:blur(12px);border-bottom:1px solid var(--edge);margin-left:var(--rail);padding:0 clamp(24px,3.2vw,58px);font-size:13px}.crumb{color:var(--muted)}.crumb b{color:#3a4b49;font-weight:540}.crumb .ic{width:14px;color:#94a39d}.topbar .actions{gap:17px}.link{font-size:13px;font-weight:520;color:var(--f);gap:5px;white-space:nowrap}.link:hover{text-decoration:underline}.link.ink{color:var(--ink)}.btn{justify-content:center;border-radius:7px;padding:8px 13px;background:white;border:1px solid #d5deda;box-shadow:0 1px 2px #17342406;font-size:13px;font-weight:530;gap:6px}.btn .ic,.link .ic{width:16px;height:16px}.btn:hover:not(:disabled){border-color:#a6bcb4;background:var(--linen)}.btn.solid{background:var(--f);border-color:var(--f);color:white}.btn.solid:hover:not(:disabled){background:#0b5a47}.btn.icon{padding:8px}#menubtn,#shade{display:none}
+main{margin-left:var(--rail);padding:30px clamp(24px,3.2vw,58px) 48px}article{max-width:1280px;margin:auto}.intro{margin:0 0 23px;display:flex;align-items:center;justify-content:space-between;gap:20px}.intro p{font-size:15px;margin-top:7px;max-width:850px;color:var(--muted)}.intro .num{font-weight:400;font-size:12px;color:#85938e}.intro+.sub{margin-top:0}#view{animation:show .22s ease-out}@keyframes show{from{opacity:.4;transform:translateY(4px)}}.panel{border:1px solid var(--edge);border-radius:13px;background:#fff;overflow:hidden;min-width:0}.pad{padding:22px 24px}.panelHead{padding:17px 22px;border-bottom:1px solid var(--edge);min-height:60px;flex-wrap:wrap}.panelHead h3{font-size:16px}.sub{margin:30px 0 14px}.sub p{font-size:14px;margin-top:6px;color:var(--muted)}.sub .num{font-size:12px;color:var(--dim);font-weight:450}.sub h2{display:flex;align-items:baseline;gap:12px}
+.tag,.chip{display:inline-flex;font-size:12px;gap:6px;line-height:1.5;border-radius:5px;padding:4px 8px;font-weight:530;background:var(--linen);color:#53645e;white-space:nowrap}.tag .ic,.chip .ic{width:14px;height:14px}.f{--tone:var(--f);--soft:var(--mint)}.p{--tone:var(--p);--soft:var(--palep)}.tag.f,.tag.p,.chip.on{background:var(--soft,var(--mint));color:var(--tone,var(--f))}.warn{color:var(--rust);background:var(--sand)}.tabs{display:inline-flex;max-width:100%;padding:3px;border-radius:8px;gap:2px;background:#eef2f0;flex-wrap:wrap}.tabs button{flex:1 0 auto;text-align:center;font-size:13px;line-height:1.5;padding:6px 12px;color:#53625f;border-radius:6px;white-space:nowrap;font-weight:510}.tabs button:hover{color:#112e23}.tabs button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 4px #1e443325,0 0 0 1px #152b2408;font-weight:600}
+.flag{display:inline-flex;gap:9px;align-items:center;color:var(--tone);font-weight:690;font-size:17px;letter-spacing:-.02em}.flag .mark{width:23px;height:23px;border-radius:6px;background:var(--tone);display:grid;place-items:center;color:white;flex:none;line-height:1;font-weight:700;font-size:19px;font-family:Georgia,serif;padding-bottom:3px}.flag .mark svg{margin-top:3px;width:17px}.flag.small{font-size:14px}.flag.small .mark{width:19px;height:19px;font-size:16px}.flag.small .mark svg{width:15px}
+.mapgrid{display:grid;grid-template-columns:1fr 1fr;gap:0}.mapgrid>div{min-width:0}.mapgrid>div+div{border-left:1px solid var(--edge)}.maphead{background:white;border-bottom:1px solid var(--edge);padding:15px 20px}.maphead h3{font-size:18px}.maphead .mono{font-size:11.5px;color:var(--muted)}.map{position:relative;aspect-ratio:524/372;background:radial-gradient(#dce5e2 .85px,transparent .95px) 50% 50%/16px 16px,#fafcfb;isolation:isolate;font-size:clamp(12px,1.02vw,16px);container-type:inline-size}.map>svg{width:100%;height:100%;position:absolute;inset:0;color:#8b9c98}.map text{font:11px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;fill:#586e67;paint-order:stroke;stroke:#fafcfb;stroke-width:4.5px}.node{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:white;color:#23322f;border:1px solid #c8d4d0;border-radius:8px;line-height:1.38;box-shadow:0 2px 3px #17332407;transition:transform .16s}.node strong{font-size:clamp(12px,2.69cqw,17px);font-weight:600;letter-spacing:-.01em}.node span{font-family:var(--mono);font-size:clamp(10px,2.07cqw,13px);color:var(--muted);line-height:1.35}.node:hover{border-color:var(--tone);transform:translateY(-2px)}.node.side strong{font-size:clamp(11px,2.43cqw,15px)}.node.side span{font-size:clamp(9.5px,1.98cqw,12px)}.node[aria-pressed=true]{background:var(--tone);border-color:var(--tone);color:white;box-shadow:0 2px 5px #27363112,0 0 0 3px var(--soft)}.node[aria-pressed=true] span{color:#fffd}.node.cross{border-color:var(--tone);background:var(--soft)}.legend{font-size:12px;color:var(--muted);flex-wrap:wrap;gap:15px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{display:inline-block;flex:none;background:var(--c,#a0ada7);width:9px;height:9px;border-radius:2px}.legend i.line{width:23px;height:0;border-top:1.5px solid #739087;background:none;border-radius:0}.legend i.dash{border-top-style:dashed}.mapfoot{border-top:1px solid var(--edge);padding:13px 20px;flex-wrap:wrap}.mapfoot .ic{width:15px}.focus{margin-top:22px}.focus h2{font-size:19px}.focus .split.wrap{margin-bottom:13px}.focus .twins{gap:0}.focus .twins>div+div{border-left:1px solid var(--edge)}.focus h3{font-size:16px}.focus .pad{padding:19px 22px}.focus p,.pad p{font-size:14px;line-height:1.8;margin-top:9px}.note{display:flex;gap:11px;font-size:14px;padding:16px 18px;background:#f1f7f4;border-radius:9px;margin-top:18px;line-height:1.78;color:#35594e}.note .ic{color:var(--f);margin-top:3px}.note b{color:#1a4639}.note.caution{background:#fcf6eb;color:#80552b}.caution .ic,.caution b{color:inherit}.faint{border-top:1px solid var(--edge);padding:14px 22px;background:#f8faf9;font-size:14px;color:#374e47}.source{font-size:12px;color:#60736c;display:flex;gap:7px;align-items:baseline;overflow-wrap:anywhere;font-family:var(--mono);margin-top:14px;line-height:1.55}.source .ic{width:14px;height:14px;transform:translateY(3px)}
+.tablebox{border-radius:11px;border:1px solid var(--edge);overflow:hidden}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;line-height:1.7;table-layout:fixed}th,td{vertical-align:top;padding:14px 18px;overflow-wrap:anywhere}th{font-size:13px;font-weight:600;background:var(--linen);color:var(--muted);vertical-align:middle}th:first-child{width:18%}td:first-child{font-weight:590;color:var(--ink)}td{border-top:1px solid var(--edge);color:#3e504b}.tail{margin-top:34px;border-top:1px solid var(--edge);padding-top:19px;gap:18px}.tail .link{font-size:14px}.tail .muted{font-size:12px}.tail .link:first-child{color:var(--muted)}
+</style>
+<style>
+.trail{display:flex;gap:0;align-items:stretch}.trail button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:9px;font-size:13px;color:var(--muted);z-index:0}.trail button:before,.trail button:after{position:absolute;content:"";top:16px;width:50%;height:1px;z-index:-1;background:#c7d4cf}.trail button:before{left:0}.trail button:after{right:0}.trail button:first-child:before,.trail button:last-child:after{display:none}.trail button.done:before{background:#40977e}.trail span{background:#fff;border:1px solid #ced9d5;width:33px;height:33px;border-radius:50%;font:13px/31px var(--mono);text-align:center}.trail .done span{background:var(--mint);color:var(--f);border-color:#a5cdbf}.trail button.on{color:var(--f);font-weight:650}.trail .on span{background:var(--f);color:white;border-color:var(--f);box-shadow:0 0 0 4px #e4f3ed}.trail button:hover span{border-color:var(--f)}
+.io{border-radius:8px;background:var(--soft);color:var(--tone);padding:15px 16px;display:flex;flex-direction:column;gap:4px;margin:15px 0;overflow-wrap:anywhere}.io code{font-size:14px;font-weight:580}.io small{color:inherit}.process{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:12px 0}.process b{font-size:13px;padding:6px 10px;border-radius:6px;background:var(--soft,var(--linen));color:var(--tone)}.process .ic{width:14px;color:#7a8983}.pairbox{margin-top:16px}.pairbox .pad{padding:20px}.pairbox h3{font-size:16px}.band{background:#f7faf8;padding:16px 20px;border-radius:9px}.band h3{font-size:16px}.band .mono{font-size:13px}.band p{margin-top:6px;font-size:14px}.rule{border:0;border-top:1px solid var(--edge);margin:18px 0}.control{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}.control label{font-size:13px;color:var(--muted)}input[type=range]{accent-color:var(--f);width:160px;max-width:100%;cursor:pointer}.big{font:600 24px/1.45 var(--mono);letter-spacing:-.04em;color:var(--tone)}.gauge{position:relative;height:25px;border-radius:4px;background:#eff2f0;display:flex;overflow:hidden}.gauge i{height:100%;border-right:1px solid #fff9;display:block}.tick{display:flex;justify-content:space-between;font:11px/2 var(--mono);color:var(--muted)}.barLabel{font-size:13px;margin:18px 0 8px}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 10px}.stat{border-left:1px solid var(--edge);padding-left:14px}.stat:first-child{padding:0;border:0}.stat .num{font-size:18px;font-weight:570;line-height:1.6;letter-spacing:-.03em;display:block}.stat small{font-size:12px}.tree{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center;gap:24px;padding:22px}.tree svg{width:100%;display:block}.projection{display:flex;flex-direction:column;gap:6px;margin-top:14px}.projection div{font-size:13px;padding:8px 12px;border:1px solid var(--edge);background:white;border-radius:6px}.projection b{font:12px var(--mono);color:var(--f);display:inline-block;min-width:32px}.sched{display:grid;gap:14px;padding:22px}.track{display:grid;grid-template-columns:120px 1fr;gap:13px;align-items:center}.track>div{display:flex;gap:3px}.track span{flex:1;text-align:center;min-width:0;font-size:12px;font-weight:520;border-radius:5px;background:var(--linen);padding:12px 0;color:#788883}.track .busy{color:#fff;background:var(--f)}.track .work{color:white;background:var(--p)}.track .wait{background:var(--sand);color:var(--rust)}.gridsteps{display:grid;grid-template-columns:65px repeat(16,minmax(0,1fr));gap:5px;align-items:center;margin:16px 0}.gridsteps button,.gridsteps>span:not(.flag){height:34px;display:grid;place-items:center;border-radius:5px;font:13px var(--mono);text-align:center;border:1px solid transparent}.gridsteps>span:not(.flag){color:var(--muted);font-size:12px;height:19px}.gridsteps button.sel{outline:2px solid var(--ink);outline-offset:1px}.gridsteps .good{background:#d8eee4;color:#146149}.gridsteps .bad{background:#ffedcf;color:#88531e}.gridsteps .stuck{background:#924c3f;color:white}.gridsteps .none{background:#eff2f2;color:#85918c}.gridsteps .ic{width:15px}.gridsteps .mark{display:none}.gridsteps .flag{justify-content:center;font-size:13px}.plot{width:100%;display:block;cursor:crosshair;margin-top:10px}.chartread{min-height:105px;font-size:13px;margin-top:12px}.chartread p{font-size:13px;margin-top:5px}.rline{font:12px var(--mono);color:var(--muted);line-height:1.8}.finder{padding:12px 16px;display:flex;gap:10px;align-items:center;border-radius:8px;background:white;border:1px solid #cad6d1}.finder:focus-within{border-color:var(--f)}.finder input{outline:none;min-width:0;width:100%;border:none;background:transparent}.file{display:grid;gap:6px;padding:13px 0;border-bottom:1px solid var(--edge)}.file code{font-size:13px;color:var(--tone);font-weight:550}.file p{font-size:13px;margin:0}.file:last-child{border-bottom:0;padding-bottom:0}details{border-top:1px solid var(--edge);padding:14px 0}details summary{cursor:pointer;font-size:14px;font-weight:600}details p{font-size:14px;margin-top:10px}#index .sub{margin-top:24px}
+@media(min-width:1650px){:root{--rail:250px}}
+@media(max-width:1230px){:root{--rail:192px}.brand{padding-left:19px}nav{padding:0 9px}.sideitem{gap:9px}.railfoot{padding:18px}.topbar,main{padding-left:26px;padding-right:26px}.maphead{padding:13px 16px}.maphead .mono{font-size:10px}.pad{padding:18px}.mapfoot{padding:12px 15px}.stat .num{font-size:16px}.railfoot .small{font-size:11px}}
+@media(max-width:1050px){:root{--rail:0px}#rail{width:238px;transform:translateX(-102%);visibility:hidden}body.menu #rail{transform:none;visibility:visible}body.menu #shade{display:block;position:fixed;inset:0;background:#182f2950;z-index:9}#menubtn{display:flex}.topbar{min-height:57px}.intro{margin-bottom:20px}}
+@media(max-width:830px){.mapgrid,.twins,.tree{grid-template-columns:minmax(0,1fr)}.mapgrid>div+div,.focus .twins>div+div{border-left:0;border-top:1px solid var(--edge)}.map{max-width:630px;margin:auto}.maphead .mono{font-size:11px}.mapfoot .legend{gap:8px}.mapfoot{justify-content:center}.intro p{font-size:14px}.focus .split.wrap{gap:9px}.pad,.panelHead{padding:16px}.track{grid-template-columns:92px 1fr;gap:6px}.track span{font-size:11px}.track b{font-size:13px}.gridsteps{gap:4px;grid-template-columns:45px repeat(16,minmax(0,1fr))}.gridsteps button{height:29px}.trail button{font-size:12px}.topbar,main{padding-left:18px;padding-right:18px}.tree>svg{max-width:530px;margin:auto}th,td{padding:11px}.actions .txt,#prevTop{display:none}.topbar .actions{gap:10px}.source{font-size:11.5px}.intro{align-items:flex-start}.intro>.tag{display:none}}
+@media(max-width:590px){body{font-size:14px}.topbar,main{padding-left:14px;padding-right:14px}main{padding-top:21px}.intro p{line-height:1.7;margin-top:5px}.crumb{gap:6px;font-size:12px}.crumb .dt,.crumb .dt+.ic,.actions #print,.tail .small{display:none}.maphead{padding:12px}.maphead .mono{font-size:10px}.maphead .tag{font-size:10px;padding:3px 5px}.maphead .flag{font-size:16px}.mapfoot{padding:12px}.node{border-radius:5px}.node strong{font-size:clamp(10px,3.05cqw,14px)}.node span,.node.side span{font-size:clamp(8px,2.18cqw,11px)}.node.side strong{font-size:clamp(9px,2.7cqw,12px)}.legend{gap:7px;font-size:11px}.tag{font-size:11px}.focus h2,.sub h2{font-size:18px}.focus .pad,.pairbox .pad,.faint,.note{padding:13px 15px}.flag{font-size:16px}.focus h3{font-size:14px}.tabs button{font-size:12px;padding:6px 9px}.trail{display:grid;grid-template-columns:repeat(4,1fr);row-gap:15px}.trail button:nth-child(4):after,.trail button:nth-child(5):before{display:none}.trail button{gap:5px}.track{display:flex;align-items:stretch;flex-direction:column}.sched,.tree{padding:14px}.tree{gap:12px}.gridsteps{grid-template-columns:50px repeat(8,minmax(0,1fr));row-gap:6px}.gridsteps .mark{display:none}.stat{padding-left:8px}.stat .num{font-size:15px}.stats{gap:6px}.band{padding:13px}table,tbody{display:block}thead{display:none}tr{display:block;padding:10px 13px;border-top:1px solid var(--edge)}tr:first-child{border:0}td{border:0;display:block;padding:4px 0;font-size:13px}td:first-child{font-size:15px}td:not(:first-child):before{display:inline-block;min-width:34px;font:600 12px var(--mono);color:var(--f);content:"Filo" }td:nth-child(3):before{content:"pi";color:var(--p)}.tail .link{font-size:13px}.panelHead h3{font-size:15px}.sub{margin-top:24px}.panel{border-radius:10px}.chartread{min-height:auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}#rail,.topbar,.tail,.noPrint,#shade{display:none!important}body{font-size:12px}main{padding:0;margin:0}.panel,tr,.sub{break-inside:avoid}.mapgrid,.twins{grid-template-columns:1fr 1fr}.intro h1{font-size:25px}.maphead .mono{display:none}.mapgrid>div+div,.focus .twins>div+div{border-left:1px solid var(--edge);border-top:0}.gridsteps{grid-template-columns:62px repeat(16,minmax(0,1fr))}.gridsteps .mark{display:none}a{color:inherit}.node strong,.node.side strong{font-size:9px}.node span,.node.side span{font-size:7px}}
+.lane{display:grid;grid-template-columns:30px 1fr 16px;align-items:start;gap:12px;position:relative;padding:10px 6px 14px;width:100%;border-radius:8px}.lane:hover{background:var(--soft)}.lane .ic{margin-top:3px;color:#81908e}.lane:not(:last-child):after{position:absolute;content:"";width:1px;left:20px;top:40px;bottom:-10px;background:#d7e1dd}.lane .badge{border-radius:50%;background:var(--soft);color:var(--tone);font:600 13px/30px var(--mono);text-align:center}.lane b{display:block;font-size:15px}.lane code{font-size:12px;font-weight:500;display:block;margin:4px 0;color:var(--tone)}.lane>span:nth-child(2){min-width:0}.intro:has(.tabs) #counter{background:none;padding:0;font-family:inherit}.intro:has(.tabs){flex-wrap:wrap;gap:10px}.intro:has(.tabs)>div:first-child{flex:1 1 460px}.intro:has(.tabs) .tag{display:flex}.map .side span{font-size:clamp(8px,1.93cqw,12px)}
+@media(max-width:1230px){.sideitem{font-size:13px}.brand{padding-top:20px}nav h4{margin-top:18px}.maphead{gap:3px}}
+@media(max-width:590px){.map .side span{font-size:clamp(7px,2.16cqw,10px)}.lane{gap:8px}.gridsteps .flag{font-size:12px}.intro:has(.tabs){margin-bottom:13px}}
+@media(max-height:790px){nav h4{margin:15px 12px 6px}.brand{padding-top:15px}.sideitem{min-height:38px}.railfoot{padding:14px 22px}}
+@media print{.intro:has(.tabs) #counter{display:none}}
+</style>
+<style>
+:root{--z:#914928;--palez:#fbefe6;--rail:218px}
+.z{--tone:var(--z);--soft:var(--palez)}.tag.z{background:var(--soft);color:var(--tone)}.z .mark{font:700 15px/1 var(--mono);padding:0}.brand{gap:9px;padding-left:20px;padding-right:7px}.brand svg{width:26px}.brand b{font-size:18px;white-space:nowrap;letter-spacing:-.035em}.brand b span{font-size:13px;margin:0 2px}.brand small{font-size:10px}.railfoot{font-size:11.5px;padding-left:21px}.intro p{max-width:855px}.intro h1{font-size:clamp(27px,2.3vw,35px)}
+article{max-width:1470px}main,.topbar{padding-left:clamp(22px,2.75vw,60px);padding-right:clamp(22px,2.75vw,60px)}
+.mapgrid,.trio,.findings,.refillrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.trio,.findings,.refillrow{gap:14px}.trio>*{min-width:0}.trio .tag,.trio .source,.trio .io{overflow-wrap:anywhere;white-space:normal}.trio .pad,.trio>.pad,.pairbox>.pad{padding:18px}.head3{padding:16px 18px 14px;border-bottom:1px solid var(--edge)}.head3 p{font-size:13px;color:#485a55;margin-top:6px}.head3 code{font-size:11.5px;color:var(--muted)}.scheme{background:radial-gradient(#dce5e2 .82px,transparent .97px) 50% 50%/15px 15px,#fafcfb;padding:17px 17px;display:grid;gap:18px}.lineup{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);align-items:center;gap:24px;position:relative}
+.vertical{height:100%;position:relative;display:grid;align-items:center}.vertical i{position:absolute;top:calc(50% + 30px);left:50%;height:calc(100% - 45px);width:1.3px;background:#8ea39d}.vertical i:after{content:"";position:absolute;bottom:-1px;left:-3px;border-top:5px solid #8ea39d;border-left:3.5px solid transparent;border-right:3.5px solid transparent}
+.scheme .node{width:100%;position:relative;inset:auto;padding:5px 2px;height:60px;overflow-wrap:anywhere;gap:3px}.scheme .node strong{font-size:14px;line-height:1.16}.scheme .node span{font-size:11px;letter-spacing:-.018em}.scheme .node.support{height:47px;border-radius:6px;box-shadow:none;gap:2px}.scheme .support strong{font-size:12.5px}.scheme .support span{font-size:10.5px}.node[aria-pressed=true]{box-shadow:0 0 0 3px var(--soft),0 1px 3px #2133280c!important}.branchset{position:relative;display:grid;gap:7px}.branchset:before{content:"";position:absolute;top:50%;left:-24px;width:24px;border-top:1.3px dashed #99ada5}.branchset.multi:before{width:12px}.branchset.multi:after{content:"";position:absolute;width:11px;left:-12px;top:23px;bottom:23px;border:1px dashed #99ada5;border-right:none}.mapfoot .small{font-size:12px}.mapfoot{gap:6px}.focus .trio{gap:0}.focus .trio>.pad+.pad{border-left:1px solid var(--edge)}.trio .source{font-size:11.5px}.trio p{font-size:14px;line-height:1.76}.trio .stats{gap:6px}.trio .stat{padding-left:9px}.trio .stat:first-child{padding:0}.trio .stat small{font-size:11px}.trio .stat .num{font-size:16px}.trio .legend{gap:8px}.trio .io code{font-size:12.5px}.trio .process{gap:4px}.trio .process b{font-size:12px;padding:5px 8px}.trio .projection div{font-size:13px;overflow-wrap:anywhere}.table3 th:first-child{width:14%}.table3 th,.table3 td{padding:13px 15px}.table3 td+td{border-left:1px solid #edf1ee}.table3 td{line-height:1.78}
+.findings{margin-bottom:18px}.findings a,.cyclecell{display:block;border:1px solid var(--edge);padding:18px;border-radius:9px;background:var(--linen)}.findings a:hover{border-color:var(--f);text-decoration:none}.findings h3{font-size:15px}.findings p,.cyclecell p{font-size:14px;margin-top:8px}.cyclecell{border:0}.cyclecell.danger{background:#fcf0e7;color:#924629}.cyclecell p{margin-top:5px}.cyclecell .dots{display:flex;gap:4px;margin:12px 0}.dots i{width:25px;height:14px;border-radius:3px;background:#b87852}.cyclegrid,.timegrid{display:grid;gap:10px;margin:17px auto}.cyclegrid .track{grid-template-columns:84px minmax(0,1fr)}.track .base{color:var(--tone);background:var(--soft)}.track .slim{background:var(--tone);color:white}.track .wait{background:#ffe4bb}.track>div>span{padding:10px 2px}.timing{display:grid;grid-template-columns:85px minmax(0,1fr);align-items:center;gap:14px}.timeplot{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px;padding:5px 0;background:repeating-linear-gradient(90deg,#e2eae6 0px,#e2eae6 1px,transparent 1px,transparent calc(100% / 13))}.timeplot span{font-size:12px;text-align:center;line-height:1.4;padding:6px 3px;border-radius:4px}.timeplot .tmodel{grid-row:1;background:#eef1f1}.timeplot .tread,.timeplot .twrite{grid-row:2;background:var(--tone);color:#fff}.timeplot .twrite{background:var(--soft);color:var(--tone)}.tabular{font-variant-numeric:tabular-nums}.trio .source span{min-width:0}.trio .big{font-size:23px}.trio .file code{word-break:break-word}.head3 .flag{font-size:17px}#byCall .mapgrid>.pad{padding:18px 14px}#byCall .lane{gap:9px}.railfoot .flex{font-size:12px}.sideitem{font-size:13.5px}.mapgrid .tag{white-space:normal}
+@media(max-width:1240px){:root{--rail:192px}.scheme{padding:15px 11px}.scheme .node strong{font-size:13px}.scheme .node span,.scheme .node.support span{font-size:10px}.head3{padding:13px 11px}.head3 code{font-size:10px}.brand{padding-left:13px}.brand b{font-size:16px}.brand b span{margin:0}.sideitem{font-size:13px}.trio{gap:10px}.trio>.pad,.focus .trio>.pad{padding:14px}.trio .stat .num{font-size:14px}.lane b{font-size:14px}.scheme .support strong{font-size:12px}.branchset .node.support{gap:2px}.trio p{font-size:13.5px}.trio .legend{font-size:11px}}
+@media(max-width:1050px){:root{--rail:0px}.brand b{font-size:19px}.head3 .flag{font-size:15px}.head3 code{font-size:10px}.trio .stat{padding-left:6px}}
+@media(max-width:940px){.mapgrid,.trio,.findings,.refillrow{grid-template-columns:minmax(0,1fr)}.mapgrid>div+div,.focus .trio>.pad+.pad{border-left:none;border-top:1px solid var(--edge)}.head3{padding:14px 18px}.head3 code{font-size:12px}.head3 .flag{font-size:17px}.scheme{padding:14px 20px;gap:14px}.vertical i{height:calc(100% - 48px)}.scheme .node strong{font-size:14px}.scheme .node span,.scheme .node.support span{font-size:11px}.mapfoot{gap:7px;justify-content:center}.trio .stat .num{font-size:17px}.trio .stat small{font-size:12px}.table3 table,.table3 tbody{display:block}.table3 thead{display:none}.table3 tr{display:block;border-top:1px solid var(--edge);padding:10px 14px}.table3 tr:first-child{border:0}.table3 td,.table3 td+td{display:block;border:none;padding:6px 0;font-size:13px}.table3 td:first-child{font-size:15px}.table3 td:not(:first-child):before{display:inline-block;font:600 12px var(--mono);min-width:52px;content:'Filo';color:var(--f)}.table3 td:nth-child(3):before{content:'pi';color:var(--p)}.table3 td:nth-child(4):before{content:'ZCode';color:var(--z)}}
+@media(max-width:590px){main,.topbar{padding-left:14px;padding-right:14px}.scheme{padding:14px 12px}.scheme .node.support span{font-size:10px}.scheme .node.support strong{font-size:12px}.scheme .node strong{font-size:13px}.head3{padding:13px}.head3 code{font-size:10.5px}.cyclegrid .track,.timing{display:flex;flex-direction:column;align-items:stretch;gap:6px}.cyclegrid .track span{font-size:11px}.cyclegrid .track>div{gap:2px}.timeplot span{font-size:11px}.trio .source{font-size:11px}.node:hover{transform:none}.intro p{font-size:14px}.trio .io code{font-size:13px}.railfoot{font-size:11px}.trio .stats{gap:8px}.trio .stat .num{font-size:15px}}
+@media print{.mapgrid,.trio{grid-template-columns:repeat(3,minmax(0,1fr))}.scheme{padding:8px}.head3 code{display:none}.scheme .node span,.scheme .node.support span{font-size:8px}.scheme .node strong,.scheme .node.support strong{font-size:11px}.trio>.pad,.focus .trio>.pad{padding:10px}.trio .tag{font-size:10px}.table3 td{font-size:12px}.trio .stat .num{font-size:12px}.mapgrid>div+div{border-left:1px solid var(--edge);border-top:none}.trio>.panel{break-inside:auto}}
+</style>
+<style>
+.sideitem{white-space:nowrap;gap:9px;padding:0 10px;font-size:13.5px;min-height:41px}
+nav h4{margin:22px 10px 9px}#rail{scrollbar-width:thin}.railfoot{padding-top:15px;padding-bottom:16px}.vertical i{height:calc(100% - 42px)}.lineup:nth-child(1) .vertical i{height:calc(100% - 25px)}.lineup:nth-child(3) .vertical i{height:calc(100% - 65px)}
+@media(max-width:1240px){.sideitem{font-size:13px;gap:8px;padding:0 8px}.railfoot{padding-left:16px}.brand{gap:6px}.brand b{font-size:16px}}
+@media(max-width:940px){.vertical i{height:calc(100% - 46px)}.lineup:nth-child(1) .vertical i{height:calc(100% - 29px)}.lineup:nth-child(3) .vertical i{height:calc(100% - 69px)}}
+@media(max-height:820px){.sideitem{min-height:37px}nav h4{margin:15px 10px 6px}}
+</style>
+<style>
+#idx .file,#index .file,#index .file p,#index .file code{min-width:0;overflow-wrap:anywhere;word-break:break-word}#index .file{grid-template-columns:minmax(0,1fr)}#index .file code{font-size:12px}.trio .file p{font-size:13px}
+</style>
+<style>
+.cyclegrid .track .flag{background:none!important;color:var(--tone);padding:0;flex:none;font:650 14px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;text-align:left}
+.cyclegrid .track .mark{flex:none;width:19px;height:19px;padding:0;background:var(--tone);color:white;border-radius:5px;font-family:Georgia,serif;font-size:15px;line-height:1}.cyclegrid .track.p .mark{padding-bottom:3px}.cyclegrid .track.f .mark svg{margin-top:0}.cyclegrid .track.z .mark{font:700 14px var(--mono)}.trio>div>h3.flex{flex-wrap:wrap}
+.vertical i{height:calc(100% - 45px)}.lineup:nth-child(1) .vertical i{height:calc(100% - 25px)}.lineup:nth-child(3) .vertical i{height:calc(100% - 65px)}
+@media(max-width:940px){.vertical i{height:calc(100% - 49px)}.lineup:nth-child(1) .vertical i{height:calc(100% - 29px)}.lineup:nth-child(3) .vertical i{height:calc(100% - 69px)}}
+</style>
+</head>
+<body>
+<aside id="rail">
+<a class="brand" href="#overview"><svg viewBox="0 0 38 40" fill="none" aria-hidden="true"><path d="M2 11 20 1l16 9-18 10L2 11Z" fill="#10775e"/><path d="m2 16 16 9 18-10v7L18 32 2 23Z" fill="#1f3432"/><path d="m2 28 16 9 18-10v3L18 40 2 31Z" fill="#80ac9c"/></svg><div><b>Filo <span>×</span> pi <span>×</span> ZCode</b><small>AGENT 架构图解</small></div></a>
+<nav id="nav" aria-label="章节"></nav>
+<div class="railfoot"><div class="flex" id="snap"></div>Filo 工作区 · pi 1.7.0<br>ZCode 4.2.0<br><span class="mono">2026.12.17</span></div>
+</aside>
+<button id="shade" aria-label="关闭目录"></button>
+<header class="topbar split"><div class="flex crumb"><button id="menubtn" aria-label="打开目录" aria-controls="rail" aria-expanded="false"></button><span class="dt">架构图解</span><span class="dt">/</span><span id="group"></span><span class="muted">/</span><b id="current"></b></div><div class="actions flex"><button id="print" class="link ink" title="打印当前章节"></button><a class="btn" id="indexlink" href="#sources"></a></div></header>
+<main><article id="article"><div class="intro"><div><h1 id="title" tabindex="-1"></h1><p id="desc"></p></div><div id="counter" class="tag mono"></div></div><div id="view"></div><footer class="tail split" id="tail"></footer></article></main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s)),num=n=>n.toLocaleString("en-US"),nn=n=>String(n).padStart(2,"0"),trace={"pi":[{"steps":[{"turn":1,"stage":"dependencies","delivered":true,"strict":false,"requests":3,"cost":0.009883,"duration":4807,"successfulReads":37,"uniquePaths":37,"readsAtEnd":37,"edits":0,"failedChecks":0},{"turn":2,"stage":"policies","delivered":true,"strict":false,"requests":3,"cost":0.00691096,"duration":3634,"successfulReads":30,"uniquePaths":30,"readsAtEnd":30,"edits":0,"failedChecks":0},{"turn":3,"stage":"orders","delivered":true,"strict":true,"requests":5,"cost":0.01361708,"duration":7187,"successfulReads":32,"uniquePaths":32,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":4,"stage":"repair","delivered":true,"strict":true,"requests":4,"cost":0.0069156,"duration":4819,"successfulReads":6,"uniquePaths":6,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":5,"stage":"detail","delivered":true,"strict":true,"requests":5,"cost":0.01087496,"duration":5672,"successfulReads":7,"uniquePaths":7,"readsAtEnd":0,"edits":4,"failedChecks":1},{"turn":6,"stage":"feature","delivered":true,"strict":true,"requests":4,"cost":0.00803844,"duration":4258,"successfulReads":5,"uniquePaths":5,"readsAtEnd":0,"edits":1,"failedChecks":0},{"turn":7,"stage":"fees","delivered":true,"strict":true,"requests":4,"cost":0.01110904,"duration":4981,"successfulReads":5,"uniquePaths":5,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":8,"stage":"initialAudit","delivered":true,"strict":false,"requests":2,"cost":0.0060368,"duration":2163,"successfulReads":7,"uniquePaths":7,"readsAtEnd":7,"edits":0,"failedChecks":0},{"turn":9,"stage":"change","delivered":true,"strict":true,"requests":8,"cost":0.0491128,"duration":8677,"successfulReads":7,"uniquePaths":6,"readsAtEnd":0,"edits":4,"failedChecks":1},{"turn":10,"stage":"firstAudit","delivered":true,"strict":false,"requests":2,"cost":0.0040866,"duration":2157,"successfulReads":8,"uniquePaths":8,"readsAtEnd":8,"edits":0,"failedChecks":0},{"turn":11,"stage":"metrics","delivered":true,"strict":true,"requests":5,"cost":0.04948124,"duration":7932,"successfulReads":3,"uniquePaths":3,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":12,"stage":"rounding","delivered":true,"strict":false,"requests":2,"cost":0.00324756,"duration":1862,"successfulReads":6,"uniquePaths":6,"readsAtEnd":6,"edits":0,"failedChecks":0},{"turn":13,"stage":"renew","delivered":true,"strict":true,"requests":11,"cost":0.11353388,"duration":22993,"successfulReads":16,"uniquePaths":16,"readsAtEnd":0,"edits":8,"failedChecks":2},{"turn":14,"stage":"zero","delivered":true,"strict":true,"requests":6,"cost":0.10356184,"duration":16215,"successfulReads":5,"uniquePaths":5,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":15,"stage":"rollback","delivered":true,"strict":true,"requests":6,"cost":0.08191172,"duration":24131,"successfulReads":4,"uniquePaths":4,"readsAtEnd":0,"edits":2,"failedChecks":1},{"turn":16,"stage":"release","delivered":true,"strict":false,"requests":2,"cost":0.00470408,"duration":2426,"successfulReads":12,"uniquePaths":12,"readsAtEnd":12,"edits":0,"failedChecks":0}],"calls":[[1,"main",1585,384,559,0,"tool_calls",1476,"read \u00d719"],[1,"main",3549,2048,531,0,"tool_calls",1664,"read \u00d718"],[1,"main",5185,3968,369,0,"stop",1490,""],[2,"main",5664,5504,183,0,"tool_calls",850,"read \u00d76"],[2,"main",6175,5760,705,0,"tool_calls",1716,"read \u00d724"],[2,"main",8379,6784,207,0,"stop",1006,""],[3,"main",11231,8576,73,0,"tool_calls",1463,"bash + read"],[3,"main",11964,11264,908,0,"tool_calls",2124,"read \u00d731"],[3,"main",14837,12800,431,0,"tool_calls",1272,"edit \u00d75"],[3,"main",15372,15232,45,0,"tool_calls",702,"bash"],[3,"main",15459,15232,192,0,"stop",1249,""],[4,"main",18192,15616,219,0,"tool_calls",1463,"bash + read \u00d76"],[4,"main",18954,18304,82,0,"tool_calls",971,"edit"],[4,"main",19060,18816,45,0,"tool_calls",1308,"bash"],[4,"main",19148,18944,106,0,"stop",768,""],[5,"main",21925,19200,73,0,"tool_calls",725,"bash + read"],[5,"main",22351,21888,183,0,"tool_calls",900,"read \u00d76"],[5,"main",22927,22528,736,0,"tool_calls",2072,"write + edit \u00d73"],[5,"main",23742,23552,45,0,"tool_calls",936,"bash"],[5,"main",23829,23680,146,0,"stop",698,""],[6,"main",26573,23936,154,0,"tool_calls",1162,"read \u00d75"],[6,"main",27381,26624,194,0,"tool_calls",1165,"write"],[6,"main",27594,27392,45,0,"tool_calls",920,"bash"],[6,"main",27681,27520,150,0,"stop",810,""],[7,"main",30420,27776,190,0,"tool_calls",668,"bash + read \u00d75"],[7,"main",31412,30592,844,0,"tool_calls",2117,"write + edit \u00d74"],[7,"main",32355,32128,45,0,"tool_calls",784,"bash"],[7,"main",32443,32256,115,0,"stop",1102,""],[8,"main",35133,32512,212,0,"tool_calls",1030,"read \u00d77"],[8,"main",36079,35328,115,0,"stop",1091,""],[9,"main",36302,36096,190,0,"tool_calls",862,"bash + read \u00d75"],[9,"other-summary",1782,0,845,0,"stop",2791,""],[9,"main",36388,1280,297,0,"tool_calls",1393,"edit \u00d74"],[9,"main",36781,36608,38,0,"tool_calls",564,"read"],[9,"main",36903,36736,38,0,"tool_calls",688,"read"],[9,"main",37003,36864,78,0,"tool_calls",817,"edit"],[9,"main",37105,36864,45,0,"tool_calls",549,"bash"],[9,"main",37192,36992,136,0,"stop",615,""],[10,"main",37439,37248,241,0,"tool_calls",1100,"read \u00d78"],[10,"main",38142,37632,231,0,"stop",1013,""],[11,"main",38484,38272,132,0,"tool_calls",1416,"bash + read \u00d73"],[11,"other-summary",2461,0,1389,0,"stop",3835,""],[11,"main",37981,1280,190,0,"tool_calls",835,"edit"],[11,"main",38195,38016,45,0,"tool_calls",450,"bash"],[11,"main",38282,38144,113,0,"stop",1066,""],[12,"main",38479,38272,183,0,"tool_calls",1023,"read \u00d76"],[12,"main",38990,38656,109,0,"stop",792,""],[13,"main",39195,39040,161,0,"tool_calls",836,"bash + read \u00d74"],[13,"other-summary",2276,0,1551,0,"stop",3870,""],[13,"other-summary",645,0,568,0,"stop",2067,""],[13,"main",39582,2432,303,0,"tool_calls",1843,"edit \u00d74"],[13,"main",39969,39808,45,0,"tool_calls",753,"bash"],[13,"main",40263,39936,241,0,"tool_calls",995,"read \u00d78"],[13,"other-summary",4215,0,2687,0,"stop",6818,""],[13,"main",39457,1408,125,0,"tool_calls",697,"read \u00d74"],[13,"main",40167,39552,304,0,"tool_calls",1640,"edit \u00d74"],[13,"main",40555,40320,45,0,"tool_calls",1434,"bash"],[13,"main",40643,40448,133,0,"stop",1485,""],[14,"main",40887,40704,190,0,"tool_calls",2177,"bash + read \u00d75"],[14,"other-summary",3412,0,2955,0,"stop",6991,""],[14,"main",42109,2944,986,0,"tool_calls",2524,"write + edit \u00d74"],[14,"other-summary",3507,2560,978,0,"stop",2852,""],[14,"main",40964,4352,45,0,"tool_calls",607,"bash"],[14,"main",41051,40832,145,0,"stop",710,""],[15,"main",41279,41088,162,0,"tool_calls",1511,"bash + read \u00d74"],[15,"other-summary",6673,0,4096,0,"length",9832,""],[15,"main",42073,41344,159,0,"tool_calls",1799,"edit \u00d72"],[15,"other-summary",6673,6528,3837,0,"stop",9104,""],[15,"main",39141,1536,46,0,"tool_calls",669,"bash"],[15,"main",39230,39040,147,0,"stop",833,""],[16,"main",39484,39296,357,0,"tool_calls",1565,"read \u00d712"],[16,"main",40522,39808,198,0,"stop",800,""]]},{"steps":[{"turn":1,"stage":"dependencies","delivered":true,"strict":false,"requests":3,"cost":0.009833,"duration":4753,"successfulReads":37,"uniquePaths":37,"readsAtEnd":37,"edits":0,"failedChecks":0},{"turn":2,"stage":"policies","delivered":true,"strict":false,"requests":3,"cost":0.00691096,"duration":3362,"successfulReads":30,"uniquePaths":30,"readsAtEnd":30,"edits":0,"failedChecks":0},{"turn":3,"stage":"orders","delivered":true,"strict":true,"requests":5,"cost":0.0133604,"duration":7094,"successfulReads":31,"uniquePaths":31,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":4,"stage":"repair","delivered":true,"strict":true,"requests":4,"cost":0.0068148,"duration":4030,"successfulReads":6,"uniquePaths":6,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":5,"stage":"detail","delivered":true,"strict":true,"requests":4,"cost":0.00991192,"duration":4924,"successfulReads":7,"uniquePaths":7,"readsAtEnd":0,"edits":4,"failedChecks":1},{"turn":6,"stage":"feature","delivered":true,"strict":true,"requests":4,"cost":0.00809772,"duration":3311,"successfulReads":6,"uniquePaths":6,"readsAtEnd":0,"edits":1,"failedChecks":0},{"turn":7,"stage":"fees","delivered":true,"strict":true,"requests":4,"cost":0.00968628,"duration":3925,"successfulReads":5,"uniquePaths":5,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":8,"stage":"initialAudit","delivered":true,"strict":false,"requests":2,"cost":0.00583296,"duration":3722,"successfulReads":7,"uniquePaths":7,"readsAtEnd":7,"edits":0,"failedChecks":0},{"turn":9,"stage":"change","delivered":true,"strict":true,"requests":9,"cost":0.053463,"duration":10951,"successfulReads":29,"uniquePaths":27,"readsAtEnd":0,"edits":4,"failedChecks":1},{"turn":10,"stage":"firstAudit","delivered":true,"strict":false,"requests":3,"cost":0.04709336,"duration":6212,"successfulReads":12,"uniquePaths":12,"readsAtEnd":12,"edits":0,"failedChecks":0},{"turn":11,"stage":"metrics","delivered":true,"strict":true,"requests":4,"cost":0.00655748,"duration":3426,"successfulReads":3,"uniquePaths":3,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":12,"stage":"rounding","delivered":true,"strict":false,"requests":4,"cost":0.0520652,"duration":7654,"successfulReads":6,"uniquePaths":6,"readsAtEnd":6,"edits":0,"failedChecks":0},{"turn":13,"stage":"renew","delivered":false,"strict":false,"requests":111,"cost":1.22921828,"duration":571825,"successfulReads":455,"uniquePaths":31,"readsAtEnd":451,"edits":4,"failedChecks":2},{"turn":14,"stage":"zero","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":15,"stage":"rollback","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":16,"stage":null,"delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0}],"calls":[[1,"main",1585,384,559,0,"tool_calls",1847,"read \u00d719"],[1,"main",3499,2048,531,0,"tool_calls",1320,"read \u00d718"],[1,"main",5185,3968,369,0,"stop",1425,""],[2,"main",5664,5504,183,0,"tool_calls",652,"read \u00d76"],[2,"main",6175,5760,705,0,"tool_calls",1786,"read \u00d724"],[2,"main",8379,6784,207,0,"stop",860,""],[3,"main",11231,8576,73,0,"tool_calls",746,"read + bash"],[3,"main",11965,11264,879,0,"tool_calls",2756,"read \u00d730"],[3,"main",14667,12800,427,0,"tool_calls",1303,"edit \u00d75"],[3,"main",15198,14976,45,0,"tool_calls",616,"bash"],[3,"main",15285,15104,196,0,"stop",1293,""],[4,"main",18022,15360,219,0,"tool_calls",1140,"bash + read \u00d76"],[4,"main",18784,18176,88,0,"tool_calls",696,"edit"],[4,"main",18896,18688,45,0,"tool_calls",1031,"bash"],[4,"main",18984,18816,85,0,"stop",905,""],[5,"main",21740,18944,247,0,"tool_calls",980,"read \u00d77 + bash"],[5,"main",22729,21888,598,0,"tool_calls",1544,"write \u00d74"],[5,"main",23391,23168,45,0,"tool_calls",763,"bash"],[5,"main",23478,23296,141,0,"stop",1355,""],[6,"main",26217,23552,183,0,"tool_calls",787,"read \u00d76"],[6,"main",26931,26368,214,0,"tool_calls",968,"write"],[6,"main",27164,27008,45,0,"tool_calls",499,"bash"],[6,"main",27251,27008,156,0,"stop",863,""],[7,"main",29996,27392,190,0,"tool_calls",818,"bash + read \u00d75"],[7,"main",30857,30080,519,0,"tool_calls",1336,"edit \u00d75"],[7,"main",31480,31232,45,0,"tool_calls",805,"bash"],[7,"main",31568,31360,108,0,"stop",677,""],[8,"main",34251,31616,212,0,"tool_calls",742,"read \u00d77"],[8,"main",35001,34432,115,0,"stop",2952,""],[9,"main",35224,35072,306,0,"tool_calls",1053,"bash + read \u00d79"],[9,"main",36605,35456,531,0,"tool_calls",1666,"read \u00d718"],[9,"other-summary",1732,128,699,0,"stop",2571,""],[9,"main",37031,1280,313,0,"tool_calls",962,"edit \u00d74"],[9,"main",37440,37248,38,0,"tool_calls",1179,"read"],[9,"main",37562,37376,38,0,"tool_calls",536,"read"],[9,"main",37662,37504,78,0,"tool_calls",534,"edit"],[9,"main",37764,37504,45,0,"tool_calls",487,"bash"],[9,"main",37851,37632,104,0,"stop",1522,""],[10,"main",38066,37888,357,0,"tool_calls",1178,"read \u00d712"],[10,"other-summary",2365,0,1184,0,"stop",3173,""],[10,"main",37959,1280,231,0,"stop",1806,""],[11,"main",38301,38144,132,0,"tool_calls",637,"bash + read \u00d73"],[11,"main",38851,38400,317,0,"tool_calls",991,"write"],[11,"main",39187,39040,45,0,"tool_calls",597,"bash"],[11,"main",39274,39040,125,0,"stop",940,""],[12,"main",39483,39296,183,0,"tool_calls",933,"read \u00d76"],[12,"other-summary",2071,0,1761,0,"stop",3988,""],[12,"other-summary",645,0,441,0,"stop",1695,""],[12,"main",40031,1664,109,0,"stop",953,""],[13,"main",40235,40064,161,0,"tool_calls",899,"bash + read \u00d74"],[13,"other-summary",4298,0,2956,0,"stop",6868,""],[13,"main",39411,1408,320,0,"tool_calls",1207,"edit \u00d74"],[13,"main",39815,39680,45,0,"tool_calls",666,"bash"],[13,"main",40272,39808,125,0,"tool_calls",677,"read \u00d74"],[13,"main",40626,40320,241,0,"tool_calls",1190,"read \u00d78"],[13,"main",41471,40832,241,0,"tool_calls",957,"read \u00d78"],[13,"other-summary",3681,0,3204,0,"stop",7206,""],[13,"main",42350,2048,212,0,"tool_calls",780,"read \u00d77"],[13,"main",42965,42496,241,0,"tool_calls",986,"read \u00d78"],[13,"other-summary",3508,2560,922,0,"stop",2784,""],[13,"main",41515,4608,241,0,"tool_calls",1053,"read \u00d78"],[13,"main",42212,41728,241,0,"tool_calls",956,"read \u00d78"],[13,"other-summary",6721,0,4032,0,"stop",9370,""],[13,"main",39948,1536,241,0,"tool_calls",860,"read \u00d78"],[13,"main",40786,40064,241,0,"tool_calls",868,"read \u00d78"],[13,"main",41486,40960,241,0,"tool_calls",922,"read \u00d78"],[13,"main",42184,41600,241,0,"tool_calls",1476,"read \u00d78"],[13,"other-summary",5113,0,4096,0,"length",9578,""],[13,"main",43022,42368,241,0,"tool_calls",1581,"read \u00d78"],[13,"other-summary",5113,4864,4096,0,"length",9337,""],[13,"main",43722,43136,241,0,"tool_calls",926,"read \u00d78"],[13,"other-summary",5113,4864,4096,0,"length",9335,""],[13,"main",44420,43904,241,0,"tool_calls",1084,"read \u00d78"],[13,"other-summary",5113,4864,4096,0,"length",9802,""],[13,"main",45258,44544,241,0,"tool_calls",1275,"read \u00d78"],[13,"other-summary",8430,384,4096,0,"length",9753,""],[13,"main",45958,45440,241,0,"tool_calls",970,"read \u00d78"],[13,"other-summary",8430,8192,4096,0,"length",9264,""],[13,"main",46656,46080,241,0,"tool_calls",865,"read \u00d78"],[13,"other-summary",8430,8192,4096,0,"length",9428,""],[13,"main",47494,46848,241,0,"tool_calls",794,"read \u00d78"],[13,"other-summary",8430,8192,4096,0,"length",9339,""],[13,"main",48194,47616,241,0,"tool_calls",900,"read \u00d78"],[13,"other-summary",8430,8192,4096,0,"length",9569,""],[13,"main",48892,48384,241,0,"tool_calls",1412,"read \u00d78"],[13,"other-summary",8430,8192,4096,0,"length",9455,""],[13,"main",49730,49024,241,0,"tool_calls",1210,"read \u00d78"],[13,"other-summary",12598,3712,4096,0,"length",9876,""],[13,"main",50430,49920,241,0,"tool_calls",1024,"read \u00d78"],[13,"other-summary",12598,12416,4096,0,"length",9761,""],[13,"main",51128,50560,241,0,"tool_calls",1232,"read \u00d78"],[13,"other-summary",12598,12416,4096,0,"length",9529,""],[13,"main",51966,51328,241,0,"tool_calls",1014,"read \u00d78"],[13,"other-summary",12598,12416,4096,0,"length",9812,""],[13,"main",52666,52096,241,0,"tool_calls",1049,"read \u00d78"],[13,"other-summary",12598,12416,4096,0,"length",9877,""],[13,"main",53364,52864,241,0,"tool_calls",1115,"read \u00d78"],[13,"other-summary",16152,7936,4096,0,"length",9944,""],[13,"main",54202,53504,241,0,"tool_calls",1187,"read \u00d78"],[13,"other-summary",16152,16000,4096,0,"length",9997,""],[13,"main",54902,54400,241,0,"tool_calls",1054,"read \u00d78"],[13,"other-summary",16152,16000,4096,0,"length",9631,""],[13,"main",55600,55040,241,0,"tool_calls",991,"read \u00d78"],[13,"other-summary",16152,16000,4096,0,"length",10307,""],[13,"main",56438,55808,241,0,"tool_calls",927,"read \u00d78"],[13,"other-summary",16152,16000,4096,0,"length",10606,""],[13,"main",57138,56576,241,0,"tool_calls",1006,"read \u00d78"],[13,"other-summary",20008,11520,4096,0,"length",10193,""],[13,"main",57836,57344,241,0,"tool_calls",1105,"read \u00d78"],[13,"other-summary",20008,19840,4096,0,"length",10026,""],[13,"main",58674,57984,241,0,"tool_calls",1157,"read \u00d78"],[13,"other-summary",20008,19840,4096,0,"length",10007,""],[13,"main",59374,58880,241,0,"tool_calls",898,"read \u00d78"],[13,"other-summary",20008,19840,4096,0,"length",9910,""],[13,"main",60072,59520,241,0,"tool_calls",1360,"read \u00d78"],[13,"other-summary",23262,15360,4096,0,"length",9808,""],[13,"main",60910,60288,241,0,"tool_calls",964,"read \u00d78"],[13,"other-summary",23262,23040,4096,0,"length",10133,""],[13,"main",61610,61056,241,0,"tool_calls",1103,"read \u00d78"],[13,"other-summary",23262,23040,4096,0,"length",10011,""],[13,"main",62308,61824,241,0,"tool_calls",1041,"read \u00d78"],[13,"other-summary",23262,23040,4096,0,"length",10018,""],[13,"main",63146,62464,241,0,"tool_calls",858,"read \u00d78"],[13,"other-summary",23262,23040,4096,0,"length",10575,""],[13,"main",63846,63360,241,0,"tool_calls",1137,"read \u00d78"],[13,"other-summary",23262,23040,4096,0,"length",9818,""],[13,"main",64544,64000,241,0,"tool_calls",1468,"read \u00d78"],[13,"other-summary",26258,18560,4096,0,"length",10282,""],[13,"main",65382,64768,241,0,"tool_calls",1045,"read \u00d78"],[13,"other-summary",27318,21632,4096,0,"length",10385,""],[13,"main",66082,65536,241,0,"tool_calls",1331,"read \u00d78"],[13,"other-summary",27318,27136,4096,0,"length",10218,""],[13,"main",66780,66304,241,0,"tool_calls",1451,"read \u00d78"],[13,"other-summary",28348,22656,4096,0,"length",10352,""],[13,"main",67618,66944,241,0,"tool_calls",1153,"read \u00d78"],[13,"other-summary",28891,23680,4096,0,"length",10167,""],[13,"main",68318,67840,241,0,"tool_calls",1038,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",11955,""],[13,"main",69016,68480,241,0,"tool_calls",1694,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10132,""],[13,"main",69854,69248,241,0,"tool_calls",859,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",11112,""],[13,"main",70554,70016,241,0,"tool_calls",1473,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10294,""],[13,"main",71252,70784,241,0,"tool_calls",1212,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10710,""],[13,"main",72090,71424,241,0,"tool_calls",1527,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10977,""],[13,"main",72790,72320,241,0,"tool_calls",2948,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",11550,""],[13,"main",73488,72960,241,0,"tool_calls",964,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10186,""],[13,"main",74326,73728,241,0,"tool_calls",981,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10368,""],[13,"main",75026,74496,241,0,"tool_calls",852,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10908,""],[13,"main",75724,75264,241,0,"tool_calls",1037,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10835,""],[13,"main",76562,75904,241,0,"tool_calls",937,"read \u00d78"],[13,"other-summary",28891,28672,4096,0,"length",10097,""]]}],"filo":[{"steps":[{"turn":1,"stage":"dependencies","delivered":true,"strict":false,"requests":4,"cost":0.00907908,"duration":4518,"successfulReads":37,"uniquePaths":37,"readsAtEnd":37,"edits":0,"failedChecks":0},{"turn":2,"stage":"policies","delivered":true,"strict":false,"requests":1,"cost":0.00094084,"duration":2321,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":3,"stage":"orders","delivered":true,"strict":true,"requests":5,"cost":0.01210184,"duration":7878,"successfulReads":20,"uniquePaths":20,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":4,"stage":"repair","delivered":true,"strict":true,"requests":5,"cost":0.00685408,"duration":4531,"successfulReads":4,"uniquePaths":4,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":5,"stage":"detail","delivered":true,"strict":true,"requests":5,"cost":0.0304262,"duration":7486,"successfulReads":4,"uniquePaths":4,"readsAtEnd":0,"edits":4,"failedChecks":1},{"turn":6,"stage":"feature","delivered":true,"strict":true,"requests":5,"cost":0.03124408,"duration":7912,"successfulReads":4,"uniquePaths":4,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":7,"stage":"fees","delivered":true,"strict":true,"requests":7,"cost":0.04573512,"duration":9619,"successfulReads":5,"uniquePaths":5,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":8,"stage":"initialAudit","delivered":true,"strict":false,"requests":11,"cost":0.07104112,"duration":19373,"successfulReads":31,"uniquePaths":31,"readsAtEnd":31,"edits":0,"failedChecks":0},{"turn":9,"stage":"change","delivered":true,"strict":true,"requests":6,"cost":0.03604096,"duration":10602,"successfulReads":4,"uniquePaths":4,"readsAtEnd":0,"edits":4,"failedChecks":1},{"turn":10,"stage":"firstAudit","delivered":true,"strict":false,"requests":2,"cost":0.00687608,"duration":2869,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":11,"stage":"metrics","delivered":true,"strict":true,"requests":4,"cost":0.02498216,"duration":6040,"successfulReads":2,"uniquePaths":2,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":12,"stage":"rounding","delivered":true,"strict":false,"requests":1,"cost":0.00091244,"duration":755,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":13,"stage":"renew","delivered":false,"strict":false,"requests":104,"cost":0.61832384,"successfulReads":42,"uniquePaths":32,"readsAtEnd":0,"edits":65,"failedChecks":34},{"turn":14,"stage":"zero","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":15,"stage":"rollback","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":16,"stage":null,"delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0}],"calls":[[1,"main",1028,512,385,0,"tool_calls",1050,"read \u00d713"],[1,"main",2507,1408,357,0,"tool_calls",1080,"read \u00d712"],[1,"main",3614,2816,357,0,"tool_calls",972,"read \u00d712"],[1,"main",4788,3968,319,0,"stop",1224,""],[2,"main",5217,4992,154,0,"stop",2293,""],[3,"main",8016,5248,45,0,"tool_calls",1199,"bash"],[3,"main",8426,7936,589,0,"tool_calls",1695,"read \u00d720"],[3,"main",10225,8960,431,0,"tool_calls",2593,"edit \u00d75"],[3,"main",11298,10112,45,0,"tool_calls",777,"bash"],[3,"main",11385,11136,209,0,"stop",1134,""],[4,"main",14135,11520,45,0,"tool_calls",988,"bash"],[4,"main",14337,14080,125,0,"tool_calls",721,"read \u00d74"],[4,"main",14760,14336,88,0,"tool_calls",732,"edit"],[4,"main",14970,14720,45,0,"tool_calls",639,"bash"],[4,"main",15058,14848,124,0,"stop",1045,""],[5,"main",17853,15104,161,0,"tool_calls",813,"bash + read \u00d74"],[5,"main",18395,17920,736,0,"tool_calls",1910,"write + edit \u00d73"],[5,"checkpoint",1146,896,386,0,"stop",2196,""],[5,"main",19659,19072,45,0,"tool_calls",1234,"bash"],[5,"main",20182,768,141,0,"stop",1004,""],[6,"main",22921,20224,161,0,"tool_calls",1263,"bash + read \u00d74"],[6,"main",23454,23040,194,0,"tool_calls",1043,"write"],[6,"checkpoint",5342,4992,1036,0,"stop",3705,""],[6,"main",23708,23552,45,0,"tool_calls",525,"bash"],[6,"main",20685,896,160,0,"stop",1029,""],[7,"main",23434,20736,190,0,"tool_calls",1262,"bash + read \u00d75"],[7,"checkpoint",2819,2560,1104,0,"stop",3660,""],[7,"main",24447,23552,849,0,"tool_calls",2160,"write + edit \u00d74"],[7,"main",25698,768,45,0,"tool_calls",519,"bash"],[7,"segment",1436,0,319,0,"stop",983,""],[7,"main",25786,25600,134,0,"stop",882,""],[7,"segment",4062,3840,751,0,"stop",2572,""],[8,"checkpoint",2096,768,865,0,"stop",2495,""],[8,"main",23536,768,212,0,"tool_calls",1039,"read \u00d77"],[8,"main",24510,23680,183,0,"tool_calls",795,"read \u00d76"],[8,"checkpoint",3697,3328,549,0,"stop",2368,""],[8,"main",25051,24576,183,0,"tool_calls",1665,"read \u00d76"],[8,"main",23915,768,183,0,"tool_calls",2071,"read \u00d76"],[8,"segment",1011,0,631,0,"stop",1806,""],[8,"main",24476,24064,183,0,"tool_calls",2237,"read \u00d76"],[8,"segment",3076,2560,375,0,"stop",1530,""],[8,"main",25168,24576,74,0,"stop",753,""],[8,"checkpoint",2032,768,615,0,"stop",1999,""],[9,"main",25350,25216,161,0,"tool_calls",681,"bash + read \u00d74"],[9,"main",22880,1024,301,0,"tool_calls",1217,"edit \u00d74"],[9,"main",23680,23168,45,0,"tool_calls",816,"bash"],[9,"segment",1293,128,1299,0,"stop",4875,""],[9,"main",23767,23552,135,0,"stop",742,""],[9,"segment",3026,2560,604,0,"stop",2102,""],[10,"main",24013,23808,166,0,"stop",891,""],[10,"checkpoint",2929,896,870,0,"stop",2808,""],[11,"main",24290,24064,103,0,"tool_calls",498,"bash + read \u00d72"],[11,"main",21647,768,190,0,"tool_calls",706,"edit"],[11,"main",22171,21760,45,0,"tool_calls",893,"bash"],[11,"main",22258,22016,125,0,"stop",757,""],[12,"main",22467,22272,68,0,"stop",717,""],[13,"main",22631,22400,161,0,"tool_calls",803,"bash + read \u00d74"],[13,"main",23287,22784,308,0,"tool_calls",1937,"edit \u00d74"],[13,"main",24098,23552,45,0,"tool_calls",603,"bash"],[13,"checkpoint",3995,3712,801,0,"stop",2169,""],[13,"main",24560,24064,125,0,"tool_calls",740,"read \u00d74"],[13,"main",23356,1024,38,0,"tool_calls",647,"read"],[13,"main",23804,23296,183,0,"tool_calls",1403,"read \u00d76"],[13,"checkpoint",6062,5760,959,0,"stop",2847,""],[13,"main",24345,23936,183,0,"tool_calls",881,"read \u00d76"],[13,"main",21475,768,183,0,"tool_calls",1381,"read \u00d76"],[13,"main",22039,21632,183,0,"tool_calls",1013,"read \u00d76"],[13,"main",22731,22144,45,0,"tool_calls",799,"bash"],[13,"main",23193,22656,37,0,"tool_calls",674,"read"],[13,"main",23574,23168,45,1,"tool_calls",818,"bash"],[13,"segment",1642,0,971,0,"stop",3675,""],[13,"main",23635,23424,45,0,"tool_calls",801,"bash"],[13,"segment",3378,3072,271,0,"stop",1472,""],[13,"main",24097,23680,96,0,"tool_calls",714,"read \u00d73"],[13,"checkpoint",2268,896,959,0,"stop",2368,""],[13,"main",24723,24192,159,0,"tool_calls",734,"edit \u00d72"],[13,"main",21525,1664,45,0,"tool_calls",596,"bash"],[13,"main",21987,21504,154,0,"tool_calls",803,"read \u00d75"],[13,"main",22435,22016,159,0,"tool_calls",746,"edit \u00d72"],[13,"main",22857,22528,45,0,"tool_calls",600,"bash"],[13,"main",23321,22784,159,0,"tool_calls",1867,"edit \u00d72"],[13,"main",23743,23424,45,0,"tool_calls",747,"bash"],[13,"checkpoint",4577,4224,842,0,"stop",2397,""],[13,"main",24205,23680,159,0,"tool_calls",860,"edit \u00d72"],[13,"main",22647,768,45,0,"tool_calls",801,"bash"],[13,"main",23111,22656,159,0,"tool_calls",1036,"edit \u00d72"],[13,"main",23533,23168,45,0,"tool_calls",426,"bash"],[13,"segment",1600,0,855,0,"stop",2624,""],[13,"main",23995,23552,159,0,"tool_calls",937,"edit \u00d72"],[13,"segment",3601,2816,73,0,"stop",611,""],[13,"main",24417,24064,45,0,"tool_calls",461,"bash"],[13,"checkpoint",1954,896,841,0,"stop",2048,""],[13,"main",24913,24448,159,0,"tool_calls",845,"edit \u00d72"],[13,"main",21302,768,45,0,"tool_calls",769,"bash"],[13,"main",21764,21248,159,0,"tool_calls",979,"edit \u00d72"],[13,"main",22186,21888,45,0,"tool_calls",664,"bash"],[13,"main",22650,22144,159,0,"tool_calls",706,"edit \u00d72"],[13,"main",23072,22784,45,0,"tool_calls",664,"bash"],[13,"main",23534,23040,159,0,"tool_calls",847,"edit \u00d72"],[13,"segment",2806,0,1788,0,"stop",5063,""],[13,"main",23956,23680,45,0,"tool_calls",970,"bash"],[13,"segment",1161,0,417,0,"stop",1748,""],[13,"main",24420,23936,159,0,"tool_calls",741,"edit \u00d72"],[13,"checkpoint",3232,1280,1402,0,"stop",3975,""],[13,"main",24842,24576,45,0,"tool_calls",616,"bash"],[13,"main",22438,768,159,0,"tool_calls",628,"edit \u00d72"],[13,"main",22860,22528,45,0,"tool_calls",641,"bash"],[13,"main",23324,22784,159,0,"tool_calls",936,"edit \u00d72"],[13,"main",23746,23424,45,0,"tool_calls",828,"bash"],[13,"segment",3785,0,68,0,"stop",508,""],[13,"main",24208,23680,159,0,"tool_calls",665,"edit \u00d72"],[13,"segment",564,256,184,0,"stop",1161,""],[13,"main",24630,24320,45,0,"tool_calls",452,"bash"],[13,"checkpoint",1279,768,53,0,"stop",855,""],[13,"main",25094,24576,159,0,"tool_calls",774,"edit \u00d72"],[13,"retry",438,0,361,0,"stop",1500,""],[13,"main",25516,25216,45,0,"tool_calls",444,"bash"],[13,"main",22766,768,159,0,"tool_calls",860,"edit \u00d72"],[13,"main",23188,22912,45,0,"tool_calls",1041,"bash"],[13,"main",23652,23168,159,0,"tool_calls",646,"edit \u00d72"],[13,"checkpoint",5404,5120,824,0,"stop",3345,""],[13,"main",24074,23808,45,0,"tool_calls",1008,"bash"],[13,"main",22376,768,159,0,"tool_calls",701,"edit \u00d72"],[13,"main",22798,22528,45,0,"tool_calls",1031,"bash"],[13,"main",23262,22784,159,0,"tool_calls",1217,"edit \u00d72"],[13,"main",23684,23296,45,0,"tool_calls",500,"bash"],[13,"checkpoint",5053,4736,1233,0,"stop",3215,""],[13,"main",24146,23680,159,0,"tool_calls",870,"edit \u00d72"],[13,"main",23168,1152,45,0,"tool_calls",528,"bash"],[13,"main",23632,23040,159,0,"tool_calls",832,"edit \u00d72"],[13,"checkpoint",5019,4736,1358,0,"stop",3433,""],[13,"main",24054,23680,45,0,"tool_calls",431,"bash"],[13,"main",23274,1408,159,0,"tool_calls",774,"edit \u00d72"],[13,"main",23696,23424,45,0,"tool_calls",830,"bash"],[13,"checkpoint",5190,4864,1391,0,"stop",3797,""],[13,"main",24160,23680,159,0,"tool_calls",825,"edit \u00d72"],[13,"main",23203,896,45,0,"tool_calls",819,"bash"],[13,"main",23665,23168,159,0,"tool_calls",819,"edit \u00d72"],[13,"checkpoint",5145,4864,1545,0,"stop",3895,""],[13,"main",24087,23808,45,0,"tool_calls",709,"bash"],[13,"main",23371,896,159,0,"tool_calls",762,"edit \u00d72"],[13,"checkpoint",4849,4480,1656,0,"stop",4311,""],[13,"main",23793,23424,45,0,"tool_calls",744,"bash"],[13,"main",23482,1024,159,0,"tool_calls",944,"edit \u00d72"],[13,"checkpoint",4962,4608,1833,0,"stop",4576,""],[13,"main",23904,23552,45,0,"tool_calls",623,"bash"],[13,"main",23660,1024,159,0,"tool_calls",1291,"edit \u00d72"],[13,"checkpoint",5138,4864,1672,0,"stop",4359,""],[13,"main",24082,23808,45,0,"tool_calls",562,"bash"],[13,"main",23499,1024,159,0,"tool_calls",803,"edit \u00d72"],[13,"checkpoint",5011,4736,1687,0,"stop",4533,""],[13,"main",23921,23552,45,0,"tool_calls",734,"bash"],[13,"main",23480,1024,159,0,"tool_calls",828,"edit \u00d72"],[13,"checkpoint",5012,4736,1726,0,"stop",4464,""],[13,"main",23902,23552,45,0,"tool_calls",480,"bash"],[13,"main",23495,1280,159,0,"tool_calls",1042,"edit \u00d72"],[13,"checkpoint",5029,4736,1750,0,"stop",4268,""],[13,"main",23917,23552,45,0,"tool_calls",585,"bash"],[13,"main",23518,1280,159,0,"tool_calls",1036,"edit \u00d72"],[13,"checkpoint",5050,4736,1785,0,"stop",4183,""]]},{"steps":[{"turn":1,"stage":"dependencies","delivered":true,"strict":false,"requests":4,"cost":0.00925008,"duration":4939,"successfulReads":37,"uniquePaths":37,"readsAtEnd":37,"edits":0,"failedChecks":0},{"turn":2,"stage":"policies","delivered":true,"strict":false,"requests":1,"cost":0.0010764,"duration":1143,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":3,"stage":"orders","delivered":true,"strict":true,"requests":6,"cost":0.01378652,"duration":7689,"successfulReads":30,"uniquePaths":30,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":4,"stage":"repair","delivered":true,"strict":true,"requests":5,"cost":0.00624336,"duration":5432,"successfulReads":3,"uniquePaths":3,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":5,"stage":"detail","delivered":true,"strict":true,"requests":6,"cost":0.03019168,"duration":6976,"successfulReads":4,"uniquePaths":4,"readsAtEnd":0,"edits":4,"failedChecks":1},{"turn":6,"stage":"feature","delivered":true,"strict":true,"requests":6,"cost":0.03056376,"duration":6837,"successfulReads":3,"uniquePaths":3,"readsAtEnd":0,"edits":1,"failedChecks":1},{"turn":7,"stage":"fees","delivered":true,"strict":true,"requests":9,"cost":0.03990288,"duration":9465,"successfulReads":5,"uniquePaths":5,"readsAtEnd":0,"edits":5,"failedChecks":1},{"turn":8,"stage":"initialAudit","delivered":true,"strict":false,"requests":10,"cost":0.04757564,"duration":11190,"successfulReads":31,"uniquePaths":31,"readsAtEnd":31,"edits":0,"failedChecks":0},{"turn":9,"stage":"change","delivered":false,"strict":false,"requests":113,"cost":0.5293082,"successfulReads":509,"uniquePaths":37,"readsAtEnd":468,"edits":4,"failedChecks":3},{"turn":10,"stage":null,"delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":11,"stage":"metrics","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":12,"stage":null,"delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":13,"stage":"renew","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":14,"stage":"zero","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":15,"stage":"rollback","delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0},{"turn":16,"stage":null,"delivered":false,"strict":false,"requests":0,"cost":0,"successfulReads":0,"uniquePaths":0,"readsAtEnd":0,"edits":0,"failedChecks":0}],"calls":[[1,"main",1027,512,385,0,"tool_calls",1248,"read \u00d713"],[1,"main",2462,1408,357,0,"tool_calls",869,"read \u00d712"],[1,"main",3632,2816,357,0,"tool_calls",1420,"read \u00d712"],[1,"main",4787,3968,369,0,"stop",1195,""],[2,"main",5266,5120,207,0,"stop",1094,""],[3,"main",8118,5376,45,0,"tool_calls",1374,"bash"],[3,"main",8529,8064,560,0,"tool_calls",2263,"read \u00d719"],[3,"main",10237,9088,328,0,"tool_calls",1094,"read \u00d711"],[3,"main",11364,10496,441,0,"tool_calls",1220,"edit \u00d75"],[3,"main",12442,11264,45,0,"tool_calls",615,"bash"],[3,"main",12529,12288,84,0,"stop",599,""],[4,"main",15154,12544,45,0,"tool_calls",1187,"bash"],[4,"main",15356,15104,96,0,"tool_calls",1804,"read \u00d73"],[4,"main",15604,15360,88,0,"tool_calls",685,"edit"],[4,"main",15813,15616,45,0,"tool_calls",773,"bash"],[4,"main",15901,15744,50,0,"stop",602,""],[5,"main",18622,15872,45,0,"tool_calls",740,"bash"],[5,"checkpoint",1145,896,414,0,"stop",1675,""],[5,"main",18725,18560,125,0,"tool_calls",985,"read \u00d74"],[5,"main",19647,768,736,0,"tool_calls",1827,"write + edit \u00d73"],[5,"main",20907,20352,45,0,"tool_calls",658,"bash"],[5,"main",20994,20736,83,0,"stop",759,""],[6,"main",23675,20992,45,0,"tool_calls",570,"bash"],[6,"checkpoint",5375,5120,809,0,"stop",2524,""],[6,"main",23778,23552,96,0,"tool_calls",800,"read \u00d73"],[6,"main",20741,896,227,0,"tool_calls",860,"write"],[6,"main",21027,20864,45,0,"tool_calls",740,"bash"],[6,"main",21114,20864,102,0,"stop",1048,""],[7,"main",23805,21120,45,0,"tool_calls",535,"bash"],[7,"segment",1696,0,369,0,"stop",1039,""],[7,"main",23908,23680,154,0,"tool_calls",871,"read \u00d75"],[7,"segment",3017,2816,46,0,"stop",576,""],[7,"main",24864,23936,884,0,"tool_calls",2289,"write + edit \u00d74"],[7,"checkpoint",1470,768,53,0,"stop",430,""],[7,"retry",630,0,504,0,"stop",1619,""],[7,"main",22789,768,45,0,"tool_calls",980,"bash"],[7,"main",22877,22656,69,0,"stop",866,""],[8,"main",25521,22912,212,0,"tool_calls",881,"read \u00d77"],[8,"checkpoint",5887,5632,615,0,"stop",2160,""],[8,"main",22693,768,183,0,"tool_calls",887,"read \u00d76"],[8,"main",23234,22784,183,0,"tool_calls",657,"read \u00d76"],[8,"main",23787,23296,183,0,"tool_calls",1005,"read \u00d76"],[8,"segment",1203,0,679,0,"stop",1815,""],[8,"main",24348,23936,183,0,"tool_calls",926,"read \u00d76"],[8,"segment",2828,2688,490,0,"stop",1877,""],[8,"main",25040,24448,74,0,"stop",767,""],[8,"checkpoint",2194,768,1080,0,"stop",3140,""],[9,"main",25222,25088,45,0,"tool_calls",641,"bash"],[9,"main",23001,768,125,0,"tool_calls",858,"read \u00d74"],[9,"checkpoint",2961,2688,920,0,"stop",2786,""],[9,"main",23371,23040,301,0,"tool_calls",1185,"edit \u00d74"],[9,"main",23657,1024,45,0,"tool_calls",566,"bash"],[9,"segment",1454,0,934,0,"stop",2256,""],[9,"main",24116,23680,183,0,"tool_calls",865,"read \u00d76"],[9,"segment",3026,2560,856,0,"stop",3150,""],[9,"main",24651,24192,183,0,"tool_calls",711,"read \u00d76"],[9,"checkpoint",2815,768,762,0,"stop",2262,""],[9,"main",25192,24832,183,0,"tool_calls",938,"read \u00d76"],[9,"main",22480,768,183,0,"tool_calls",987,"read \u00d76"],[9,"main",23041,22656,183,0,"tool_calls",904,"read \u00d76"],[9,"main",23733,23168,37,0,"tool_calls",535,"read"],[9,"segment",2015,0,866,0,"stop",2608,""],[9,"main",24070,23680,183,0,"tool_calls",1233,"read \u00d76"],[9,"segment",2615,2432,205,0,"stop",1345,""],[9,"main",25184,24192,45,0,"tool_calls",474,"bash"],[9,"checkpoint",2096,896,812,0,"stop",4104,""],[9,"main",25687,25216,183,1,"tool_calls",794,"read \u00d76"],[9,"main",22298,768,183,0,"tool_calls",715,"read \u00d76"],[9,"main",22839,22400,183,0,"tool_calls",1093,"read \u00d76"],[9,"main",23392,22912,183,0,"tool_calls",910,"read \u00d76"],[9,"segment",1945,0,931,0,"stop",2537,""],[9,"main",23953,23552,183,0,"tool_calls",1423,"read \u00d76"],[9,"segment",3411,2560,252,0,"stop",931,""],[9,"main",24645,24064,183,0,"tool_calls",999,"read \u00d76"],[9,"checkpoint",2208,768,1374,0,"stop",3398,""],[9,"main",25180,24704,183,0,"tool_calls",675,"read \u00d76"],[9,"main",21802,768,183,0,"tool_calls",723,"read \u00d76"],[9,"main",22385,21888,183,1,"tool_calls",787,"read \u00d76"],[9,"main",22946,22528,183,0,"tool_calls",800,"read \u00d76"],[9,"main",23638,23040,183,0,"tool_calls",697,"read \u00d76"],[9,"segment",3029,0,541,0,"stop",1666,""],[9,"main",24173,23808,183,0,"tool_calls",603,"read \u00d76"],[9,"segment",2592,2432,73,0,"stop",1254,""],[9,"main",24714,24320,183,0,"tool_calls",776,"read \u00d76"],[9,"checkpoint",1639,896,646,0,"stop",2033,""],[9,"main",25267,24832,183,0,"tool_calls",975,"read \u00d76"],[9,"main",20702,768,183,0,"tool_calls",2186,"read \u00d76"],[9,"main",21421,20864,183,0,"tool_calls",887,"read \u00d76"],[9,"main",21986,21504,183,1,"tool_calls",1566,"read \u00d76"],[9,"main",22527,22144,183,0,"tool_calls",1035,"read \u00d76"],[9,"main",23080,22656,183,0,"tool_calls",721,"read \u00d76"],[9,"main",23641,23168,183,0,"tool_calls",901,"read \u00d76"],[9,"segment",3642,0,969,0,"stop",2600,""],[9,"main",24333,23808,183,0,"tool_calls",820,"read \u00d76"],[9,"segment",1558,0,499,0,"stop",2189,""],[9,"main",24868,24448,183,0,"tool_calls",1264,"read \u00d76"],[9,"checkpoint",2493,896,1288,0,"stop",3733,""],[9,"main",25409,24960,183,0,"tool_calls",1052,"read \u00d76"],[9,"main",21191,768,183,0,"tool_calls",653,"read \u00d76"],[9,"main",21782,21248,183,1,"tool_calls",870,"read \u00d76"],[9,"main",22474,21888,183,0,"tool_calls",1709,"read \u00d76"],[9,"main",23009,22656,183,0,"tool_calls",865,"read \u00d76"],[9,"main",23550,23168,183,0,"tool_calls",1305,"read \u00d76"],[9,"checkpoint",7562,7296,1581,0,"stop",5201,""],[9,"main",24103,23680,183,0,"tool_calls",1012,"read \u00d76"],[9,"main",20624,1152,183,0,"tool_calls",728,"read \u00d76"],[9,"main",21316,20736,183,0,"tool_calls",692,"read \u00d76"],[9,"main",21851,21376,183,0,"tool_calls",854,"read \u00d76"],[9,"main",22422,22016,183,1,"tool_calls",860,"read \u00d76"],[9,"main",22975,22528,183,0,"tool_calls",874,"read \u00d76"],[9,"main",23536,23040,183,0,"tool_calls",1013,"read \u00d76"],[9,"checkpoint",7983,7680,1832,0,"stop",4346,""],[9,"main",24228,23680,183,0,"tool_calls",810,"read \u00d76"],[9,"main",20557,1152,183,0,"tool_calls",761,"read \u00d76"],[9,"main",21098,20736,183,0,"tool_calls",908,"read \u00d76"],[9,"main",21651,21248,183,0,"tool_calls",738,"read \u00d76"],[9,"main",22212,21760,183,0,"tool_calls",1055,"read \u00d76"],[9,"main",22934,22272,183,1,"tool_calls",845,"read \u00d76"],[9,"main",23469,23040,183,0,"tool_calls",917,"read \u00d76"],[9,"checkpoint",7803,7552,1832,0,"stop",5191,""],[9,"main",24010,23552,183,0,"tool_calls",899,"read \u00d76"],[9,"main",20537,3456,183,0,"tool_calls",1195,"read \u00d76"],[9,"main",21098,20608,183,0,"tool_calls",897,"read \u00d76"],[9,"main",21790,21248,183,0,"tool_calls",905,"read \u00d76"],[9,"main",22325,21888,183,0,"tool_calls",1516,"read \u00d76"],[9,"main",22866,22400,183,0,"tool_calls",821,"read \u00d76"],[9,"main",23449,23040,183,1,"tool_calls",713,"read \u00d76"],[9,"checkpoint",7943,7680,1832,0,"stop",4169,""],[9,"main",24010,23552,183,0,"tool_calls",832,"read \u00d76"],[9,"main",20536,3456,183,0,"tool_calls",1379,"read \u00d76"],[9,"main",21071,20608,183,0,"tool_calls",1090,"read \u00d76"],[9,"main",21612,21248,183,0,"tool_calls",728,"read \u00d76"],[9,"main",22165,21760,183,0,"tool_calls",887,"read \u00d76"],[9,"main",22726,22272,183,0,"tool_calls",824,"read \u00d76"],[9,"main",23418,22784,183,0,"tool_calls",1410,"read \u00d76"],[9,"checkpoint",7783,7424,1832,0,"stop",4093,""],[9,"main",23983,23552,183,1,"tool_calls",826,"read \u00d76"],[9,"main",20518,3456,183,0,"tool_calls",729,"read \u00d76"],[9,"main",21071,20608,183,0,"tool_calls",773,"read \u00d76"],[9,"main",21632,21248,183,0,"tool_calls",1253,"read \u00d76"],[9,"main",22324,21760,183,0,"tool_calls",838,"read \u00d76"],[9,"main",22859,22400,183,0,"tool_calls",808,"read \u00d76"],[9,"main",23400,23040,183,0,"tool_calls",748,"read \u00d76"],[9,"checkpoint",7942,7680,1832,0,"stop",4387,""],[9,"main",23953,23552,183,0,"tool_calls",711,"read \u00d76"],[9,"main",20379,3456,183,1,"tool_calls",694,"read \u00d76"],[9,"main",21071,20480,183,0,"tool_calls",1208,"read \u00d76"],[9,"main",21606,21248,183,0,"tool_calls",817,"read \u00d76"],[9,"main",22147,21760,183,0,"tool_calls",1046,"read \u00d76"],[9,"main",22700,22272,183,0,"tool_calls",857,"read \u00d76"],[9,"main",23261,22784,183,0,"tool_calls",780,"read \u00d76"],[9,"main",23953,23424,183,0,"tool_calls",702,"read \u00d76"],[9,"checkpoint",8318,8064,1832,0,"stop",5501,""],[9,"main",24488,24064,183,0,"tool_calls",755,"read \u00d76"],[9,"main",20518,5504,183,1,"tool_calls",797,"read \u00d76"],[9,"main",21071,20608,183,0,"tool_calls",948,"read \u00d76"],[9,"main",21632,21248,183,0,"tool_calls",719,"read \u00d76"],[9,"main",22324,21760,183,0,"tool_calls",1205,"read \u00d76"],[9,"main",22859,22400,183,0,"tool_calls",925,"read \u00d76"],[9,"main",23400,23040,183,0,"tool_calls",813,"read \u00d76"]]}]};
+const icons={
+grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+flow:"M5 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 5h9a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h9",
+tool:"M12 3 3.5 6v6c0 5 5.5 8.2 8.5 9.5 3-1.3 8.5-4.5 8.5-9.5V6Z M8.5 12l2.4 2.5 4.7-5",
+box:"M2 7 12 2l10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5",
+fork:"M6 3v12M6 21a3 3 0 1 0 0-6 3 3 0 1 0 0 6ZM18 9a3 3 0 1 0 0-6 3 3 0 1 0 0 6ZM18 9c0 5-3 8-9 8",
+team:"M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4m-6 4v-4h12v4",
+model:"M6 5h12v14H6zM9 2v3m6-3v3m-6 14v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3M10 9h4v6h-4z",
+chart:"M3 20h18M5 16V9m7 7V4m7 12v-5",code:"m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+left:"M20 12H4m7-7-7 7 7 7",right:"M4 12h16m-7-7 7 7-7 7",next:"m9 5 7 7-7 7",prev:"m15 5-7 7 7 7",menu:"M3 6h18M3 12h18M3 18h18",info:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v6m0-10v.1",cursor:"M4 3 20 10l-7 2-3 8zM13 13l7 7",print:"M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z M17 11h1",clock:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2",search:"M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",play:"M6 3v18l14-9Z",pause:"M8 4v16M16 4v16",check:"m5 12 4 4L19 6",cross:"M6 6l12 12M6 18 18 6",minus:"M5 12h14",stop:"M5 5h14v14H5z",book:"M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0 0 4h14M9 3v14"};
+const icon=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[k]}"/></svg>`;
+const chapters=[
+["overview","Agent 引擎架构","grid","对齐 Filo、pi 和 ZCode 的普通 Agent 循环，追踪上下文、工具调用与失败恢复。"],
+["turn","请求生命周期","flow","以读取一个文件并回答问题为例，沿着三条事件链看一次输入怎样走完。"],
+["tool","工具执行与权限","tool","从模型能看见哪些工具，到谁能拦住一次调用，再到哪一层真正执行它。"],
+["context","上下文压缩","model","同一窗口里，何时触发摘要、保留多少原文、摘要失败后怎样继续，分别由哪些规则决定？"],
+["history","会话与分支","fork","从追加记录到模型真正看到的消息，沿同一棵示例会话树切换分支。"],
+["assembly","上下文组装","box","沿着系统提示、历史投影和工具定义，追踪一条消息怎样进入模型请求。"],
+["model","模型与恢复","flow","跟踪请求从模型选择到流式返回的路径，再模拟限流、上下文溢出和中止。"],
+["replay","R4 双方回放","chart","仅含 2026-12-16 的 Filo 与 pi 历史实测，共 552 次真实请求。ZCode 未参加本轮评测。"],
+["sources","源码索引","code","按职责查找本机源码、设计文档与评测依据。路径以Filo 工作区、pi 安装包和 ZCode 源码根目录为起点。"]
+,["feedback","去重与停滞","team","把重复读取、短引用、工具失败和停滞分开，观察引擎何时能发现循环。"]
+];
+const order=[0,1,5,3,4,2,9,6,7,8];const group=i=>i<2?"执行引擎":[5,3,4].includes(i)?"上下文管理":[2,9,6].includes(i)?"工具与模型":"验证与查阅";
+const engines=['Filo','pi','ZCode'],tones=['f','p','z'];
+const flag=(i,sm=false)=>`<span class="flag ${tones[i]} ${sm?'small':''}"><span class="mark" aria-hidden="true">${i===2?'Z':i?'π':'<svg viewBox="0 0 20 20"><path fill="currentColor" d="M2 5 10 1l8 4-8 4ZM2 8l8 4 8-4v3l-8 4-8-4ZM2 14l8 4 8-4v2l-8 4-8-4Z"/></svg>'}</span>${engines[i]}</span>`;
+const link=(i,t=chapters[i][1],k="right")=>`<a class="link" href="#${chapters[i][0]}">${t}${icon(k)}</a>`;
+const sub=(t,s="",extra="")=>`<div class="sub split wrap"><div><h2>${t}</h2>${s?'<p>'+s+'</p>':''}</div>${extra}</div>`;
+const note=(t,w=false)=>`<div class="note ${w?'caution':''}">${icon('info')}<div>${t}</div></div>`;
+const source=t=>`<div class="source">${icon('code')}<span>${t}</span></div>`;
+const table=rows=>`<div class="tablebox ${rows[0].length===4?'table3':''}"><table><thead><tr><th>对照点</th><th>${flag(0,true)}</th><th>${flag(1,true)}</th>${rows[0].length===4?'<th>'+flag(2,true)+'</th>':''}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+const tabs=(key,names,active)=>`<div class="tabs">${names.map((t,i)=>`<button data-${key}="${i}" aria-pressed="${i===active}">${t}</button>`).join('')}</div>`;
+const wire=(key,cb,area=document)=>area.querySelectorAll('[data-'+key+']').forEach(el=>el.onclick=()=>cb(+el.dataset[key],el));
+const processRow=items=>'<div class="process">'+items.map(x=>'<b>'+x+'</b>').join(icon('right'))+'</div>';
+const twins=(fn,cls='pairbox')=>`<div class="twins ${cls}">${[0,1].map(i=>`<div class="panel pad ${i?'p':'f'}">${fn(i)}</div>`).join("")}</div>`;
+const trio=(fn,cls='pairbox')=>`<div class="trio ${cls}">${tones.map((t,i)=>`<div class="panel pad ${t}">${fn(i)}</div>`).join('')}</div>`;
+const stat=(k,v)=>`<div class="stat"><small>${k}</small><span class="num">${v}</span></div>`;
+const legend=entries=>'<div class="legend flex">'+entries.map(([c,t])=>`<span><i style="--c:${c}"></i>${t}</span>`).join('')+'</div>';
+const names=(i,s)=>`<div class="split wrap">${flag(i)}<span class="tag ${tones[i]}">${s}</span></div>`;
+const view=$("#view");
+function setMenu(on){document.body.classList.toggle('menu',on);$("#menubtn").setAttribute("aria-expanded",on);if(on)$("#nav a[aria-current]").focus()}
+$('#menubtn').innerHTML=icon('menu');$('#menubtn').onclick=()=>setMenu(true);$('#shade').onclick=()=>setMenu(false);
+$('#snap').innerHTML=icon('clock')+' 本机源码快照';
+$('#print').innerHTML=icon('print')+'<span class="txt">打印本章</span>';$('#print').onclick=()=>{pause();window.print()};
+$('#indexlink').innerHTML=icon('code')+'源码索引';
+$('#nav').innerHTML=order.map((i,n)=>{const [k,t,ic]=chapters[i];return ([0,5,2,7].includes(i)?'<h4>'+group(i)+'</h4>':'')+`<a class="sideitem" href="#${k}">${icon(ic)}${t}<span class="num">${nn(n+1)}</span></a>`}).join('');
+$('#nav').onclick=e=>{if(e.target.closest('a'))setMenu(false)};
+window.addEventListener("keydown",e=>{if(e.key==="Escape"){setMenu(false);pause()}});
+let chapter=0;
+const layers=[
+["会话入口","谁持有可变状态",1,
+["线程任务","Actor · run_turn","每个会话由独立异步任务接收信箱消息。Actor 在运行期间交给模型循环处理 Conversation，外部查询读取更新后的快照。只有会话所有者提交日志。","agent/actor.rs · Actor::run_turn / conversation.rs"],
+["会话控制器","AgentSession","AgentSession 组合 Agent 和 SessionManager，准备工具、提示和扩展，协调持久化、自动压缩、重试和最终结束。底层 Agent 持有运行状态与消息队列。","core/agent-session.js · _prepareRun / pi-agent-core/agent.js"]],
+["执行循环","谁决定要不要再请求一次模型",1,
+["模型循环","ModelLoop · run","进入一次回合后反复准备上下文、消费模型流并执行完整工具批次。只要有工具结果或队列输入就可能继续。turn/settled 表示不会再自动继续。","agent/model_loop.rs · run / run_tools / settle"],
+["智能体循环","Agent · runLoop","内层循环处理模型回复、工具和插话，外层继续取 follow-up。底层 agent_end 之后，会话控制器还会检查重试、压缩与扩展动作。","pi-agent-core/dist/agent-loop.js · runLoop"]],
+["上下文组装","从会话记录变成下一次请求",5,
+["上下文组装","Conversation","系统片段按窗口冻结，用户输入和隐藏补充分别记录。请求将前置提示与有效历史拼接，必要时用临时投影替代历史，再带上工具定义与缓存标识。","agent/conversation.rs · prompts / model_loop.rs · request"],
+["上下文组装","prepareRequest","会话层提供投影，prepareRequest 可调整当次模型与上下文。进入流式请求前，依次执行可选 transformContext 与 convertToLlm，并传入系统提示和工具。","pi-agent-core/dist/agent-loop.js · streamAssistantResponse"]],
+["模型适配","谁读懂供应商协议",6,
+["模型与流","filo-llm","统一的 ModelRequest 交给请求适配器，解析流式文本、思考、工具参数、结束原因及用量。桌面模式的实际模型访问交给宿主代理。","filo-llm/src/request.rs · provider_stream.rs"],
+["模型与流","pi-ai","模型运行时和注册表提供具体模型，底层循环通过流函数消费 pi-ai 的返回。上层可定制模型路由、供应商与流函数。","pi-agent-core/dist/agent-loop.js · pi-agent-core/dist/stream-fn.js"]],
+["排队与中止","运行中怎样插话",1,
+["输入队列","steer / followUp","steer 优先于 followUp。前者可以在批次边界插入，后者等现有工作收尾。中止信号可打断工具等待或模型调用。","agent/queue.rs · abort.rs"],
+["输入队列","steer / followUp","steering 在内层循环检查，follow-up 在外层取出。Agent 配置还可以决定每次从队列中取一条还是多条。","pi-agent-core/dist/agent.js · agent-loop.js"]],
+["工具调度","能力怎样变成动作",2,
+["工具批次","run_tools","工具实现区分内置、宿主和外部工具。相邻可合批调用一起执行，受管类别向 Core 询问许可。工具结果按调用标识回填。","agent/model_loop.rs · run_tools / tools/mod.rs"],
+["工具批次","executeToolCalls","工具由 AgentTool 接口描述。准备参数、调用前扩展、实际执行和调用后处理是不同环节。批内有工具要求串行时整批串行。","pi-agent-core/dist/agent-loop.js · executeToolCalls"]],
+["会话投影","模型还能看见什么",4,
+["会话投影","filo-session","从活动父链读取最近的压缩检查点，拼接摘要、保留尾部和新增消息。上下文编辑与去重会影响模型输入，原始日志可以保留。","filo-session/src/projection.rs · project_with_ids"],
+["会话投影","SessionManager","SessionManager 按叶节点构造分支投影，应用检查点和上下文编辑。标准路径可写磁盘，也可切换为内存会话。","core/session-manager.js · buildSessionProjection"]],
+["上下文压缩","何时换掉较早的历史",3,
+["压缩管理","Compactor","在请求准备阶段校准预算，软线可启动后台摘要。完整批次写入之后可以提交，硬线等待在途摘要，并在必要时使用固定切点的临时历史。","agent/compaction.rs · prepare / at_boundary"],
+["压缩管理","compaction","AgentSession 在运行及轮次边界检查投影，按阈值与近期保留目标切分。下一次助手请求开始前就可能同步等待摘要。","core/agent-session.js · _compactBeforeNextAssistantResponse"]],
+["重复结果与反馈","重复读取、验证失败，谁会察觉",9,
+["去重与提醒","Index · Feedback","工具层复用、会话投影中的短引用和停滞提醒分开工作。提醒把失败模式告诉模型，仍由模型决定怎样继续。","agent/dedup.rs · tools/feedback.rs"],
+["结果处理","hooks · edits","工具实现可以裁剪输出。工具钩子、上下文编辑与扩展可以调整下一次模型输入。重复策略要结合实际加载的扩展判断。","core/session-manager.js · appendContextEdit / docs/extensions.md"]],
+["错误恢复","如何继续失败的请求",6,
+["恢复与兜底","retry · fallback","区分短暂失败、上下文不足和用户取消。可重试错误有退避上限，配置了兜底模型时同一回合至多切换一次。","agent/model_loop.rs · retry_delay / context_recovery.rs"],
+["错误恢复","AgentSession","会话层检查最后一条助手消息。按重试配置处理可恢复错误，超长恢复会先调整投影并尝试压缩，再决定是否重新发起运行。","core/agent-session.js · _prepareRetry / _checkCompaction"]]
+];
+let layer=2;
+const zNodes=[
+["会话运行时","AgentRuntime","一个运行时协调会话、命令队列、模型选择和工具注册表。普通输入进入 executeTurnCommand，持久化由注入的存储接口承担。","runtime/agent-runtime.ts · methods/turn.ts"],
+["分步循环","runRegularTurnLoop","每次模型调用前先处理待办命令和附件，检查压缩，再追加请求前提醒。单步函数负责模型流、工具及结束判断，随后决定是否继续。","runtime/methods/turn-loop.ts · turn-model-step.ts"],
+["请求投影","RuntimeMessageEntry","运行时保存带类型和来源的条目。请求时重排附件、处理提醒和工具搜索信息，并按供应商能力转换角色或过滤空回复。压缩前收集的内容和压缩后的公告分两次加入。","runtime/helpers/provider-request-messages.ts"],
+["模型步骤","runModelBackedTurnStep","模型单步先按剩余窗口计算可发送的输出上限。收到完整工具调用后，会检查能否在回复流结束前启动执行。普通请求、摘要、异常重发可能分别产生用量。","runtime/methods/turn-model-step.ts · model-token-limits.ts"],
+["插话与排队","guide / deferred","steerTurn 可在活动回合中投递引导。到合法的模型步骤边界按先后顺序处理等待中的引导，延期输入由队列管理。中止时还需处理没有消耗的输入。","runtime/methods/steering.ts · turn-guide-drain.ts"],
+["工具调度","ToolScheduler","调度器按依赖和并发安全性分组。流式模式还允许合格的只读工具提前启动。后续结算要认领已执行的结果，防止工具被执行两次。","tool/scheduler.ts · streaming-tool-coordinator.ts"],
+["条目与恢复","MessageHistory","启动层接入 SQLite 存储。会话消息、工具部件、事件和压缩边界各有记录。恢复时按当前有效历史重建，而非逐字把所有持久数据发送给模型。","agent/session-history-hydrator.ts · bootstrap/src/app/session-store.ts"],
+["分组压缩","Auto Compact","普通循环先检查可选的局部清理，然后等待自动压缩判断。按助手轮次分组，保留最近内容。同一用户回合内连续三次在不足三个工具轮次内又需压缩，会阻断继续压缩并报错。","compact/policy.ts · runtime/methods/turn-loop-state.ts"],
+["读取与异常","Read · guard","文本读取先检查最近一次读取范围和文件状态。跨批次重复结果可以触发提醒，单次回复内部的异常重复则有独立的检测和重发路径。","tool/handlers/read.ts · runtime/helpers/model-anomaly.ts"],
+["分层恢复","Stream recovery","区分请求流中断、重复输出、超窗、模型选择回退和工具失败。恢复前要处理已建立的工具调用与返回，避免留下无法配对的记录。","runtime/methods/streaming-recovery.ts · turn-execution-fallback.ts"]
+];
+zNodes.forEach((v,j)=>layers[j].push(v));
+const contrasts=[
+"Filo 把会话写入收在每个线程的 Actor 中。pi 让 AgentSession 包装通用循环。ZCode 的 AgentRuntime 同时协调当前回合、命令队列和存储接口。",
+"比较轮数时，统一以主模型请求为单位。Filo 的同一 turnId 和 ZCode 的一次普通回合都可能跨越多个模型步骤，pi 的 turn_end 可在中间多次出现。",
+"判断约束为何消失，要查看发送前的最终消息。Filo 重点查冻结片段和临时历史，pi 查变换钩子，ZCode 查条目来源与压缩前后的注入顺序。",
+"模型都可以流式回复。ZCode 还会对已完整接收的工具调用判断能否提前启动，工具可能与后续模型输出重叠。",
+"三者都能在执行中接收新要求。关键差异是它何时进入下一次请求，以及取消时怎样处理未消费的输入。",
+"Filo 优先合并相邻可并行调用，pi 按批次选择串行或并行，ZCode 在此之外还有流式提前执行的路径。提前执行受工具元数据和权限条件限制。",
+"三者均有持久记录和模型可见消息之分。Filo 和 pi 共用 JSONL v3 的树形思路，ZCode 默认启动路径把会话交给 SQLite 存储，并从有效条目恢复。",
+"Filo 可以让摘要和主任务重叠，pi 在会话回调中检查并等待，ZCode 在主步骤前处理压缩，还会判断窗口是否反复过快填满。",
+"Filo 的短引用依赖仍可见的来源，pi 标准 read 按需读内容，ZCode 的文本 Read 可以先按文件状态返回未变标记。三种处理都不能直接保证模型停止重读。",
+"服务异常、单条回复退化、跨轮无进展是三种问题。ZCode 对单条回复退化有专门的重发路径，Filo 的停滞提醒瞄准多轮行为。"];
+function topology(i){
+ const heads=['线程掌管会话与压缩','会话层给循环注入策略','运行时按模型步骤推进'];
+ const meta=['Rust · 工作区','TS · 1.7.0','TS · 4.2.0'];
+ const tags=[['Actor','ModelLoop','Conversation','filo-llm','Queue','run_tools','Projection','Compactor','Feedback','Fallback'],['AgentSession','runLoop','prepareRequest','pi-ai','Steering','AgentTool','SessionManager','Compaction','Hooks','Retry'],['AgentRuntime','Turn loop','Projection','Model step','Guide','Scheduler','MessageHistory','Compact','Anomaly','Recovery']];
+ const node=(n,sub=false)=>`<button class="node ${sub?'support':''}" data-node="${n}" aria-label="${engines[i]} · ${layers[n][3+i][0]}" aria-pressed="${n===layer}"><strong>${layers[n][3+i][0]}</strong><span>${tags[i][n]}</span></button>`;
+ return `<div class="engine ${tones[i]}"><div class="head3"><div class="split">${flag(i)}<code>${meta[i]}</code></div><p>${heads[i]}</p></div><div class="scheme">${[[0,4],[1,5,8],[2,6,7],[3,9]].map(([a,...b],k)=>`<div class="lineup"><div class="vertical">${node(a)}${k<3?'<i></i>':''}</div><div class="branchset ${b.length>1?'multi':''}">${b.map(n=>node(n,true)).join('')}</div></div>`).join('')}</div></div>`;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+function inspect(j){
+ layer=j;all('[data-node]').forEach(b=>b.setAttribute("aria-pressed",+b.dataset.node===j));
+ const [title,q,to,...info]=layers[j];
+ $('#inspect').innerHTML=`<div class="split wrap"><div class="flex wrap"><span class="tag f">当前对照</span><h2>${title}</h2><span class="small">${q}</span></div>${link(to,chapters[to][1]+'详解')}</div><div class="panel"><div class="trio">${info.map(([name,lib,body,path],i)=>`<div class="pad"><h3 class="flex">${flag(i,true)}<span class="muted">/</span>${name}</h3><p>${body}</p>${source(path)}</div>`).join("")}</div><div class="faint">${contrasts[j]}</div></div>`
+}
+const callsByEngine=[
+ [
+ [0,'线程接收输入','Actor::run_turn','从信箱取得输入、会话和模型配置，创建一次活动回合。'],
+ [1,'进入模型循环','ModelLoop::run','在同一 turnId 下进行后续请求，初始化本回合的失败与停滞跟踪。'],
+ [2,'记录输入与动态片段','append_input → Conversation::user','组合可见输入与隐藏上下文，维护系统指令和活动历史。'],
+ [7,'准备下一次请求','Compactor::prepare → at_boundary','检查是否能提交已完成的后台摘要，按预算选择有效历史或临时投影。'],
+ [3,'拼接消息并读取流','ModelLoop::request → filo-llm','把提示、有效历史、工具定义和缓存标识交给模型适配层。'],
+ [5,'执行工具并回填','run_tools → Conversation::append','按工具性质分批，写入调用结果。许可在执行前处理，提醒随结果返回。'],
+ [4,'决定下一步','next_input → settle','有工具结果时回到第 4 步。待处理输入按优先级取出，重新准备。没有后续动作时结束。']
+ ],[
+ [0,'会话准备输入','AgentSession._prepareRun','检查上次响应和压缩需求，运行扩展并准备提示选项与工具。'],
+ [1,'启动底层循环','Agent → runLoop','Agent 把配置交给循环，按需从待处理队列取消息。'],
+ [2,'准备本轮请求','prepareRequest → transformContext','在扩展与模型路由完成后，继续进行可见消息转换。'],
+ [3,'转换并读取流','convertToLlm → streamFunction','把模型输入标准化，交给 pi-ai 或自定义流函数。'],
+ [5,'执行工具并结束此轮','executeToolCalls → turn_end','工具批次返回并触发轮次事件，会话层负责记录相关消息。'],
+ [7,'为下一轮检查投影','prepareNextTurnWithContext','如果还要继续，检查上下文阈值，必要时等待压缩并更新投影，再回到第 3 步。'],
+ [9,'处理运行结果','agent_end → agent_settled','底层运行结束后，上层还可能触发重试、溢出恢复或继续运行，最后才稳定结束。']
+ ]
+];
+callsByEngine.push([
+ [0,"接收输入","AgentRuntime → executeTurnCommand","准备活动回合、取消信号与运行状态，记录 TurnStarted。"],
+ [1,"处理命令与附件","runRegularTurnLoop","检查排队命令，按需初始化 MCP，收集本轮输入、工具列表和上下文提醒。"],
+ [7,"检查历史大小","microcompactIfNeeded → autoCompactIfNeeded","局部清理须单独开启。满足条件时等待自动压缩，检查是否触发快速回填保护。"],
+ [2,"构建供应商输入","appendRequestAnnouncements","追加请求前公告，按条目来源与目标模型能力生成供应商消息。"],
+ [3,"开始本次模型请求","runModelBackedTurnStep","按当前可用预算限制输出，接收模型流并检测单条回复中的异常重复。"],
+ [5,"执行与收集工具","executeToolCallsForModelStep","符合条件的只读工具可以在第 5 步提前启动。收齐结果并处理权限、持久化和重复提醒。"],
+ [9,"继续或结束","turn-step-finish → TurnComplete","需要继续时回到第 2 步，异常按类型处理。没有后续动作时提交本回合结果。"]
+]);
+const zEvents=[
+ ['调用方 → 运行时','executeTurn → executeTurnCommand','接收本次输入和关联会话。普通问答会进入常规回合路径。'],
+ ['运行时 → 模型步骤','TurnStarted · runRegularTurnLoop','先收集输入和附件，再检查局部清理与自动压缩，之后插入请求前公告。'],
+ ['模型适配器 → 运行时','runModelBackedTurnStep','处理文本、思考、工具参数等增量。如果工具调用已经收齐，后两步可以在模型继续输出时提前发生。'],
+ ['注册表 → 执行器','resolveToolPermission','工具元数据用于判断能否提前调度。实际执行还要走对应权限与校验逻辑，需交互的工具不能提前执行。'],
+ ['执行器 → 会话','executeToolCallsForModelStep','收集已经执行的工具结果与仍待执行的调用。Read 可检查文件状态，调用信息与返回需要在持久记录中配对。'],
+ ['循环 → 再次准备','turn-loop → autoCompactIfNeeded','下一次请求前再次检查历史、回填速度与使用量。已有工具结果可以成为本次压缩输入的一部分。'],
+ ['模型步骤 → 收尾','finishModelStepWithoutToolCalls','模型没有新工具调用时进入结束判断，仍要检查是否有继续处理的输入或恢复动作。'],
+ ['运行时 → 事件','SessionEventType.TurnComplete','正常完成时记录回合结果。模型步骤、工具批次、压缩事件均有各自的生命期。']
+];
+const zTool=[
+ [['Read','stat','检查视图','未变或正文'],'普通文本先比对最近读取范围。若缓存完整且文件状态仍匹配，可以返回 file_unchanged。范围变化、部分读取或状态过期时重新读取。','tool/handlers/read.ts · isCachedReadFresh'],
+ [['工具元数据','分组','权限','执行'],'可并发性和依赖决定调度组，写操作不属于流式提前执行的只读路径。写入前的文件状态和权限仍须检查。不能由并发上限推断跨项目互斥。','tool/scheduler.ts · tool/executor/permission-flow.ts'],
+ [['Bash','策略判断','许可','结果回填'],'命令有专门的权限和只读语义判定。能否执行取决于实际策略、规则与审批结果，不能仅从名称判定风险。','tool/executor/approval-gate.ts · permission-flow.ts'],
+ [['可选 JS 会话','NodeReplSession','执行器','结构化输出'],'源码提供 Node REPL 会话和执行适配器。其接入方式、可访问工具与权限取决于启用的能力，不能按 Filo 的 run_code 子调用合同推算。','repl/node-repl-session.ts · repl/executors.ts']
+];
+const zBuild=[
+ 'ContextBuilder 准备系统上下文。用户、工具和附件保留不同的条目类型，便于随后按来源处理。',
+ '工具部件和结果进入当前请求状态。投影时按目标模型能力处理提醒、顺序与消息角色。',
+ '示例中的新约束来自用户。运行时可补充附件和提醒，请求前公告放在压缩之后，避免刚加入的公告立刻被摘要。',
+ '正常自动压缩先按助手轮次切分。较早部分交给摘要，保留的近期组和压缩后的提醒再进入下一次投影。'
+];
+const zRepeats=[
+ '同一文本视图、缓存完整且文件状态仍匹配时，Read 可以返回未变标记。判断发生在工具层，和 Filo 每个来源最多连续引用两次的机制不同。',
+ '近 10 个已结算工具批次里，同调用签名加相同结果达到 2 批可提醒。单批相同键只计一次，部分轮询或任务工具例外。它不要求之前发生过检查失败。',
+ '相同调用连续出现 3 次有一条检测规则。交替编辑和检查会打断连续计数，但相同结果还可能命中跨批次窗口。每回合异常提示共享默认 3 次注入预算。'
+];
+const zFaults=[
+ [['判断可恢复性','协调工具状态','按预算重试'],'区分流中断与特定供应商忙碌等错误。流恢复路径有独立的重试计数和条件，源码中的上限 10 次不适用于所有模型错误。'],
+ [['识别超长','重新分组','尝试续跑'],'请求被判定超长时可以尝试反应式压缩。若摘要请求也超长，可进一步调整分组和截取范围。快速回填保护也会参与判断。'],
+ [['匹配失败条件','筛选候选','应用回退'],'有模型创建失败和执行失败的候选匹配逻辑。是否切换取决于配置、失败原因和可用候选。'],
+ [['中止信号','收束工具','保存中断状态'],'协调已经完整收到的工具调用和中止状态。流中已启动的只读任务需要收尾，未消费的引导由取消路径处置。']
+];
+function zAbstract(){
+ return names(2,'结构化交接与保留组')+processRow(['旧轮次','提取摘要','恢复提醒'])+
+ `<div class="projection">${[['目标','主要请求、意图和关键技术概念。'],['进展','文件、问题、修复与已完成的处理。'],['交接','用户消息、待办、当前工作和可选下一步。'],['尾部','摘要之外保留近期组，按需要重建任务状态和提醒。']].map(([a,b])=>`<div><b style="min-width:42px">${a}</b>${b}</div>`).join('')}</div><p>默认提示列出九项。多个文本块中优先选择最后一个包含 &lt;summary&gt; 的块，否则取最后一块。这是文本提取规则，不能等同于逐项验证九个字段。</p>`+source('compact/prompt.ts · selectCompactSummaryText')
+}
+function zBudget(W,gauge){
+ const output=Math.min(4096,Math.max(21000,Math.floor(W*.08))),limit=Math.max(0,W-output-13000),micro=Math.max(0,Math.min(Math.floor(.9*limit),limit-2000));
+ return names(2,'按助手轮次切分')+`<div class="barLabel">自动压缩阈值</div><div class="big">${num(limit)} <small>tokens</small></div><div style="margin-top:12px">${gauge([limit,13000,output],['#99522f','#d5a47a','#dce3e0'])}</div>`+legend([['#99522f','阈值以内'],['#d5a47a','缓冲'],['#dce3e0','输出']])+
+ '<div class="stats">'+stat('预留输出',num(output))+stat('缓冲','13,000')+stat('近期目标','1 组起')+'</div><hr class="rule">'+
+ `<div class="split barLabel"><b>局部清理候选线</b><b class="mono">${num(micro)}</b></div>${gauge([micro,limit-micro],['#b66d46','#f2e3d7'],limit)}<p><b>局部清理需单独开启。</b> 满足清理条件时，默认保留最近五组候选工具结果，旧正文可换成占位文字，估计节省需达到 256 token。上条刻度止于窗口，下条止于自动压缩线。</p>`+
+ source('compact/policy.ts · microcompact.ts')
+}
+function keyPaths(){
+ return sub('最值得跟踪的三处差别','三个引擎都会反复请求模型和执行工具，关键是每次请求前后做了哪些决定。')+
+ `<div class="findings">${[
+ [3,'窗口又快满了','Filo 可以让后台摘要与主任务重叠。pi 在会话回调中检查历史。ZCode 还会检查上次压缩后只做了几轮工具。'],
+ [2,'工具可以提前执行吗','Filo 和 pi 的常规路径从完整助手消息提取工具调用。ZCode 可在模型流仍在继续时，先执行满足条件的完整只读调用。'],
+ [9,'同一个文件又读了一遍','Filo 可以引用可见的原文。pi 标准读取路径按范围给出结果。ZCode 的 Read 还可能只返回文件未变。']
+ ].map(([n,t,s])=>`<a href="#${chapters[n][0]}"><h3 class="split">${t}${icon('right')}</h3><p>${s}</p></a>`).join('')}</div>`
+}
+let refill=0;
+function pressure(){
+ const schedules=[[1,2,1],[1,3,1],[3,4,6]];
+ const ss=schedules[refill];let counter=0;
+ const body=ss.map((k,i)=>{counter=k<3?counter+1:0;return `<div class="cyclecell ${counter>=3?'danger':''}"><span class="eyebrow">${nn(i+1)}　再次达到阈值</span><div class="dots">${Array.from({length:k},()=>'<i></i>').join('')}</div><strong>间隔 ${k} 个工具轮次</strong><p>${counter===3?'第 3 次快速回填，阻断并报错':counter?'快速回填计数为 '+counter+'，继续压缩':'间隔达到 3 轮，计数清零'}</p></div>`}).join('');
+ $('#pressure').innerHTML=`<div class="panel"><div class="panelHead split"><div class="flex wrap">${flag(2,true)}<h3>压缩后又迅速填满会怎样</h3></div>${tabs('refill',['连续过快','中间恢复','正常间隔'],refill)}</div><div class="pad"><p style="margin:0 0 14px">在同一用户回合内，从首次压缩成功开始，假设每次历史都够长、用量再次达线，且未被阻断的压缩都成功。每个方块代表一个完成的工具轮次。</p><div class="refillrow">${body}</div>${source('turn-loop-state.ts · evaluateRapidRefill / turn-loop.ts · rapid_refill_blocked')}</div></div>`;
+ wire('refill',i=>{refill=i;pressure()})
+}
+function cycleStory(){
+ const lines=[
+ [["原文","引用 1","引用 2","新原文","引用 1","引用 2"],["正文","正文","正文","正文","正文","正文"],["正文","未变","未变","未变","未变","未变"]],
+ [["失败","读 × 7","提醒 1","读 × 7","提醒 2","继续"],["失败","读 × 7","再读","读 × 7","再读","继续"],["失败","读 × 7","再读","读 × 7","再读","继续"]],
+ [["A","B","A","B","A","B"],["A","B","A","B","A","B"],["A","B","A","B","A","B"]]
+ ][repeat];
+ return `<span class="tag">规则示意 · 无模型调用</span><p>${modes[repeat][1]}</p><div class="cyclegrid">${lines.map((xs,i)=>`<div class="track ${tones[i]}">${flag(i,true)}<div>${xs.map((s,j)=>`<span class="${(repeat===1&&s.includes('提醒'))||(repeat===2&&i===0&&j===5)?'wait':repeat===0&&(s.startsWith('引用')||s==='未变')?'slim':'base'}">${s}</span>`).join('')}</div></div>`).join('')}</div><p class="small">${['假设读取相同的完整文本范围，来源一直有效、没有改写，也没有安装额外扩展。短引用和未变标记均保留了这次工具调用。','本例每轮读取不同的文件，单看多轮没有修改。ZCode 的重复签名和重复结果规则不等于 Filo 的八轮无修改判断。','A、B 表示两种交替出现的相同检查失败，省略中间编辑。Filo 可识别三组 A/B，ZCode 在一些重复结果第二次出现时就可能提示，二者都不保证能修好。'][repeat]}</p>`
+}
+function streamExample(){
+ return sub('一条回复里先读后写','假设模型先发出一个完整且允许提前执行的只读调用，随后继续生成写入参数。色块表示顺序与可能重叠的位置，不代表真实延迟。')+
+ `<div class="panel pad"><div class="timegrid">${[0,1,2].map(i=>`<div class="timing ${tones[i]}">${flag(i,true)}<div class="timeplot"><span class="tmodel" style="grid-column:1/4">生成读取调用</span><span class="tmodel" style="grid-column:4/8">继续生成写入参数</span><span class="tread" style="grid-column:${i===2?'4/7':'8/11'}">执行读取</span><span class="twrite" style="grid-column:${i===2?'8/11':'11/14'}">执行写入</span></div></div>`).join('')}</div><p>ZCode 的提前执行需要开启模型流且未关闭流式工具，并同时满足只读、并发安全、非破坏、无需批准或交互、无副作用等条件。Filo 和 pi 此处按常规完整回复路径展示，示例按顺序安排读写，假定写入已获准。</p>${source('streaming-tool-coordinator.ts · shouldExecuteToolDuringStream / tool/executor/batch-runner.ts')}</div>`
+}
+let mapMode=0;
+function switchMap(mode){
+ mapMode=mode;
+ all('[data-mode]').forEach((b,n)=>b.setAttribute('aria-pressed',n===mode));
+ $('#byRole').classList.toggle('off',!!mode);$('#byCall').classList.toggle('off',!mode);
+ if(mode){
+ $('#byCall').innerHTML=`<div class="panel"><div class="panelHead split"><h3>工具调用前后，谁接管上下文</h3><span class="tag">正常路径 · 按实际调用先后</span></div><div class="mapgrid">${callsByEngine.map((rows,i)=>`<div class="pad ${tones[i]}">${names(i,i===2?'按模型步骤检查压缩':i?'会话层注入循环回调':'循环直接调用压缩器')}<div style="margin-top:18px">${rows.map(([j,t,fn,body],idx)=>`<button class="lane" data-call="${j}"><span class="badge">${idx+1}</span><span><b>${t}</b><code>${fn}</code><span class="small">${body}</span></span>${icon('next')}</button>`).join('')}</div></div>`).join('')}</div></div>`+note('三条路径各自按时间排序，序号只表示本侧先后。选择其中一步可返回该职责的三方对照。');
+ wire('call',j=>{switchMap(0);inspect(j);$('#inspect').scrollIntoView({block:'start'})})
+ }
+}
+
+
+function overview(){
+ view.innerHTML=`<div id="byRole"><section class="panel"><div class="mapgrid">${topology(0)}${topology(1)}${topology(2)}</div><div class="mapfoot split"><div class="legend flex"><span><i class="line"></i>主流程与模型调用</span><span><i class="line dash"></i>协作模块</span></div><span class="flex small">${icon('cursor')}选择任一节点，同步查看三方职责</span></div></section><section class="focus" id="inspect" aria-live="polite"></section></div><div id="byCall" class="off"></div>`+
+ keyPaths()+
+ sub('引擎边界与职责','同一位置表示解决相近问题的模块。连线表示主要流程与协作关系，调用顺序可切换查看，部分功能由同一对象的不同方法承担。')+
+ table([
+ ['对照范围','从 Rust 线程任务进入 ModelLoop，包含 filo-session、工具模块与 filo-llm。','从 pi-coding-agent 的 AgentSession 进入 pi-agent-core 和 pi-ai，包含 SDK 默认接入的会话能力。',"本地 ZCode 项目的普通 Agent 回合，覆盖 @zcode/core、启动层装配的存储与模型接口。独立工作流不混入主循环。"],
+ ['状态所有者','Actor 信箱串行管理线程状态。Conversation 持有历史、提示、去重索引和会话统计快照。','Agent 持有运行状态。AgentSession 负责把循环事件、会话存储和扩展连接起来。',"AgentRuntime 协调会话，RegularTurnLoopState 保留本次输入、模型步骤、工具计数、压缩和恢复状态。"],
+ ['上下文边界','会话投影、窗口内冻结的提示、动态通知和临时历史组合成最终消息。','SessionManager 重建投影，AgentSession 和请求钩子按需修改，最后转换成模型消息。',"带类型和来源的运行时条目先进入历史，再投影成供应商消息。压缩前收集输入附件，压缩后追加公告。"],
+ ['扩展接口','宿主工具和许可通过协议反向请求。引擎负责调用配对，对方负责具体策略。','工具、生命周期钩子、会话投影和供应商都可由 SDK 或扩展接入。只用裸 runLoop 需要自行接入上层能力。',"通过 contracts 约定接口，bootstrap 装配适配器。工具注册、MCP、技能、hooks 和子任务都有独立接入点。"],
+ ['外部依赖','桌面端 Core 提供角色、许可和任务编排，宿主代理处理真实模型访问。它们在本图的引擎边界之外。','终端界面与外部 RPC 客户端均在本图之外。API 接入者自定产品层的任务编排和授权。',"SQLite 适配器、模型调用和插件由启动层装配。桌面、Web 和终端界面不计入本次比较。"]])+
+ note('对照范围采用本机 Filo 源码、pi 1.7.0 默认 SDK 组合，以及 ZCode 4.2.0 仓库中 apps/zcode-cli 的常规回合。界面、专用工作流和第三方扩展不计入默认引擎差异。'+link(8,'查阅三方源码'));
+ const toggler=tabs('mode',['模块对照','调用顺序'],mapMode);$('#counter').innerHTML=toggler;wire('mode',switchMap);switchMap(mapMode);inspect(layer);wire('node',(j,b)=>{inspect(j);if(innerWidth<=940)$('#inspect').scrollIntoView({block:'start'})});
+}
+
+const events=[
+["输入","解释 README.md 中的启动命令","Core → AgentHost","turn/start → { turnId }","请求指定 threadId、输入和附加上下文。立即返回标识，之后靠事件跟踪。","调用方 → AgentSession","session.prompt(…)","会话层准备工具、指令和消息，空闲时进入运行。SDK 返回值和 RPC 命令响应遵循各自接口。","请求被接收，只能确认工作已进入系统。"],
+["准备","为第 1 次调用准备上下文","线程 Actor → 模型循环","turn/started · item/started","写入用户条目，加载活动分支，按本轮模型、角色和工具清单准备请求。","AgentSession → Agent","agent_start · turn_start","运行前检查压缩、应用扩展返回的输入和系统提示，再进入底层循环。","同样的用户文字可能产生不同的系统提示、工具定义与历史。"],
+["生成","模型返回一次 read 调用","filo-llm → 模型循环","item/delta → item/completed","解析文本、思考和工具参数增量。完整助手消息落入历史，工具调用按 ID 关联。","pi-ai → runLoop","message_update → message_end","流式事件更新助手消息。结束时循环提取工具调用并准备批次。","参数可能跨多个增量到达，不能把第一段参数当成完整指令。"],
+["许可","允许读取项目内 README.md","引擎 → Core","tool/permission → allow","假设 read 属于当前线程的 permissionKinds。Core 按路径、范围和策略处理，允许后才读取。","工具准备 → 扩展","beforeToolCall · tool_call","参数校验通过后，已注册的调用前钩子可拦截。这里用标准工具、无阻止钩子的路径。","三套引擎都能介入工具执行，审批策略所在的层级不同。"],
+["执行","拿到文件内容并关联请求","内置工具 → 线程日志","tool/started · tool/completed","工具结果按调用标识配对写入会话。发生拒绝或失败时，模型也能获得相应错误结果。","AgentTool → Agent","tool_execution_end · toolResult","执行并处理工具结果。工具结果消息回填，随后触发本轮 turn_end。","这里按语义分组。pi 的 tool_execution_start 可以早于参数检查，不能用它证明文件已经读取。"],
+["再请求","把结果送入第 2 次调用","同一个 turnId","at_boundary → prepare","完整工具批次已经写入，线程可在边界应用后台摘要，检查插话，再构建下一次输入。","同一个 Agent 运行","turn_end → turn_start","允许继续时，准备下一轮并检查投影是否需要压缩。刚才的 turn_end 只结束第 1 个助手轮次。","模型此刻看到的可能是原文、短引用或摘要。传输与重复生成都可能在这里产生开销。"],
+["回答","模型给出启动命令和解释","模型循环 → Core → 界面","item/delta · item/completed","本次助手消息没有新工具，线程检查是否还要处理插话或后续输入。","runLoop → AgentSession","turn_end → agent_end","第二个助手轮次完成，底层循环排空后退出。上层仍可能因重试、扩展或积压输入再次运行。","收到最终文本，仍要等系统确认没有后续动作。"],
+["结束","没有插话、重试或后续输入","线程 Actor → Core","turn/settled · done","完成状态也可能是 aborted 或 failed。Core 更新工作台状态并处理后续产品动作。","AgentSession → 调用方","agent_settled","会话层完成运行后处理和结束前扩展检查，再通知监听者本次活动已经稳定。","此例有 1 次用户输入、2 次主模型请求和 1 次工具调用。摘要请求另计。"]
+];
+let ev=0,timer=null;
+function pause(){clearInterval(timer);timer=null;if($('#play'))$('#play').innerHTML=icon('play')+(ev===7?'重播':'播放')}
+function turn(){
+ view.innerHTML=`<section class="panel"><div class="panelHead split"><div class="flex wrap"><span class="tag f">流程示意</span><h3>读一个文件，回答一个问题</h3></div><div class="flex noPrint"><button class="btn icon" id="back" aria-label="上一步">${icon('prev')}</button><button class="btn solid" id="play">${icon("play")}播放</button><button class="btn icon" id="forward" aria-label="下一步">${icon('next')}</button></div></div>
+ <div class="pad"><div class="trail">${events.map((e,i)=>`<button data-event="${i}"><span>${nn(i+1)}</span>${e[0]}</button>`).join("")}</div></div><div class="faint flex"><strong id="eventN" class="mono"></strong><b id="eventTitle"></b></div></section><div id="stage"></div>`+
+ sub('同一次输入怎样计数','这条正常路径没有额外摘要、失败恢复和排队消息。')+trio(i=>i===2?names(i,"1 个回合 · 2 个模型步骤")+processRow(["输入","步骤 1 读文件","步骤 2 回答","完成"])+source("turn-loop.ts · runRegularTurnLoop / turn.ts · TurnComplete"):names(i,i?'1 次运行 · 2 个 turn':'1 个 turnId')+processRow(i?['运行开始','轮 1 + read','轮 2 回答','运行结束']:['开始','模型 + read','模型回答','稳定结束'])+source(i?'agent-loop.js · runLoop / agent-session.js · agent_settled':'actor.rs · run_turn / model_loop.rs · run / settle'))+
+ sub('如果输入在模型运行中到达')+table([
+ ['立即纠偏','<code>steer</code> 优先。当前批次完成后可跳过未执行的后续批次并补齐结果，再插入新要求。','steering 在助手轮次边界进入内层循环，等待当前工具批次处理。',"steerTurn 接收引导。在允许的模型步骤边界按 FIFO 处理已等待的 guide，避免切开未结算的工具批次。"],
+ ['稍后追加','<code>followUp</code> 等已有工作收尾再取。同一活动回合沿用 turnId，两条队列合计最多 32 条。','follow-up 由外层循环在没有正在处理的工具和插话时取出。两类队列都可以设置取消息方式。',"延期输入进入队列。运行时命令和本轮引导分别消费，普通排队输入不会在每次模型调用前被合并为本轮输入。"],
+ ['持续观察','跟踪 threadId、turnId、itemId 和 toolCallId。单次 RPC 的 id 只匹配一次请求与响应。','SDK 订阅事件，或由 RPC 客户端消费消息流。单条命令响应与事件流分开处理。',"区分会话事件、turnId、模型步骤和 toolCallId。TurnComplete 是普通回合的结束事件，不能代替任务验收。"]]);
+ wire('event',i=>{pause();showEvent(i)});$('#back').onclick=()=>{pause();showEvent(ev-1)};$('#forward').onclick=()=>{pause();showEvent(ev+1)};
+ $('#play').onclick=()=>{if(timer)return pause();if(ev===7)showEvent(0);$('#play').innerHTML=icon("pause")+"暂停";timer=setInterval(()=>{showEvent(ev+1);if(ev===7)pause()},4500)};showEvent(ev);
+}
+function showEvent(i){
+ ev=Math.min(7,Math.max(0,i));const e=events[ev];all('[data-event]').forEach((b,n)=>{b.className=n<ev?'done':n===ev?'on':'';b.setAttribute('aria-pressed',n===ev)});
+ $('#back').disabled=ev===0;$('#forward').disabled=ev===7;if(!timer)pause();
+ $('#eventN').textContent=nn(ev+1)+' / 08';$('#eventTitle').textContent=e[1];
+ $('#stage').innerHTML=trio(j=>j===2?names(j,zEvents[ev][0])+`<div class="io"><code>${zEvents[ev][1]}</code></div><p>${zEvents[ev][2]}</p>`:names(j,e[2+j*3])+`<div class="io"><code>${e[3+3*j]}</code></div><p>${e[4+3*j]}</p>`)+note(e[8]);
+}
+const toolCases=[
+["读同一文件","read","请求已读过的大文件，内容没有变化。",["路径与范围","许可","读取与比对","结果或引用"],"当有效读取范围、结果等满足去重条件，后续大结果可缩成引用，前面的原文仍可查。若另一个需求持有写锁，允许读取时可附带变动提示。",["参数校验","调用前钩子","read","结果消息"],"内置 read 负责返回指定范围的内容并处理输出限制。扩展可包装读取、改写结果。项目资源信任和本次文件访问是不同的检查。"],
+["并发编辑","edit","两个不同需求尝试修改同一个文件。",["解析路径","Core 决策","等待写锁","重新校验"],"Core 按路径顺序尝试获取锁。若在等待期间文件已被别人修改，可拒绝旧编辑并要求重读。同一需求下的主控和执行线程共享锁所有者。",["选择工具","扩展检查","edit","匹配旧文本"],"内置 edit 使用进程内同文件修改队列，并检查原文是否唯一匹配。不同进程间的项目锁和需求归属需要另外协调。"],
+["执行命令","bash","模型请求运行一次项目检查。",["识别 exec","范围与批准","等命令名额","启动进程"],"引擎尽量给出路径，Core 结合命令策略和工作区处理。许可通过后按可用名额执行。失败会进入工具结果，可能触发后续提醒。",["参数校验","扩展拦截点","bash","退出与输出"],"标准环境由工具执行命令。可由扩展拦截或替换执行方式。R4 另有评测器白名单，不能据此推断日常默认策略。"],
+["脚本子调用","run_code","用一段脚本读若干文件，只带回汇总结果。",["PTC 脚本","tools.*","子调用许可","汇总"],"按角色开启程序化工具调用。各子调用按权限处理，带 parentToolCallId 便于追踪。模型一次写脚本，底层可以有多次实际读写。",["codemode","QuickJS","嵌套工具","脚本结果"],"可选 codemode 让模型在 QuickJS 中组合工具。脚本能调用什么取决于加载与配置。用量比较要分开计算脚本请求和实际子调用。"]
+];
+let tc=0;
+function tool(){
+ view.innerHTML=`<section class="panel"><div class="panelHead split"><h3>沿一次调用追踪权限</h3>${tabs('case',toolCases.map(a=>a[0]),tc)}</div><div class="faint" id="scenario"></div></section><div id="tooldetail"></div>`+
+ streamExample()+
+ sub('同一组基础工具，如何扩展')+table([
+ ['常规工具','直接项目的基础操作集为 read、bash、edit、write。规划模式以 read、grep、find、ls 为基础。','默认编程工具为 read、bash、edit、write。也可选择 grep、find、ls 等或替换工具实现。',"工具按注册表、模型和当前轮次的可见性生成。Read、Edit、Write、Bash 等具体可用集合取决于运行配置。"],
+ ['加载方式','项目可选 basic、search、compute、team。compute 增加 session_history，脚本能力同时取决于 PTC 开关和入口。桌面基础入口也可能开放脚本。','SDK 可指定工具或注册扩展。项目工具、扩展和技能的加载还受资源发现与项目信任影响。',"支持工具搜索和能力公告。已加载工具及选择结果影响后续请求，不要求把所有工具说明一次性注入。"],
+ ['执行位置','内置工具由 Rust 引擎执行。hostTool/call 反向交给 Core，user/input 可请求用户补充信息。','内置工具和扩展工具遵守 AgentTool 接口。交互式问题可交给扩展 UI 或 RPC 客户端。',"执行器串联输入校验、权限、审批、钩子和 handler。流式工具协调器追踪已经提前启动的调用和结果。"],
+ ['批次调度','相邻且支持合批的工具一起调度，其他调用分开处理。结果按对应调用关系写入。','若配置为 sequential 或批内有必须串行的工具，则整批串行。其他批次可以并行。',"ToolScheduler 按依赖和并发属性分组。标准配置的工具并发上限为 10，调度组依次处理，合格的只读调用还可以提前执行。"],
+ ['外接能力','MCP 连接和工具发现由对应适配层管理，技能目录与正文按需进入上下文。','有 MCP 客户端能力，支持 stdio 和 Streamable HTTP，技能、提示模板和扩展是不同的接入方式。',"有 MCP、技能和插件接入点。Node REPL 会话与普通工具调用分别管理，不假定和 PTC 权限语义一致。"],
+ ['停滞反馈','启用反馈后，命令失败可启动停滞计数。每满 8 个工具轮次仍无文件修改时再提醒。写入或其他进展可清除这项状态。','可以在扩展里观察 tool_call、tool_result 和 turn_end，自行判定重复。R4 没有为 pi 加入对应扩展。',"跨调用的签名、结果与批次分别计数。单次模型回复内部的异常重复由独立检测器处理，和跨轮提醒分开。"]])+
+ note('<b>先看工具是否存在，再看是否允许。</b> 清单决定模型可以提出什么调用，许可决定这一次是否放行。停滞提醒只影响下一次模型输入，不能保证模型停止或完成修复。')+
+ sub('权限判断的三个位置')+`<div class="panel pad stack"><div class="band"><h4>01　引擎先归类</h4><p>识别 read、write、exec、browser、computer 或 other，并给出可识别的路径。只有列入 permissionKinds 的类别才触发协议许可往返。</p></div><div class="band"><h4>02　Core 统一裁决</h4><p>批准模式、操作范围、线程授权、文件锁和命令名额分别检查。allow 可带注释，deny 会给出理由。等待审批期间可以收紧策略。</p></div><div class="band"><h4>03　执行端返回结果</h4><p>获准后才调用底层工具。执行结果与调用 ID 配对，供下一轮模型继续工作。已经开始的操作不会因为后续切换模式自动撤销。</p></div></div>`;
+ wire('case',i=>{tc=i;showCase()});showCase()
+}
+function showCase(){const x=toolCases[tc];all('[data-case]').forEach((b,i)=>b.setAttribute('aria-pressed',tc===i));$('#scenario').innerHTML='<code>'+x[1]+'</code>　'+x[2];$('#tooldetail').innerHTML=trio(i=>i===2?flag(2)+processRow(zTool[tc][0])+"<p>"+zTool[tc][1]+"</p>"+source(zTool[tc][2]):flag(i)+processRow(x[3+2*i])+'<p>'+x[4+2*i]+'</p>'+source(i?['dist/core/tools/read.js','dist/core/tools/edit.js','dist/core/tools/bash.js','docs/codemode.md'][tc]:['agent/dedup.rs','core/permissions.js · allow','core/command-policy.js','tools/ptc.rs'][tc]))}
+
+let win=0,scale=1;
+const windows=[32768,65536,131072];
+function context(){
+ view.innerHTML=`<div class="panel"><div class="panelHead split"><h3>上下文预算模拟器</h3><span class="tag">源码公式 · 不调用模型</span></div><div class="pad split wrap"><div class="control"><label>模型窗口</label>${tabs("win",["32K","64K","131K"],win)}</div><div class="control"><label for="scale">Filo 的实测 / 估算</label><input type="range" id="scale" min="67" max="250" step="1" value="${Math.round(scale*100)}"><output id="ratio" for="scale" class="mono"></output></div></div><div class="faint small">三者使用相同窗口。假设 Filo 和 ZCode 的模型输出上限均为 4,096，pi 使用默认压缩配置。下方仅计算策略阈值，单位为 token，实际触发还要满足历史与配置条件。</div></div><div id="budgets"></div>`+
+ sub('超过阈值以后，摘要怎样生效')+
+ '<div id="pressure" style="margin-top:20px"></div>'+
+ table([
+ ['开始检查','根据实际 usage 校准估算。在已有压缩记录的分支上启用再次触发线。如果旧工具正文值得裁剪，可先记录更小的替换。','准备新运行、下一次助手回复以及运行结束后均有检查入口。虚拟模型路由后会按真实模型检查。',"先检查可选 microcompact，再判断完整压缩。可用供应商用量校正，否则按消息估计。默认要求去掉前缀后至少两组记录且存在助手消息。"],
+ ['切分','选择能保留完整工具调用和结果的切点，摘要针对较早的前缀。需要时分段生成再合并。','从最近内容倒推切点，尽量保留完整消息。若切在同一段用户请求中，可单独概括被切开的前半段。',"以助手消息起始位置分组。正常自动压缩和超长恢复优先保留至少最近一组，遇到超长可调整保留组数。手动压缩另有选择逻辑。"],
+ ['生成与提交','后台模式允许前台继续。摘要就绪后，线程在安全边界写入检查点并重建历史。同一用户回合内可重复压缩。','阈值压缩在继续调用前等待结果，经会话层写入 compaction 后重建投影。扩展可以参与压缩。',"普通循环等待摘要，再写入压缩边界与延续信息。使用主循环相同来源的候选工具目录，尽量维持请求前缀。"],
+ ['压不中怎么办','达到硬线先等在途摘要。仍过大时尝试沿用已有摘要、保留关键片段并固定临时切点，直到再次放不下。临时投影不落日志。','摘要输出达到长度上限会报错，失败的摘要不会写成成功记录。实际输入仍可能超过配置窗口，供应商溢出恢复另走错误路径。',"默认连续 3 次自动压缩失败时跳过自动压缩。另一种保护会在连续第 3 次过快填满时返回错误，避免无休止地重新摘要。"],
+ ['如何确认','后台开始次数、发出的摘要请求和成功写入的检查点要分开。失败后同一 turnId 的自动重试会受限。','区分一次压缩发起的一个或多个摘要请求、压缩结果和最终日志记录。不能把请求数当作成功次数。',"同时查 compact 时间线、persistCompactSummary 和后续有效条目。局部清理另发 MicrocompactBoundary，不能算作模型摘要。"]])+
+ sub('摘要里具体保留什么','区分模型写出的摘要和引擎额外保留的证据。下面按默认实现归纳，未使用真实会话正文。')+
+ trio(i=>i===2?zAbstract():names(i,i?'结构化提示与文件清单':'固定结构与来源校验')+processRow(i?['待压缩消息','生成或更新','追加文件清单']:['来源分支','八节摘要','校验与补充'])+
+ `<div class="projection">${(i?[
+ ['目标','任务目标、限制与偏好。'],
+ ['进展','已完成、进行中、受阻事项。'],
+ ['交接','关键决定、下一步和关键上下文。'],
+ ['文件','根据工具操作补充已读和已修改文件清单。']
+ ]:[
+ ['目标','目标、限制与偏好。'],
+ ['进展','已完成工作、当前状态和阻塞项。'],
+ ['交接','关键决定、待答复的用户要求、关键上下文与文件。'],
+ ['依据','根据当前分支和可用预算，额外保留用户原话、计划状态或最近的失败线索。']
+ ]).map(([k,v])=>`<div><b style="min-width:42px">${k}</b>${v}</div>`).join("")}</div>`+
+ '<p>'+(i?'默认摘要提示会区分首次生成和更新旧摘要。若切开同一段用户任务，可以另做前半段摘要。错误或因长度中断的正文无法作为完整检查点提交。':'正常后台摘要的八个英文标题有固定顺序，每节正文必须非空，目标不能只填空值占位。摘要结构或来源校验不通过时，不能按成功提交统计。')+'</p>'+source(i?'compaction.js · generateSummaryWithUsage / compact':'compaction/retention.rs · valid_body / Retention'))+
+ `<div class="panel pad" style="margin-top:16px"><details style="padding:0;border:0"><summary>为什么 Filo 有时不剪掉旧工具结果</summary><p>旧结果即使可以缩短，改动早期内容也可能使后续部分失去缓存。worth_trimming 按两次后续请求估算节省额，与从首个改动位置起重建后缀的代价比较。</p><p>当前实现还要求裁剪后至少留出约一成软线预算，并能取得有效的输入和缓存读取价格。条件不满足就不会独立提交这次裁剪。是否生成摘要由另一段逻辑处理。</p>${source('agent/compaction.rs · changed_suffix / worth_trimming / trim')}</details></div>`+
+
+ sub('三个容易混淆的复用机制')+
+ `<div class="panel pad"><div class="stack"><div><h4>原文去重</h4><p>引擎识别可复用的大结果，给模型短引用。它减少重复内容，但一次工具请求仍然可能产生许可与实际读取。</p></div><div><h4>上下文压缩</h4><p>用检查点摘要和近期原文重建模型输入。缩短的请求可能改变较早的消息，增加下次请求需要重新处理的前缀。</p></div><div><h4>供应商前缀缓存</h4><p>命中由服务端返回的用量判断。长输入即便命中率高，仍可能有大量未命中 token 和额外摘要输出。应把总量和每个正确步骤的费用放在一起看。</p></div></div></div>`+
+ note('这里采用当前实现。协议文档的早期描述写着后台摘要在下一轮开始时生效。当前 Rust 的 <code>at_boundary</code> 和 <code>finish</code> 已支持在同一用户回合内提交。'+link(7,'查看实测的摘要请求'));
+ wire('win',i=>{win=i;budget()});$('#scale').oninput=e=>{scale=e.target.value/100;budget()};budget();pressure()
+}
+function budget(){
+ all('[data-win]').forEach((b,i)=>b.setAttribute('aria-pressed',i===win));
+ $('#ratio').value=scale.toFixed(2)+'×';
+ const W=windows[win],L=W-Math.min(4096,Math.floor(W/4)),H=Math.floor(L*95/100),S=Math.min(Math.floor(L*.60),H>30000?H-30000:Infinity),K=Math.min(20000,Math.floor(H/2),Math.max(S,1)),A=Math.min(25000,Math.max(1,Math.floor(S/5))),R=Math.max(S,Math.min(2*K,H-A)),T=Math.min(K,Math.floor((R-A)/scale)),P=W-16384;
+ const gauge=(ds,cs,m=W)=>`<div class="gauge">${ds.map((v,i)=>`<i style="width:${100*v/m}%;background:${cs[i]}"></i>`).join("")}</div><div class="tick"><span>0</span><span>${num(m)}</span></div>`;
+ const fcol=['#13785e','#85b9a6','#cf9b52','#dce3e0'],pcol=['#40556d','#dce3e0'];
+ $('#budgets').innerHTML=trio(i=>i===2?zBudget(W,gauge):names(i,i?'默认阈值':'软线与硬线')+
+ `<div class="barLabel">${i?'估算量超过此值时触发压缩':'首次自动压缩软线'}</div><div class="big">${num(i?P:S)} <small>tokens</small></div><div style="margin-top:12px">${i?gauge([P,16384],pcol):gauge([S,R-S,H-R,W-H],fcol)}</div>`+
+ (i?legend([[pcol[0],'阈值以内'],[pcol[1],'预留 16,384']]):legend([[fcol[0],'首次软线'],[fcol[1],'到再次触发'],[fcol[2],'到硬线'],[fcol[3],'缓冲与输出']]))+
+ '<div class="stats">'+(i?stat('触发阈值',num(P))+stat('近期目标','20,000')+stat('预留','16,384'):stat('再次触发',num(R))+stat('硬线',num(H))+stat('摘要上限',num(A)))+'</div><hr class="rule">'+
+ `<div class="split barLabel"><b>${i?'近期保留目标':'校准后原始尾部预算'}</b><b class="mono">${num(i?20000:T)}</b></div>${gauge([i?20000:T,i?0:20000-T],[i?pcol[0]:fcol[0],'#e9efec'],20000)}<p>${i?(P<20000?'近期保留目标比触发阈值高 '+num(20000-P)+'。在此窗口中，超过阈值也可能缺少合适切点。':'保留目标仍为 20,000。窗口扩大后，阈值与近期保留目标之间的距离增大。'):'原始保留目标为 '+num(K)+'。'+(T<K?'按当前密度下调 '+num(K-T)+'，为摘要和后续内容留空间。':'当前密度下无需缩小近期原文。拖动倍率可观察何时开始下调。')}</p>`+
+ source(i?'compaction/compaction.js · shouldCompact / findCutPoint':'agent/compaction.rs · Budget / raw_tail / measured'))+
+ `<div class="panel pad" style="margin-top:16px"><details style="padding:0;border:0"><summary>展开当前窗口的计算过程</summary><p>Filo 可用输入 L = ${num(W)} − 4,096 = ${num(L)}。硬线 H 取 L 的 95%。软线 S 取 L 的 60%，若 H 大于 30,000，S 还不得超过 H − 30,000。</p><p>近期目标 K 取 20,000、H 的一半和 S 三者最小值。摘要上限 A 取 S 的五分之一，限制到 1 至 25,000。再次触发 R = max(S, min(2K, H − A))。</p><p>原始尾部 = min(K, ⌊(R − A) / ${scale.toFixed(2)}⌋) = ${num(T)}。实际输入 / 原始估算会限制在 0.67 至 2.50 之间。各整数预算向下取整。</p><p>pi 的默认检查为当前估算大于窗口 − 16,384，即大于 ${num(P)}。keepRecentTokens 为 20,000。预留是压缩设置，和单次回复的输出上限分别配置。</p><p>ZCode 先取窗口的 8% 与 21,000 中较大者，再以模型最大输出限制预留。本例预留 4,096。自动压缩线为 max(0, 窗口 − 4,096 − 13,000) = ${num(W-17096)}。可选局部清理默认候选线取自动线的 90% 向下取整与自动线减 2,000 的较小者，最低为 0。启用时，长时间空闲也可以触发检查。</p></details></div>`+
+ note('这张图计算触发条件，无法预测实际提交次数或命中率。系统提示、工具定义、切点、服务端计数和摘要长度都会影响最终请求。')
+}
+let branch=0,compacted=true;
+function historyPage(){
+ view.innerHTML=`<section class="panel"><div class="panelHead split"><div class="flex wrap"><h3>从叶节点回溯</h3><span class="tag">教学示例</span></div>${tabs('branch',['原分支 A','新分支 B'],branch)}</div><div class="tree"><div id="branchSvg"></div><div class="band"><div class="split wrap"><h3>模型可见输入</h3><label class="small flex"><input id="ck" type="checkbox" ${compacted?'checked':''} style="accent-color:var(--f)">压缩早期条目</label></div><div id="messages"></div></div></div><div id="branchHint" class="faint"></div></section>`+
+ sub('日志、分支、投影是三件事')+trio(i=>i===2?flag(2)+processRow(["SQLite","有效条目","投影"])+`<p>启动层装配 SqliteSessionStore。消息、工具部件和压缩边界进入存储，恢复时再根据有效记录重建 MessageHistory。跨会话复制另走分支逻辑。</p>`+source("session-history-hydrator.ts · session-fork.ts"):flag(i)+processRow(i?['JSONL v3','leafId','活动父链','投影']:['sessionRef','Journal','活动路径','投影'])+
+ `<p>${i?'SessionManager 维护叶节点和父链。buildSessionProjection 构造当前上下文，支持应用压缩、上下文编辑和分支摘要。':'filo-session 沿用 pi JSONL v3 的树形结构。先找到活动路径，再依据最新检查点、保留起点和上下文编辑，生成发送给模型的消息。'}</p>`+source(i?'dist/core/session-manager.js · buildSessionProjection':'filo-session/src/projection.rs · project_with_ids'))+
+ sub('切换、复制与恢复')+table([
+ ['继续原会话','Core 用不透明 sessionRef 交给 thread/resume，恢复时读取已有会话。产品元数据另存。','通过 SessionManager 打开会话，按活动叶节点恢复消息和模型设置。内存模式下没有可供重启恢复的日志文件。',"启动层打开 SqliteSessionStore。恢复时根据持久消息和部件重建有效历史，Read 的文件状态也有专门的恢复路径。"],
+ ['创建分支','thread/fork 支持从选定点保留到该处，或从指定用户消息之前开始。选择助手消息时会处理关联结果，缺少配对可拒绝分支。','/tree 可在同一会话树移动活动点。/fork 可以把选定路径复制成新会话，原路径仍可继续。',"支持按消息位置派生独立会话。稳定分支要确定能复制的消息边界，不能仅靠切换显示中的叶节点来理解。"],
+ ['派生上下文','创建线程时 seed 可选 full、summary 或 none，分别带入完整路径、交接摘要或空上下文。','可通过 SDK 构造新的 SessionManager、复制分支，或由上层显式提供上下文。',"会话分支和子 Agent 的上下文构造是不同入口。SubagentContextBuilder 可针对子任务组织提示和工具。"],
+ ['回看历史','thread/read 可读取未打开会话。thread/export 可导出 HTML 或 Markdown。会话日志也保留部分不直接给模型的记录。','会话管理器可遍历树和活动分支。会话导出、界面展示与模型投影有各自用途。',"可查看存储中的会话条目与事件。中断时要区分用户看见的内容、已持久化的工具部件和允许续接的模型历史。"]])+
+ note('图里把工具调用与返回画成相邻的两项，实际记录通过调用 ID 配对。分支示例展示共同原理，Filo 和 pi 采用 JSONL 树形记录。ZCode 的 SQLite 会话复制在图中按逻辑分支示意，不代表底层使用同一种文件结构。');
+ wire('branch',i=>{branch=i;drawTree()});$('#ck').onchange=e=>{compacted=e.target.checked;drawTree()};drawTree()
+}
+function drawTree(){
+ all('[data-branch]').forEach((b,i)=>b.setAttribute("aria-pressed",i===branch));
+ const items=[[156,12,'01　用户提出目标'],[156,78,'02　调用 read'],[156,144,'03　工具返回配置'],[23,226,'04A　直接修改'],[289,226,'04B　先补测试'],[23,292,'05A　运行检查'],[289,292,'05B　提交分析']];
+ const on=n=>n<3||n%2===1-branch;
+ $('#branchSvg').innerHTML=`<svg viewBox="0 0 504 352" role="img" aria-label="前三项为共同历史，第 4 项分成 A 和 B 两条路径，当前选择 ${branch?'B':'A'}"><g fill="none" stroke="#198268" stroke-width="2"><path d="M252 56V144"/>${[0,1].map(i=>`<path d="M252 188V207H${119+i*266}V292" stroke="${i===branch?'#198268':'#d8dfdc'}"/>`).join('')}</g>${items.map(([x,y,t],n)=>`<g><rect x="${x}" y="${y}" width="192" height="44" rx="8" fill="${!on(n)?'#f5f7f6':n>4?'#106b57':n<3&&compacted?'#f9f5eb':'#e7f4ef'}" stroke="${!on(n)?'#d8dfdc':n<3&&compacted?'#d3b47f':'#80b4a6'}"/><text x="${x+96}" y="${y+28}" font-size="15" text-anchor="middle" fill="${!on(n)?'#73847d':n>4?'white':'#1d3730'}">${t}</text></g>`).join('')}</svg>`;
+ const entries=items.filter((e,n)=>on(n)).map(e=>e[2]);if(compacted)entries.splice(0,3,'S　目标与已读配置摘要');
+ $('#messages').innerHTML='<div class="projection">'+entries.map(t=>'<div><b>'+t.split('　')[0]+'</b>'+t.split('　')[1]+'</div>').join('')+'</div>';
+ $('#branchHint').textContent='当前路径有 5 条原始记录。'+(compacted?'前三条用一段摘要替代，原始记录仍可回看。':'全部五条沿原路径直接进入示例投影。')+'分支 '+(branch?'A':'B')+' 的后续动作没有进入当前输入。'
+}
+
+let buildStep=1;
+const builds=[
+["首次提问","只读检查配置，说明超时的原因。","系统段与目录就绪。首个用户输入固定这一窗口的基础提示。","会话读取当前工具与提示选项。before_agent_start 可以补充指令。"],
+["工具返回","模型调用 read(config.json)，工具返回 timeout = 30。","工具结果带调用 ID 进入会话，前置提示保持稳定，下一次请求追加一对调用与结果。","循环收集助手和工具消息。AgentSession 持久化条目，并在下一次响应前重新取得投影。"],
+["追加约束","用户补充“仅分析生产环境”，项目片段也发生变化。","基础提示继续沿用本窗口冻结版本。变化的片段可作为隐藏补充跟随新输入，减少对早期前缀的改写。","假设接入层更新了提示选项，新的运行可以在输入前带上系统提示补丁。实际注入内容取决于所用扩展。"],
+["压缩完成","若干轮后，三者都已经成功提交摘要。","新窗口使用摘要和仍被保留的原文。重新规划目录与重建短引用时，要检查原始来源是否仍可见。","SessionManager 重建会话投影。convertToLlm 把摘要包装为模型可见的消息，继续携带保留的近期内容。"]
+];
+function assembly(){
+ view.innerHTML=`<section class="panel"><div class="panelHead split"><h3>下一次请求里有什么</h3>${tabs('build',builds.map(x=>x[0]),buildStep)}</div><div class="faint" id="buildTitle"></div></section><div id="buildResult"></div>`+
+ sub('模型请求的五层输入','示例把内容按功能分层。不同供应商可以使用不同字段、角色和序列化顺序。')+
+ table([
+ ['① 系统指令','基础提示、工作目录和命名片段由 Prompt 维护。冻结版本用于当前窗口，变化部分另行通知。','系统提示构建器组合工具、项目上下文和技能目录。会话层管理提示选项与变更。',"ContextBuilder 组合前缀和动态部分。运行时还可注入能力、任务和环境提醒，接入路径取决于实际配置。"],
+ ['② 工具声明','模型看到工具名、描述、参数约束。定义放在 ModelRequest.tools。另有宿主工具说明、MCP 目录和技能目录。','Agent 持有可用工具，声明与具体 execute 实现分开。工具集合变化可通过声明变更消息传入。',"按模型与轮次选择工具。工具搜索、已载入的工具和能力公告会改变实际请求内容。"],
+ ['③ 历史投影','Journal 的活动分支经检查点、context_edit 和去重索引处理。必要时改用仅供本次输入的历史。','SessionManager 选分支并构造投影。prepareNextTurnWithContext 可以提供新的消息集合。',"RuntimeMessageEntry 保留条目种类与来源。投影时按需重排附件、处理会话中的系统条目和已加载工具信息。"],
+ ['④ 动态输入','对用户可见的正文和隐藏补充分开记录。显示专用的附件不会作为普通图片送入模型。文件变化可追加提示。','输入、系统提示补丁、排队消息和扩展提供的自定义消息均可进入上下文，部分消息在最终转换时处理。',"输入附件先进入压缩前的历史，请求前公告在压缩后加入。这样刚生成的本次公告不会立刻被前面的摘要覆盖。"],
+ ['⑤ 最终转换','把提示与所选历史合并，检查模型图像支持，生成带模型标识与缓存键的统一请求。由 filo-llm 适配具体端点。','prepareRequest 允许路由和调整上下文。其后 transformContext 处理消息，convertToLlm 转换为模型格式，再进入流函数。',"供应商能力决定是否合并提醒和工具结果、过滤空助手消息等。模型步骤会按剩余窗口尝试下调输出上限。"]])+
+ sub('同一段历史有三种视图')+`<div class="panel pad"><div class="stack">${[['持久记录','保存发生过的操作、消息、检查点和编辑记录。即使某条消息不再进入请求，它仍可能存在于日志里。'],['活动分支','从当前叶节点沿父链回溯。另一条分支上的修改不能直接成为本次推理的依据。'],['模型输入','在分支上应用压缩与内容替换，再加上当前工具、提示和动态通知。判断约束有没有丢，要查这一层。']].map(([a,b],i)=>`<div class="flex" style="align-items:flex-start"><span class="tag mono f">${nn(i+1)}</span><div><h4>${a}</h4><p style="margin-top:3px">${b}</p></div></div>`).join('')}</div></div>`+
+ note('在 R4 里，Filo 的 246 次主请求都能检索到首轮发布字段名和预期值，但两题都没走到最后一步。字段可见和最终遵守约束需要分开验证。');
+ wire('build',i=>{buildStep=i;showBuild()});showBuild()
+}
+function showBuild(){
+ all('[data-build]').forEach((b,i)=>b.setAttribute("aria-pressed",buildStep===i));const e=builds[buildStep];
+ $('#buildTitle').textContent="示例事件　"+e[1];
+ $('#buildResult').innerHTML=trio(i=>{
+ const rows=[['SYS',i?'系统提示与项目说明':'基础提示与冻结片段'],['TOOLS','read · grep · find · ls'],['USER','只读检查配置，说明超时的原因']];
+ if(i===2){rows[0][1]='系统指令与上下文前缀';rows[1][1]='本次选定的只读工具与能力说明'}
+ if(buildStep>0)rows.push(['CALL','read("config.json") · id 7'],['RESULT','id 7 · timeout = 30']);
+ if(buildStep>1){if(i)rows.push(['PATCH','项目说明变更']);rows.push(['USER',i?'仅分析生产环境':'仅分析生产环境 ＋ 隐藏的项目更新'])}
+ if(i===2&&buildStep===2)rows[5]=['NOTICE','本轮环境与项目提醒'];
+ if(buildStep===3)rows.splice(2,rows.length-2,['SUMMARY','只读检查生产配置，已知超时值为 30'],['RECENT','最近的完整工具批次和后续消息']);
+ return flag(i)+`<div class="projection">${rows.map(([a,b],n)=>`<div style="display:flex;align-items:baseline;gap:8px;background:${n>1&&buildStep&&(buildStep===3||n>=(buildStep===1?3:5))?'var(--soft)':'#fff'}"><b style="min-width:64px;color:var(--tone)">${a}</b><span>${b}</span></div>`).join('')}</div><p>${i===2?zBuild[buildStep]:e[2+i]}</p>`+source(i===2?'ContextBuilder → turn-loop.ts → provider-request-messages.ts':i?'agent-session.js · _prepareRun → agent-loop.js · streamAssistantResponse':'model_loop.rs · append_input → Conversation::user → ModelLoop::request')
+ })+`<div style="margin-top:14px" class="small">色块标记本次变化。上图用逻辑字段表达输入组成，省略了供应商序列化细节。摘要内容为教学示例。</div>`
+}
+let repeat=0;
+const modes=[
+ ['同一文件重读','假设六轮依次读同一个大文件，全文未变，读取满足去重条件，原始来源仍在当前投影中。',['原文','引用 1','引用 2','新原文','引用 1','引用 2'],'同一可见来源最多连续引用两次。再读时重新返回原文，形成新来源。此例展示普通 read 的消息去重。获准的脚本整文件读取还可在核验文件状态后复用快照。','标准 read 按范围返回内容并处理截断。需要相同的跨轮短引用语义时，要检查工具包装、上下文编辑和扩展。'],
+ ['检查后只读','先执行一次检查并失败，之后每个工具轮次只读一个文件，未发生写入或清除状态的其他操作。',['失败','读 × 7','提醒 1','读 × 7','提醒 2','继续'],'从首次失败命令的轮次起算，每隔 8 个没有修改的工具轮次发出停滞提示。批内读 6 个文件仍然只算一个工具轮次。','扩展可以观察工具结果与 turn_end，保存失败后的行为记录。R4 的 pi 组未加载对应干预扩展。'],
+ ['边改边失败','检查 A 和检查 B 轮流失败，中间穿插编辑。假设每次同名检查的结果都相同。',['A','B','A','B','A','B'],'写入会清除无修改计数，但重复验证检测仍可跨过编辑。相邻三组同样的失败结果可触发提示，交替失败首次可能在第六次出现。','编辑结果可经工具事件和消息进入下一次请求。是否对跨轮重复失败单独计数，取决于运行时加入的策略。']
+];
+function feedback(){
+ view.innerHTML=`<section class="panel"><div class="panelHead split"><h3>三类循环</h3>${tabs("repeat",modes.map(m=>m[0]),repeat)}</div><div class="pad" id="cycles"></div></section><div id="cycleInfo"></div>`+
+ sub('ZCode 分开检测三种重复')+`<div class="panel pad stack"><div><h4>跨调用 · 相同参数</h4><p>默认连续 3 次相同工具签名可触发提醒。签名变化后重新计数。</p></div><div><h4>跨批次 · 相同结果</h4><p>最近 10 个结算批次内，同工具、参数和结果的组合出现 2 批可触发提醒。同批重复只计一次，有些轮询和任务类工具获豁免。每回合异常提示默认共用 3 次注入预算。</p></div><div><h4>单次回复内部 · 输出退化</h4><p>检测文字、思考或工具输入流的异常重复，例如 4,000 字符窗口可被极度压缩，或同一回复出现 5 次相同工具调用。符合恢复条件时可丢弃本次异常回复再请求，单步默认最多重发 2 次。这套保护无法直接解决跨轮反复读文件。</p></div>${source('runtime/helpers/model-anomaly.ts · repetition-loop.ts · turn-repetition-guard.ts')}</div>`+
+ sub('Filo 的三条独立路径','它们分别回答了是否能复用、是否值得重复发送、模型是否一直卡在原地。')+
+ `<div class="panel pad stack">${[
+ ['01','复用已取得的资料','在可用的工具集里，脚本可以通过 session_history 等接口查回分支上的工具结果，也可以在本地处理资料。能否复用要看来源、内容和权限。','tools/reuse.rs · tools/reuse/updates.rs'],
+ ['02','减少模型输入里的重复正文','Index 先核查操作、参数、路径与内容，再决定能否给出短引用。原文须在模型可见范围内。写入相关路径会使来源失效。压缩后索引按新投影重建。','dedup.rs · candidate / observe / rebuild'],
+ ['03','把循环迹象反馈给模型','Feedback 分开跟踪连续等价失败、重复读取、重复写入、循环检查与无修改停滞。提示可以和工具结果一起返回，是否改变计划仍由模型决定。','tools/feedback.rs · begin_round / observe / stall']
+ ].map(([n,t,p,s])=>`<div class="band"><h3>${n}　${t}</h3><p>${p}</p>${source(s)}</div>`).join('')}</div>`+
+ sub('哪些输入会改变判断')+
+ table([
+ ['结果大小','当前短引用候选要求文本按字节数除以 4 向上取整后大于 500，且文本最多 50 KiB。这是估算门槛。','具体工具有各自的输出行数、字节数或截断策略。上下文编辑也可以替换已持久化结果的投影。',"文本 Read 的未变判断主要看读取视图和新鲜度，没有套用 Filo 的大段正文阈值。具体返回仍受工具自身的范围与大小限制。"],
+ ['失效与绕过','错误、截断不完整或已失效的结果不能按完整原文复用。read 可指定 forceFull。候选索引最多 64 项、512 KiB。','同文件写入可经进程内修改队列串行化。削减历史输出时仍须确保模型能取得当前有效内容。',"缓存只接受相同偏移和上限，部分读取状态不能命中。优先比较修改时间和文件大小，再视情况使用版本 ID 或大小。"],
+ ['大批读取','读取循环可比较最多 64 项的组。只读 run_code 的短引用还要核对其子调用确实是成功的整文件读取与版本。','codemode 可以合并多次工具调用。工具是否重复执行、脚本返回多少和模型请求多少次应分别统计。',"相同调用与结果按最近 10 个已结算批次观察，同一键每批只计一次。同一条模型回复里出现五个相同调用另有流异常检测。"],
+ ['何时终止','repeatFailureThreshold 为 0 时关闭这组反馈。打开提示也没有把未修改 8 轮变成强制终止条件。','SDK 能由上层控制终止或插入消息。实测中的 160 次上限由评测驱动设置。',"默认单步异常重发最多 2 次。跨批次重复结果通常只加提醒。压缩快速回填另有报错条件，不能把它当作所有重复读取的停止线。"]])+
+ note('在 R4 变体 2 的第 9 步，Filo 收到 10 次停滞提醒，后面仍连续读取 468 次。提醒送达只能说明检测生效，不能证明已经恢复进展。'+link(7,'查看逐请求记录'));
+ wire('repeat',i=>{repeat=i;showCycle()});showCycle()
+}
+function showCycle(){
+ const a=modes[repeat];all('[data-repeat]').forEach((b,i)=>b.setAttribute('aria-pressed',i===repeat));
+ $('#cycles').innerHTML=cycleStory();
+ $('#cycleInfo').innerHTML=trio(i=>flag(i)+'<p>'+(i===2?zRepeats[repeat]:a[i+3])+'</p>')
+}
+let fault=0;
+const faults=[
+ ['临时服务错误',['识别错误','退避等待','再发请求'],'仅对可重试错误生效。当前 retry_delay 最多安排 3 次重试。若有 Retry-After 则采用服务端延迟，否则基于 250、500、1,000 毫秒再加少量随机抖动。',['结束失败运行','判定可重试','新运行'],'AgentSession 检查助手消息和重试设置，发送 auto_retry_start 等事件，按上限与等待参数处理。相同错误在关闭自动重试的配置中会走不同路径。'],
+ ['输入超长',['识别超长','尝试恢复','再请求一次'],'与主动压缩区分。超长恢复寻找最后一条用户消息之前可压缩的前缀，尝试保留近期输入并生成摘要。没有可用切点或摘要失败时，不能假定恢复成功。',['结束尝试','省略失败内容','压缩与重试'],'会话层识别符合条件的溢出或长度问题，先调整失败尝试的可见性，再尝试压缩。原始记录可保留，是否继续取决于恢复结果。'],
+ ['模型不可用',['主模型失败','判断可否切换','备用模型'],'如果 Core 提供了可用的备用模型，符合条件时沿用同一 turnId，发 model/fallback。一次活动回合至多切换一次，已完成的工具结果可保留。',['模型选择','运行时路由','处理错误'],'模型运行时和虚拟模型路由可以决定实际访问的模型。特定故障后能否换模型取决于接入配置，不能把普通自动重试等同于模型切换。'],
+ ['用户中止',['turn/abort','取消与收尾','turn/settled'],'停止等待或执行，未执行的调用按相应路径补齐状态。取消不能撤销已经完成的文件修改。中止不应触发兜底模型。',['abort','AbortSignal','结束事件'],'取消信号沿请求和工具链路传播。工具实现需要响应取消。会话层在收尾后通知 agent_settled。']
+];
+function model(){
+ view.innerHTML=trio(i=>i===2?flag(2)+processRow(["AgentRuntime","模型步骤","适配器","模型"])+`<p>运行时选择模型，并在普通调用前估算剩余窗口。剩余量为正时，可将输出上限下调到窗口减预计占用再减 1,000。若估算已无正数余量，保留基础上限交给既有错误恢复路径。</p>`+source("turn-model-step.ts · model-token-limits.ts"):flag(i)+processRow(i?['AgentSession','runLoop','pi-ai','模型']:['ModelLoop','filo-llm','宿主代理','模型'])+'<p>'+(i?'ModelRuntime 和 ModelRegistry 负责可用模型。prepareRequest 可以在实际请求前选择路线，流函数再把响应转换为标准事件。':'模型目录提供端点与能力。引擎按模型构造请求、解析流。桌面代理负责真实凭据和并发名额，模型循环处理会话内的重试。')+'</p>'+source(i?'core/model-runtime.js · pi-agent-core/dist/stream-fn.js':'agent/catalog.rs · filo-llm/src/provider_stream.rs'),'')+
+ sub('故障发生后，下一步由谁决定')+
+ `<div class="panel"><div class="panelHead split"><span class="tag">恢复路径示意</span>${tabs('fault',faults.map(x=>x[0]),fault)}</div><div id="faults"></div></div>`+
+ sub('从增量到完整调用')+table([
+ ['流式回复','Round 按响应整理文本、思考和工具参数增量。将 item/delta 等事件发往外部。','streamAssistantResponse 在接收过程中更新部分助手消息，通过 message_update 向订阅者报告。',"模型流事件和工具动作分别记录。完整调用可在流中被接收，符合条件的只读工具可在最终回复完成前启动。"],
+ ['工具参数','失败流里尚未完成的调用不能直接执行。合法调用还要经过工具分类与对应许可。','解析与校验完成后进入工具执行。截断消息中的工具调用有专门的失败处理。',"只有完整、可识别且符合条件的工具才可提前执行。流中断或模型切换时，已经接收的调用必须有配对结果或中断记录。"],
+ ['模型用量','供应商返回的 usage 用于计量和压缩倍率校准。界面显示的上下文构成估算使用另一套统计。','会话层可从消息用量和后续投影估算上下文。启用扩展后，最终发出的内容还可能被修改。',"完整压缩优先使用可用的 provider usage 与增量信息。正常请求还根据预计剩余空间调整 maxOutputTokens。"],
+ ['工具失败','命令返回非零或验证未过一般成为工具结果。下一步可修改、重新诊断或反馈阻塞。','出错的工具结果同样可回到循环。服务端重试机制不会自动修好 SQL 或业务逻辑。',"把失败结果交给模型并观察异常。工具失败、单次回复异常重发和供应商流中断各有处理路径。"]])+
+ note('并发有不同粒度。一个 Filo 线程可以发出多次模型请求，执行工具时通常不占模型请求名额。pi 的并行工具批次也不意味着发出了多次模型请求。');
+ wire('fault',i=>{fault=i;showFault()});showFault()
+}
+function showFault(){
+ all('[data-fault]').forEach((b,i)=>b.setAttribute('aria-pressed',i===fault));const a=faults[fault];$('#faults').innerHTML='<div class="focus" style="margin:0"><div class="trio">'+[0,1,2].map(i=>`<div class="pad ${tones[i]}">${flag(i)}${processRow(i===2?zFaults[fault][0]:a[1+i*2])}<p>${i===2?zFaults[fault][1]:a[2+i*2]}</p></div>`).join('')+'</div></div>'
+}
+
+let variant=1,step=9;
+const arms=['filo','pi'];
+const state=s=>s.strict?'good':s.delivered?'bad':s.requests?'stuck':'none';
+const states={good:'严格通过',bad:'交付未通过',stuck:'中途未交付',none:'未运行'};
+const labels=['依赖关系','规则提取','订单','修复','明细','功能开发','费用','首次审计','变更','复核','指标','舍入','续期','零值','回滚','发布'];
+function replay(){
+ view.innerHTML=`<div class="note caution" style="margin:0 0 16px">${icon("info")}<div><b>历史实测仅含 Filo 和 pi。</b> ZCode 只做了源码核对。没有三方同题的速度、准确度、缓存或费用排名。</div></div>`+`<div class="panel"><div class="panelHead split"><h3>32K 长会话 · 16 步 × 2 个变体</h3>${tabs('var',['变体 1','变体 2'],variant)}</div><div class="pad" style="padding-top:4px"><div id="matrix"></div>${legend([['#b6e3ce','严格通过'],['#ffdfaa','交付未通过'],['#924c3f','中途未交付'],['#e4e9e8','未运行']])}</div></div><div id="stepWork"></div>`+
+ sub('回到整组记录','2026-12-16 · DeepSeek V4.1 Flash · 关闭思考 · 温度 0 · 窗口配置 32,768 · 输出上限 4,096。')+table([
+ ['会话配置','基础模式，临时持久会话。','pi 1.7.0，内存会话。'],
+ ['交付与正确','交付 <b>20 / 32</b>，严格正确 <b>12 / 32</b>。已交付的 SQL 12 / 12，结构化 0 / 8。','交付 <b>28 / 32</b>，严格正确 <b>17 / 32</b>。已交付的 SQL 17 / 17，结构化 0 / 11。'],
+ ['主请求与摘要','246 次主请求，74 次摘要请求。45 次启动，43 次成功写入，1 次格式不合格、1 次结束时仍在途。','168 次主请求，64 次摘要请求。14 次成功写入，48 次摘要输出达到上限。'],
+ ['服务器计量','输入峰值 <b>25,786</b>，0 次超过 32,768。输入 5,513,965，未命中 1,081,197，命中率 80.39%。','输入峰值 <b>76,562</b>，113 次超过 32,768。输入 7,360,214，未命中 750,166，命中率 89.81%。'],
+ ['总耗时与费用','447.7 秒。按用量折算 1.602456 元，实际扣款 1.60 元。每正确步折算 0.133538 元。','761.3 秒。按用量折算 1.941871 元，实际扣款 1.95 元。每正确步折算 0.114228 元。'],
+ ['共同交付 20 步','严格通过 12 步，逐步判定与 pi 相同。103 次请求中 23 次摘要，折算 0.454824 元。','严格通过 12 步。76 次请求中 2 次摘要，折算 0.249762 元。']])+
+ note('<b>这组记录只能定位现象。</b> 两个变体共享一个模板，每边只跑一轮。pi 先跑，Filo 后跑。两边只给 read、bash、edit、write，评测器另设操作白名单，每场 160 次请求上限包含摘要。窗口配置相同，实际输入范围不同。准确、费用和时长均无可靠差异，稳定性未达标。',true)+
+ `<div class="small" style="margin-top:14px">费用按当次冻结单价计算。每百万输入命中 0.02 元、未命中 1 元、输出 4 元。单步包含摘要和失败请求，整组耗时按实际时间计算。两边工作量不同，不能从整组时长推导引擎额外开销。</div>`+
+ source('docs/learning/r4-pair-1216.md · r4-pair-1216.json · agent/tools/check_r4_pair.mjs');
+ wire('var',i=>{variant=i;step=i?9:13;showReplay()});showReplay()
+}
+const mobileSteps=window.matchMedia('(max-width:590px)');
+mobileSteps.addEventListener('change',()=>{if(chapter===7)matrix()});
+function matrix(){
+ const block=mobileSteps.matches?8:16;
+ let html='<div class="gridsteps">';
+ for(let start=0;start<16;start+=block){
+ html+='<span>步骤</span>'+Array.from({length:block},(_,n)=>'<span>'+nn(n+1+start)+'</span>').join('');
+ arms.forEach((a,i)=>{html+=flag(i,true)+trace[a][variant].steps.slice(start,start+block).map(s=>`<button data-step="${s.turn}" class="${state(s)} ${step===s.turn?'sel':''}" aria-pressed="${step===s.turn}" aria-label="${i?'pi':'Filo'} 第 ${s.turn} 步 ${states[state(s)]}" title="${s.turn} · ${states[state(s)]}">${icon(({good:'check',bad:'cross',stuck:'stop',none:'minus'})[state(s)])}</button>`).join('')})
+ }
+ $('#matrix').innerHTML=html+'</div>';wire('step',i=>{step=i;showReplay()})
+}
+const reqType={main:'主请求',checkpoint:'检查点摘要',segment:'分段摘要',retry:'摘要重试','other-summary':'摘要请求'};
+function showReplay(){
+ all('[data-var]').forEach((b,i)=>b.setAttribute('aria-pressed',variant===i));matrix();
+ const info=step===9&&variant===1?'Filo 在第 67 次请求首次收到停滞提醒。自此 78 次主请求全是读取，累计连续读取 468 次。pi 在此步骤完成了修改和验证。':step===13&&variant===0?'Filo 在第 70 次请求收到提醒，随后的命令被评测器拒绝。第 79 次请求起，最后 59 次主请求在双文件编辑和检查之间交替，始终未通过。pi 完成该步。':step===13&&variant===1?'Filo 已在第 9 步耗尽请求。pi 在第 53 次请求发出第二次检查，之后的 57 次主请求全部用于读取，另有 50 次摘要请求，其中 47 次达到输出上限。':'两边请求按各自会话顺序排列。每条柱对应一次请求，横向填满本步骤，纵轴使用相同刻度。';
+ const data=arms.map(a=>trace[a][variant].calls.map((c,k)=>[...c,k+1]).filter(c=>c[0]===step));
+ const ceiling=Math.max(40000,Math.ceil(Math.max(...data.flat().map(x=>x[2]))/10000)*10000);
+ $('#stepWork').innerHTML=sub('第 '+nn(step)+' 步 · '+labels[step-1],step===9||step===13?'重点观察任务检查后的动作。':'',legend([['#418c76','主请求'],['#ba8a42','摘要'],['#9b493d','停滞提醒']]))+
+ twins(i=>{
+ const s=trace[arms[i]][variant].steps[step-1],d=data[i];
+ const top=names(i,states[state(s)]);
+ if(!d.length)return top+'<div class="band" style="margin-top:18px"><h4>此前已耗尽请求额度</h4><p>本步骤没有模型调用。未执行不会被计作一次回答错误，也没有相应的请求曲线。</p></div>';
+ const wd=400/d.length,yy=n=>128-n/ceiling*110;
+ return top+`<div class="stats">${stat('本步请求',d.length)}${stat('其中摘要',d.filter(c=>c[1]!=='main').length)}${stat('折算费用','¥'+s.cost.toFixed(4))}</div>
+ <svg viewBox="0 0 452 154" class="plot" id="plot${i}" role="img" aria-label="第 ${step} 步各次请求的输入 token，虚线为 32768">
+ <g fill="#6d7b76" font-family="monospace" font-size="10.5"><text y="18" x="1">${ceiling/1000}k</text><text y="${yy(32768)+4}" x="1">32k</text><text y="130" x="12">0</text><text y="147" x="42">#${d[0][9]}</text>${d.length>1?`<text y="147" x="442" text-anchor="end">#${d.at(-1)[9]}</text>`:''}</g><path d="M42 18H442M42 128H442" stroke="#dce4e0"/>
+ ${d.map((c,n)=>`<rect x="${42+n*wd+wd*.1}" y="${yy(c[2])}" width="${Math.max(.8,wd*.8)}" height="${Math.max(1,128-yy(c[2]))}" rx=".7" fill="${c[1]==='main'?'#418c76':'#ba8a42'}"/>${c[5]?`<circle cx="${42+(n+.5)*wd}" cy="${yy(c[2])-4}" r="2.6" fill="#9b493d"/>`:''}`).join('')}
+ <path d="M42 ${yy(32768)}H442" stroke="#955543" stroke-dasharray="4 3"/><path id="mark${i}" d="M0 9V131" stroke="#21332f" stroke-width="1.6"/></svg>
+ <div class="control"><label for="seek${i}">定位请求</label><input type="range" min="0" max="${d.length-1}" value="0" id="seek${i}" style="flex:1" ${d.length===1?'disabled':''}><output class="mono small" id="pos${i}"></output></div><div class="band chartread" id="read${i}"></div><div class="stats">${stat('读成功 / 路径',s.successfulReads+' / '+s.uniquePaths)}${stat('编辑尝试',s.edits)}${stat('检查失败',s.failedChecks)}</div>`
+ })+note(info)+`<p class="small" style="margin-top:12px">纵轴为单次服务端输入 token，虚线标出 32,768。横轴为会话内请求编号，每侧按本步请求数展开。上限覆盖整场会话。第一场 Filo 的第 160 次摘要请求在客户端关闭时仍在途，只采用上游用量。</p>`;
+ data.forEach((d,i)=>{
+ if(!d.length)return;
+ const slider=$('#seek'+i),plot=$('#plot'+i);
+ const select=n=>{n=Math.max(0,Math.min(d.length-1,n));const c=d[n];slider.value=n;
+ $('#pos'+i).textContent=(n+1)+' / '+d.length;$('#mark'+i).setAttribute("transform","translate("+(42+(n+.5)*400/d.length)+",0)");
+ $('#read'+i).innerHTML=`<div class="split wrap"><strong>#${c[9]}　${reqType[c[1]]}</strong><span class="tag ${c[5]||c[6]==='length'?'warn':''}">${c[5]?'收到停滞提醒':(!i&&!variant&&c[9]===160?'客户端已关闭':c[6]==='length'?'输出达上限':c[6])}</span></div><p>${c[8]|| (c[1]==='main'?'未返回工具调用':'生成摘要')}</p><div class="rline">输入 ${num(c[2])} · 命中 ${num(c[3])} · 输出 ${num(c[4])}</div>`};
+ slider.oninput=()=>select(+slider.value);plot.onclick=e=>{const r=plot.getBoundingClientRect();select(Math.floor(((e.clientX-r.left)/r.width*452-42)/400*d.length))};
+ select(Math.max(0,d.findIndex(c=>c[5]||c[6]==='length')))
+ })
+}
+
+const refs=[
+[0,[
+["agent/filo-agent/src/agent/actor.rs:58","Actor / run_turn · 信箱、管理指令和会话所有权"],
+["agent/filo-agent/src/agent/model_loop.rs:43","ModelLoop · 工具、模型和压缩状态"],
+["agent/filo-protocol/src/rpc.rs","协议消息边界与请求标识"],
+["docs/design/rust-agent.md:30","设计说明 · 进程与并发模型"]
+],[
+["pi-coding-agent/dist/core/sdk.js:69","createAgentSession · SDK 组装入口"],
+["pi-coding-agent/dist/core/agent-session.js","AgentSession · 会话与运行的协调"],
+["pi-agent-core/dist/agent.js","Agent · 状态、订阅与队列"],
+["pi-coding-agent/docs/how-pi-works.md","包内的分层说明"]
+]],
+[1,[
+["agent/filo-agent/src/agent/model_loop.rs:354","run · 模型请求与工具循环"],
+["agent/filo-agent/src/agent/queue.rs:25","排队输入及中止时的处理边界"],
+["docs/design/agent-protocol.md:161","turn/start · steer / followUp / turn/settled"]
+],[
+["pi-agent-core/dist/agent-loop.js:84","runLoop · 内外循环与 turn_end"],
+["pi-coding-agent/dist/core/agent-session.js:748","agent_settled · 上层收尾"],
+["pi-coding-agent/docs/rpc.md","RPC 命令响应与事件"]
+]],
+[5,[
+["agent/filo-agent/src/agent/model_loop.rs:291","append_input · 隐藏片段、技能目录和工具声明"],
+["agent/filo-agent/src/agent/conversation.rs:427","prompts · 冻结的系统提示与追加更新"],
+["agent/filo-agent/src/agent/skills.rs:72","技能目录与窗口预算"],
+["agent/filo-agent/src/agent/model_loop.rs:471","提示、历史与请求覆盖的合并"]
+],[
+["pi-coding-agent/dist/core/agent-session.js:1552","_prepareRun · 提示选项和工具变更"],
+["pi-coding-agent/dist/core/sdk.js:277","transformContext · 扩展处理"],
+["pi-agent-core/dist/agent-loop.js:265","streamAssistantResponse · 输入变换与模型调用"],
+["pi-coding-agent/dist/core/messages.js:83","convertToLlm · 消息角色转换与排除规则"]
+]],
+[3,[
+["agent/filo-agent/src/agent/compaction.rs:52","Budget · 软线、硬线、保留、校准与再次触发"],
+["agent/filo-agent/src/agent/compaction.rs:230","at_boundary / finish · 检查点提交"],
+["agent/filo-agent/src/agent/compaction.rs:300","prepare · 剪裁收益、后台摘要与临时切点"],
+["agent/filo-agent/src/agent/compaction/retention.rs:468","valid_body · 摘要结构校验、证据与原话保留"]
+],[
+["pi-coding-agent/dist/core/agent-session.js:482","_compactBeforeNextAssistantResponse · 请求间检查"],
+["pi-coding-agent/dist/core/compaction/compaction.js:53","DEFAULT_COMPACTION_SETTINGS · 固定预留与近期目标"],
+["pi-coding-agent/dist/core/compaction/compaction.js:337","findCutPoint · 切分规则与 split turn"],
+["pi-coding-agent/dist/core/compaction/compaction.js:453","getSummarizationFailure · 长度截断与失败语义"]
+]],
+[4,[
+["agent/filo-session/src/projection.rs:13","project_with_ids · 活动历史、检查点、context_edit"],
+["agent/filo-agent/src/agent/conversation.rs:297","恢复系统提示和模型输入消息"],
+["docs/design/rust-agent.md:177","JSONL v3、分支与会话操作"]
+],[
+["pi-coding-agent/dist/core/session-manager.js:259","buildSessionProjection · 叶节点和活动投影"],
+["pi-coding-agent/dist/core/session-manager.js:1186","branch / createBranchedSession · 移动与复制"],
+["pi-coding-agent/docs/session-format.md","JSONL 会话格式"]
+]],
+[2,[
+["agent/filo-agent/src/agent/model_loop.rs:646","run_tools · 工具批次处理"],
+["agent/filo-agent/src/agent/tools/mod.rs:345","can_batch · 可合并的内置和宿主工具"],
+["agent/filo-agent/src/agent/tools/permission.rs","引擎侧工具许可与请求处理"],
+["core/permissions.js:48","边界外 · 文件锁、并发和命令名额"],
+["core/dispatch.js:133","边界外 · 工具集与脚本选择"]
+],[
+["pi-agent-core/dist/agent-loop.js:374","executeToolCalls · 调度、准备和钩子"],
+["pi-coding-agent/dist/core/tools/file-mutation-queue.js","同路径文件变更串行化"],
+["pi-coding-agent/docs/security.md","项目资源信任与工具执行范围"],
+["pi-coding-agent/docs/mcp.md","MCP 传输与配置"],
+["pi-coding-agent/docs/codemode.md","脚本与嵌套工具"]
+]],
+[9,[
+["agent/filo-agent/src/agent/dedup.rs:144","Index::observe · 命中条件、强制全文与失效"],
+["agent/filo-agent/src/agent/tools/reuse.rs:191","history · 查找已知工具结果"],
+["agent/filo-agent/src/agent/tools/feedback.rs:108","observe / stall · 循环识别与每 8 轮提醒"],
+["agent/filo-agent/src/agent/tools/ptc.rs:25","MAX_CALLS · 脚本子调用上限"]
+],[
+["pi-coding-agent/dist/core/tools/read.js","read · 文件范围与输出处理"],
+["pi-coding-agent/dist/core/session-manager.js:987","appendContextEdit · 可见内容编辑"],
+["pi-coding-agent/docs/extensions.md","tool_call / tool_result / turn_end 等扩展入口"]
+]],
+[6,[
+["agent/filo-llm/src/request.rs","统一请求及端点转换"],
+["agent/filo-llm/src/provider_stream.rs","供应商流适配"],
+["agent/filo-agent/src/agent/model_loop.rs:775","retry_delay · 可重试错误与退避"],
+["agent/filo-agent/src/agent/context_recovery.rs","实际超长后的恢复路径"],
+["app/src-tauri/src/model_proxy.rs:418","边界外 · 供应商名额"]
+],[
+["pi-coding-agent/dist/core/model-runtime.js","模型运行时与供应商"],
+["pi-agent-core/dist/stream-fn.js","底层流函数与 pi-ai"],
+["pi-coding-agent/dist/core/agent-session.js:2496","_checkCompaction · 超长恢复"],
+["pi-coding-agent/dist/core/agent-session.js:3149","_isRetryableError · 重试设置与事件"]
+]],
+[7,[
+["docs/learning/r4-pair-1216.md","两套引擎共用的 R4 成绩、限制、判分与费用"],
+["docs/learning/r4-pair-1216.json","脱敏记录 · 用量、请求类型、工具动作和步骤编号"]
+],[
+["agent/tools/check_r4_pair.mjs","两组数据共用的离线复核与步骤聚合脚本"],
+["docs/learning/full-eval-plan.md","评测方案 · 第 6 节规定结论范围"]
+]]];
+const zRefs={"0": [["apps/zcode-cli/packages/core/src/runtime/agent-runtime.ts:169", "AgentRuntime · 会话、工具与外部接口"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn.ts:109", "executeTurn 入口，executeTurnCommand 驱动实际回合"], ["apps/zcode-cli/packages/core/src/subagent/context-builder.ts:28", "SubagentContextBuilder · 子 Agent 的上下文构建"]], "1": [["apps/zcode-cli/packages/core/src/runtime/methods/turn-loop.ts:68", "runRegularTurnLoop · 常规模型步骤顺序"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-model-step.ts:113", "runModelBackedTurnStep · 执行一次模型请求"], ["apps/zcode-cli/packages/core/src/runtime/methods/steering.ts:71", "steerTurn 与 enqueueDeferredInput · 插话与延期"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-guide-drain.ts:10", "合法边界消费等待中的引导"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-stop.ts:169", "finishModelStepWithoutToolCalls · 无新工具时如何收尾"]], "5": [["apps/zcode-cli/packages/core/src/context/builder.ts:39", "ContextBuilder · 系统上下文"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-loop.ts:130", "输入附件先于压缩，请求公告随后加入"], ["apps/zcode-cli/packages/core/src/runtime/helpers/runtime-provider-request-messages.ts:89", "运行时到供应商的输入适配"], ["apps/zcode-cli/packages/core/src/runtime/helpers/provider-request-messages.ts:65", "投影、角色兼容、提醒与附件"]], "3": [["apps/zcode-cli/packages/core/src/compact/policy.ts:6", "输出预留、缓冲、完整压缩阈值和失败保护"], ["apps/zcode-cli/packages/core/src/runtime/methods/model-token-limits.ts:23", "模型级窗口和正常请求的输出上限"], ["apps/zcode-cli/packages/core/src/runtime/methods/microcompact.ts:93", "局部清理需显式启用"], ["apps/zcode-cli/packages/core/src/compact/microcompact.ts:77", "局部清理候选线、近期组与节省量"], ["apps/zcode-cli/packages/core/src/runtime/helpers/compact-selection.ts:31", "按助手轮次分组、保留最近组"], ["apps/zcode-cli/packages/core/src/runtime/methods/compact.ts:179", "autoCompactIfNeeded · 供应商使用量和判断"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-loop-state.ts:197", "evaluateRapidRefill · 快速回填保护"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-loop.ts:188", "快速回填阻断后抛出错误"], ["apps/zcode-cli/packages/core/src/compact/prompt.ts:53", "九个交接主题和摘要正文提取"], ["apps/zcode-cli/packages/core/src/runtime/methods/compact-active.ts:286", "摘要请求与主循环共享候选工具目录"]], "4": [["apps/zcode-cli/packages/bootstrap/src/app/session-store.ts:100", "默认启动路径打开 SqliteSessionStore"], ["apps/zcode-cli/packages/core/src/agent/session-history-hydrator.ts", "按会话历史恢复运行时条目"], ["apps/zcode-cli/packages/core/src/agent/read-file-state-hydrator.ts:33", "恢复可复用的文件读取状态"], ["apps/zcode-cli/packages/core/src/runtime/methods/session-fork.ts:114", "创建独立会话与按消息派生"], ["apps/zcode-cli/packages/core/src/runtime/methods/compact-persistence.ts:288", "persistCompactSummary · 写入压缩结果"]], "2": [["apps/zcode-cli/packages/core/src/tool/scheduler.ts:50", "ToolScheduler · 依赖与并行分组"], ["apps/zcode-cli/packages/core/src/tool/executor/batch-runner.ts:61", "组内并发与组间顺序"], ["apps/zcode-cli/packages/core/src/runtime/methods/streaming-tool-coordinator.ts:399", "shouldExecuteToolDuringStream · 允许提前执行的条件"], ["apps/zcode-cli/packages/core/src/tool/executor/permission-flow.ts:132", "resolveToolPermission · 权限处理"], ["apps/zcode-cli/packages/core/src/tool/executor/approval-gate.ts:36", "resolveToolApproval · 审批判断"], ["apps/zcode-cli/packages/core/src/repl/node-repl-session.ts", "Node REPL 会话和执行接口"]], "9": [["apps/zcode-cli/packages/core/src/tool/handlers/read.ts:211", "相同完整读取视图与文件状态判断"], ["apps/zcode-cli/packages/core/src/runtime/helpers/model-anomaly.ts:112", "重复调用与结果的窗口检查"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-tool-warnings.ts:92", "已结算工具结果和提醒的注入"], ["apps/zcode-cli/packages/core/src/runtime/helpers/repetition-loop.ts:6", "单次响应的异常压缩比与重复调用检测"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-repetition-guard.ts:36", "单个模型步骤的重发预算"], ["apps/zcode-cli/packages/contracts/src/config/index.ts:342", "并发上限与 modelAnomalyGuard 默认配置"]], "6": [["apps/zcode-cli/packages/core/src/runtime/methods/turn-execution-fallback.ts:76", "候选模型选择与切换"], ["apps/zcode-cli/packages/core/src/runtime/methods/streaming-recovery.ts:14", "模型流恢复上限与适用范围"], ["apps/zcode-cli/packages/core/src/runtime/methods/turn-model-step.ts:959", "超长恢复与快速回填"], ["apps/zcode-cli/packages/core/src/runtime/methods/streaming-tool-coordinator.ts:105", "工具配对和恢复时的结算要求"]]};
+for(const ref of refs)if(zRefs[ref[0]])ref.push(zRefs[ref[0]]);
+let query="";
+function sources(){
+ view.innerHTML=`<div class="finder">${icon('search')}<input id="find" type="search" aria-label="搜索源码" placeholder="搜索模块、文件或符号，例如 compaction、工具、runLoop"><span id="amount" class="small" style="white-space:nowrap"></span></div><div id="index"></div>`+
+ note('源码对照日期为 2026-12-17。Filo 以工作区为根，pi 1.7.0 以 @earendil-works 下的包为根。ZCode 以所给 ZCode-main 为根，仓库 package.json 为 4.2.0，apps/zcode-cli 工作区为 0.18.4。引用行号对应本地快照。为便于离线分享，页面保留定位信息，不依赖源码文件或外部服务。');
+ $('#find').value=query;$('#find').oninput=e=>{query=e.target.value;filterSources()};filterSources()
+}
+function filterSources(){const q=query.trim().toLowerCase();let count=0;
+ $('#index').innerHTML=refs.map(([id,...pair])=>{
+ const filtered=pair.map((group,i)=>group.filter(it=>(chapters[id][1]+' '+(id===7?'filo pi':engines[i])+' '+it.join(' ')).toLowerCase().includes(q)));
+ const n=filtered.reduce((a,b)=>a+b.length,0);if(!n)return '';count+=n;
+ return sub(chapters[id][1],'',link(id,'查看章节'))+(id===7?twins:trio)(i=>(id===7?'<b>'+(i?'离线复核':'实测记录')+'</b>':flag(i,true))+(filtered[i].map(([path,t])=>`<div class="file"><code>${path}</code><p>${t}</p></div>`).join('')||'<p>本侧无匹配条目</p>'),'')
+ }).join("")||'<div class="note">没有找到对应条目。可按文件名、章节或函数名搜索。</div>';$('#amount').textContent=count+' 处'
+}
+
+function render(){
+ pause();
+ chapter=Math.max(0,chapters.findIndex(c=>c[0]===location.hash.slice(1)));
+ const n=order.indexOf(chapter);const [k,t,ic,desc]=chapters[chapter];
+ all('.sideitem').forEach((e,i)=>i===n?e.setAttribute('aria-current','page'):e.removeAttribute('aria-current'));
+ $('#title').textContent=t;$('#desc').textContent=desc;$('#current').textContent=t;$('#group').textContent=group(chapter);
+ $('#counter').textContent=nn(n+1)+' / 10';
+ document.title=t+' · Filo × pi × ZCode 架构图解';
+ $('#tail').innerHTML=`${chapter?'<a class="link" href="#'+chapters[order[n-1]][0]+'">'+icon('left')+chapters[order[n-1]][1]+'</a>':'<span class="small">Filo · pi 1.7.0 · ZCode 4.2.0</span>'}${link(order[(n+1)%10],(chapter===8?'返回':'下一章 · ')+chapters[order[(n+1)%10]][1])}`;
+ ({overview,turn,tool,context,history:historyPage,assembly,feedback,model,replay,sources})[k]();window.scrollTo(0,0)
+}
+window.addEventListener("hashchange",render);render();
+</script></body></html>

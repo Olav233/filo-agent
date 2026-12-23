@@ -449,6 +449,24 @@ async fn set_role(
         .unwrap();
 }
 
+// Delivered reports are appended to the hub without starting another model turn.
+async fn assert_hub_report(core: &Arc<CoreProcess>, requirement: &Value) {
+    let view = project_rpc(
+        Arc::clone(core),
+        "ui/thread/open",
+        json!({"threadId":"hub"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(view["status"], "done");
+    let item = view["items"].as_array().unwrap().last().unwrap();
+    assert_eq!(item["kind"], "user");
+    let text = item["input"][0]["text"].as_str().unwrap();
+    let id = requirement["id"].as_str().unwrap();
+    assert!(text.starts_with(&format!("项目回报 {id}\n")));
+    assert!(text.contains(requirement["summary"].as_str().unwrap()));
+}
+
 async fn dispatch_project(core: &Arc<CoreProcess>, project: &str) -> Value {
     send_turn(core, "hub", &format!("Dispatch {project}.")).await;
     let state = wait_for(core, "ui/subscribe", json!({}), |state| {
@@ -487,7 +505,7 @@ async fn dispatch_project(core: &Arc<CoreProcess>, project: &str) -> Value {
         .find(|item| item["id"] == row["id"])
         .unwrap();
     assert_eq!(result["status"], "done");
-    reply(core, "hub").await;
+    assert_hub_report(core, result).await;
     result.clone()
 }
 
@@ -669,6 +687,11 @@ async fn role_models_route_hub_lead_and_workers_with_project_overrides() -> io::
     )
     .await;
     set_role(&settings, &core, ModelRole::Worker, None, None, None).await;
+    // The default worker is the first on the list, so following the session takes an empty one.
+    settings
+        .save_worker_models(None, Some(vec![]), Arc::clone(&core))
+        .await
+        .unwrap();
     let inherited = dispatch_project(&core, "alpha").await;
     assert_eq!(
         inherited["workers"][0]["summary"],
@@ -739,6 +762,26 @@ async fn role_models_route_hub_lead_and_workers_with_project_overrides() -> io::
         .await
         .unwrap();
     set_role(&settings, &core, ModelRole::Hub, None, None, None).await;
+    // The running core accepts the list the host saves, for every project and for one.
+    let listed = |id: &str| -> Vec<WorkerModel> {
+        serde_json::from_value(json!([{"model":{"provider":"primary","id":id},
+            "thinking":"high","tags":["testing"],"note":"改论文正文"}]))
+        .unwrap()
+    };
+    for project in [None, Some("alpha")] {
+        settings
+            .save_worker_models(project, Some(listed("shared")), Arc::clone(&core))
+            .await
+            .unwrap();
+    }
+    for (project, id) in [(Some("missing"), "shared"), (None, "not-offered")] {
+        assert!(
+            settings
+                .save_worker_models(project, Some(listed(id)), Arc::clone(&core))
+                .await
+                .is_err()
+        );
+    }
     core.stop();
     drop(settings);
 
@@ -750,6 +793,13 @@ async fn role_models_route_hub_lead_and_workers_with_project_overrides() -> io::
     );
     assert!(view["modelPreferences"]["projects"]["alpha"]["worker"].is_null());
     assert_eq!(view["modelPreferences"]["lead"]["thinking"], "high");
+    let workers = &view["modelPreferences"]["workers"];
+    assert_eq!(workers[0]["thinking"], "high");
+    assert_eq!(workers[0]["note"], "改论文正文");
+    assert_eq!(
+        view["modelPreferences"]["projects"]["alpha"]["workers"],
+        *workers
+    );
     assert!(view["modelPreferences"]["hub"]["model"].is_null());
     let core = CoreProcess::start(
         CorePaths {
@@ -942,7 +992,7 @@ async fn model_fallback_keeps_tool_results_and_finishes_the_original_turn() -> i
         1
     );
     assert!(!lead_events.iter().any(|method| method == "retry/started"));
-    reply(&core, "hub").await;
+    assert_hub_report(&core, completed).await;
 
     send_turn(&core, "hub", "Exhaust model retries.").await;
     let failed = wait_for(&core, "ui/thread/open", json!({"threadId":"hub"}), |view| {
@@ -1555,6 +1605,7 @@ async fn chatgpt_logout_removes_only_the_selected_profile_and_survives_restart()
     )?;
     let sign_in = |name: &str| SignIn {
         identity: Identity {
+            codex_account: None,
             client_id: format!("fixture-{name}"),
             subject: name.into(),
             email: format!("{name}@example.invalid"),
@@ -1567,6 +1618,7 @@ async fn chatgpt_logout_removes_only_the_selected_profile_and_survives_restart()
         }))
         .unwrap(),
         models: vec![PlanModel {
+            vision: None,
             id: "fixture".into(),
             name: "Fixture".into(),
             context_window: 32000,
@@ -1632,8 +1684,11 @@ async fn chatgpt_logout_upgrade_only_prunes_signed_out_profiles_and_their_prefer
     let data = tempfile::tempdir()?;
     let root = data.path().canonicalize()?;
     let profile = |id: &str, credential_ref: Option<String>| PlanProfile {
+        catalog_source: CatalogSource::Online,
+        route: LoginRoute::Official,
         id: id.into(),
         identity: Identity {
+            codex_account: None,
             client_id: format!("fixture-{id}"),
             subject: id.into(),
             email: format!("{id}@example.invalid"),
@@ -1654,7 +1709,8 @@ async fn chatgpt_logout_upgrade_only_prunes_signed_out_profiles_and_their_prefer
         active_chatgpt: Some(removed.into()),
         model_preferences: serde_json::from_value(json!({
             "hub":{"model":a,"thinking":"high"},"worker":{"model":b},"fallback":a,
-            "projects":{"project":{"lead":a,"worker":b}}
+            "work":{"backend":{"model":a,"thinking":null},"testing":{"model":b,"thinking":null}},
+            "projects":{"project":{"lead":a,"worker":b},"assigned":{"work":{"backend":{"model":a,"thinking":null}}}}
         }))?,
         context_windows: BTreeMap::from([(
             removed.into(),
@@ -1674,8 +1730,195 @@ async fn chatgpt_logout_upgrade_only_prunes_signed_out_profiles_and_their_prefer
     let persisted = fs::read_to_string(&file)?;
     assert!(!persisted.contains(removed));
     let prefs = &view["modelPreferences"];
+    // Saved by the version that assigned types: read as the list, without the removed account.
+    assert_eq!(
+        prefs["workers"],
+        json!([{"model":b,"thinking":null,"tags":["testing"],"note":""}])
+    );
+    assert_eq!(prefs["projects"]["assigned"]["workers"], prefs["workers"]);
     assert_eq!(prefs["hub"]["thinking"], "high");
-    assert_eq!(prefs["worker"]["model"], b);
+    assert!(prefs["worker"].is_null());
     assert_eq!(prefs["projects"]["project"]["worker"], b);
     Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn codex_catalog_falls_back_persists_and_refreshes_the_running_core() -> io::Result<()> {
+    let (Some(core_binary), Some(agent_binary)) = (
+        std::env::var_os("FILO_TEST_CORE"),
+        std::env::var_os("FILO_TEST_AGENT"),
+    ) else {
+        return Ok(());
+    };
+    // Run with a dedicated, process-local credential directory.
+    const CHILD: &str = "FILO_TEST_CODEX_CATALOG";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe()?)
+            .arg("--exact")
+            .arg(std::thread::current().name().unwrap())
+            .env(CHILD, "1")
+            .output()?;
+        let result = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && result.contains("1 passed"),
+            "{result}"
+        );
+        return Ok(());
+    }
+    let fixture = tempfile::tempdir()?;
+    let root = fixture.path().canonicalize()?;
+    crate::local_credentials::initialize(&root)?;
+    let hub = directory(&root.join("hub"))?;
+    let settings = PreviewSettings::open(&root, hub.clone()).await?;
+    let core = CoreProcess::start(
+        CorePaths {
+            core: core_binary.into(),
+            agent: agent_binary.into(),
+            core_data: root.join("core"),
+            sessions: root.join("sessions"),
+            providers: None,
+            runtime: None,
+            tools: None,
+        },
+        Arc::new(|_| {}),
+    )?;
+    use crate::chatgpt_auth::tests::offline_codex_sign_in;
+    let initial = settings
+        .save_chatgpt(offline_codex_sign_in("one"), core.clone())
+        .await
+        .unwrap();
+    let id = initial["signedInAccountId"].as_str().unwrap();
+    let first = &initial["chatGpt"]["accounts"][0];
+    assert_eq!(first["catalogSource"], "builtin");
+    assert!(
+        first["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "gpt-6.3-astra")
+    );
+    let mock = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/models", mock.local_addr()?);
+    let server = tokio::spawn(async move {
+        for body in [
+            json!({"models":[{"slug":"catalog-only","visibility":"list","context_window":321000,
+                "input_modalities":["text","image"],
+                "supported_reasoning_levels":[{"effort":"low"},{"effort":"xhigh"}]}]}),
+            json!({"models":[]}),
+        ] {
+            let (stream, _) = mock.accept().await.unwrap();
+            let handler = service_fn(move |r: Request<Incoming>| {
+                assert_eq!(r.headers()["chatgpt-account-id"], "one");
+                let reply = body.to_string();
+                async move { Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(reply)))) }
+            });
+            http1::Builder::new()
+                .keep_alive(false)
+                .serve_connection(TokioIo::new(stream), handler)
+                .await
+                .unwrap();
+        }
+    });
+    {
+        let mut active = settings.active.lock().await;
+        let profile = &active.settings.chatgpt_accounts[0];
+        let mut session = PlanSession::load(
+            settings.chatgpt_auth.client.clone(),
+            profile.identity.clone(),
+            profile.credential_ref.clone().unwrap(),
+        )
+        .unwrap();
+        Arc::get_mut(&mut session).unwrap().test_catalog = Some(url);
+        active.plan_sessions.insert(id.to_owned(), session);
+    }
+    let mut notified = false;
+    settings
+        .refresh_saved_chatgpt(core.clone(), || notified = true)
+        .await;
+    assert!(notified);
+    let online = settings.view().await;
+    let account = &online["chatGpt"]["accounts"][0];
+    assert_eq!(account["catalogSource"], "online");
+    assert_eq!(account["models"].as_array().unwrap().len(), 1);
+    assert_eq!(account["hubModel"], "catalog-only");
+    assert_eq!(account["models"][0]["vision"], true);
+    let catalog = project_rpc(core.clone(), "ui/model/list", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(catalog[0]["id"], "catalog-only");
+    assert_eq!(catalog[0]["contextWindow"], 321000);
+    assert!(
+        catalog[0]["thinkingLevels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|level| level == "xhigh")
+    );
+    assert!(settings.refresh_chatgpt(id, core.clone()).await.is_err());
+    assert_eq!(
+        settings.view().await["chatGpt"]["accounts"][0]["catalogSource"],
+        "cached"
+    );
+    assert_eq!(
+        catalog,
+        project_rpc(core.clone(), "ui/model/list", json!({}))
+            .await
+            .unwrap()
+    );
+    server.await.unwrap();
+    let reopened = PreviewSettings::open(&root, hub.clone()).await?;
+    let restored = reopened.view().await;
+    assert_eq!(
+        restored["chatGpt"]["accounts"][0]["catalogSource"],
+        "cached"
+    );
+    assert_eq!(
+        restored["chatGpt"]["accounts"][0]["models"],
+        account["models"]
+    );
+    let reauthed = reopened
+        .save_chatgpt(offline_codex_sign_in("one"), core.clone())
+        .await
+        .unwrap();
+    assert_eq!(reauthed["signedInAccountId"], id);
+    assert_eq!(
+        reauthed["chatGpt"]["accounts"][0]["models"],
+        account["models"]
+    );
+    let other = reopened
+        .save_chatgpt(offline_codex_sign_in("two"), core.clone())
+        .await
+        .unwrap();
+    assert_ne!(other["signedInAccountId"], id);
+    assert_eq!(other["chatGpt"]["accounts"][1]["catalogSource"], "builtin");
+    assert_eq!(other["chatGpt"]["accounts"][1]["models"], first["models"]);
+    core.stop();
+    Ok(())
+}
+
+#[test]
+fn codex_legacy_static_catalog_upgrades_without_forcing_a_model_switch() {
+    let identity = crate::chatgpt_auth::tests::offline_codex_sign_in("legacy").identity;
+    let mut profile: PlanProfile = serde_json::from_value(json!({
+        "id":"chatgpt-upgrade","identity":identity,"route":"codex",
+        "roles":{"hubModel":"gpt-6.2-astra","leadModel":"gpt-6.2-sol","workerModel":"gpt-6.2-sol"},
+        "models":[{"id":"gpt-6.2-astra","name":"GPT-6.2 Astra","contextWindow":272000}]
+    }))
+    .unwrap();
+    profile.restore_catalog();
+    assert_eq!(profile.catalog_source, CatalogSource::Builtin);
+    assert_eq!(
+        profile.roles.values(),
+        ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.2-sol"]
+    );
+    let astra = profile
+        .models
+        .iter()
+        .find(|m| m.id == "gpt-6.3-astra")
+        .unwrap();
+    assert_eq!(astra.context_window, 272000);
+    assert_eq!(
+        astra.reasoning_levels,
+        ["low", "medium", "high", "xhigh", "max"]
+    );
 }

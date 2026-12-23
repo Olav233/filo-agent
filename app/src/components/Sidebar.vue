@@ -1,22 +1,30 @@
 <script setup>
 import { shortcut, windows } from "../lib/platform.js";
 import { locale, tr } from "../lib/i18n.js";
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import Icon from "./Icon.vue";
 import SessionItem from "./SessionItem.vue";
 import MenuButton from "./MenuButton.vue";
 import ModeSwitch from "./ModeSwitch.vue";
+import { vSegment } from "../lib/segment.js";
 import { slideIn } from "../lib/motion.js";
+import { dayGroups } from "../lib/dayGroups.js";
 import { state, isChat, activeProjects, projectArchived, sessionArchived, changeArchive, deleteArchived, agentBusy, changingSession, navigationBusy, openFolder, openSession, newSession, newSessionForMode, toast, refreshSessions, addProjectFolder } from "../lib/store.js";
 import { listSessions, searchSessions } from "../lib/pi.js";
 import { agentSession, attentionByProject, dispatch, dispatchedAt, hubSummary, isActiveRequirement, requirementOf, sameSessionFile } from "../lib/dispatch.js";
-import { core, coreActiveThread, coreAddProject, coreApplyProjects, coreToast, coreArchiveProject, coreArchiveSession, coreCompacting, coreDeleteArchived, coreDesktop, coreOpenThread, coreProjectArchived, coreSearchSidebar, coreSessionActivity, coreSidebarThreads, coreVisibleThreads, hasCoreBridge, coreNewAct, coreNewForMode, coreNewHub, coreSelectThread } from "../lib/coreDesktop.js";
+import { core, coreActiveThread, coreRequirementHubId, coreAddProject, coreApplyProjects, coreToast, coreArchiveProject, coreArchiveSession, coreCompacting, coreDeleteArchived, coreDesktop, coreOpenThread, coreProjectArchived, coreSearchSidebar, coreSessionActivity, coreSidebarThreads, coreVisibleThreads, hasCoreBridge, coreNewAct, coreNewForMode, coreSelectThread } from "../lib/coreDesktop.js";
 
 const emit = defineEmits(["settings", "toggle", "compose"]);
 const input = ref(null);
+const searchButton = ref(null);
+const searchOpen = ref(false);
 const query = ref("");
 const archiveOpen = ref(false);
+const searchLabel = computed(() => {
+  if (archiveOpen.value) return tr('搜索归档');
+  return (coreDesktop ? core.mode === 'chat' : isChat.value) ? tr('搜索对话') : tr('搜索会话');
+});
 const coreRoleMode = thread => (thread?.role || "chat") === "chat" ? "chat" : "act";
 const pending = computed(() => coreDesktop ? core.sessionBusy.size > 0 : navigationBusy.value || state.updatingArchive);
 const matchesArchive = text => text.toLowerCase().includes(term.value.toLowerCase());
@@ -34,12 +42,7 @@ watch(() => coreDesktop ? core.mode : state.mode, mode => slideIn([modeList.valu
 // Chat mode lists conversations by recency instead of by project.
 const chatGroups = computed(() => {
   if (!isChat.value) return [];
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const day = 86400000, today = start.getTime();
-  const bounds = [[tr('今天'), today], [tr('昨天'), today - day], [tr('7 天内'), today - 7 * day], [tr('30 天内'), today - 30 * day], [tr('更早'), -Infinity]];
-  const groups = bounds.map(([label]) => ({ label, rows: [] }));
-  for (const s of rowsFor(state.chatDir)) groups[bounds.findIndex(([, t]) => s.modified >= t)].rows.push(s);
-  return groups.filter(g => g.rows.length);
+  return dayGroups(rowsFor(state.chatDir), row => row.modified, tr);
 });
 const clock = ms => new Date(ms).toLocaleTimeString(locale.value, { hour: "2-digit", minute: "2-digit" });
 const term = computed(() => query.value.trim());
@@ -52,28 +55,26 @@ const coreArchivedRows = computed(() => core.threads
   .filter(thread => thread.archived && coreRoleMode(thread) === core.mode && coreMatches(`${thread.name || ""} ${thread.cwd || ""}`))
   .map(coreSession));
 const coreChatRows = computed(() => coreSidebarThreads.value.filter(t => (t.role || "chat") === "chat").map(coreSession));
-const coreChatGroups = computed(() => {
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const day = 86400000, today = start.getTime();
-  const bounds = [[tr('今天'), today], [tr('昨天'), today - day], [tr('7 天内'), today - 7 * day], [tr('30 天内'), today - 30 * day], [tr('更早'), -Infinity]];
-  const groups = bounds.map(([label]) => ({ label, rows:[] }));
-  const rows = [...coreChatRows.value].sort((a, b) => Number(Boolean(b.local)) - Number(Boolean(a.local)) || (b.modified || 0) - (a.modified || 0));
-  for (const thread of rows) {
-    const index = thread.local ? 0 : Number.isFinite(thread.modified) ? bounds.findIndex(([, time]) => thread.modified >= time) : bounds.length - 1;
-    groups[index < 0 ? bounds.length - 1 : index].rows.push(thread);
-  }
-  return groups.filter(group => group.rows.length);
-});
-function coreChatMeta(thread, label) {
+const coreChatGroups = computed(() => dayGroups(
+  [...coreChatRows.value].sort((a, b) => Number(Boolean(b.local)) - Number(Boolean(a.local)) || (b.modified || 0) - (a.modified || 0)),
+  thread => thread.local ? Infinity : thread.modified, tr));
+function coreDayMeta(thread, group) {
   if (thread.local) return coreMeta(thread);
   if (!Number.isFinite(thread.modified)) return "";
-  return label === tr('今天') || label === tr('昨天') ? clock(thread.modified) : ago(thread.modified);
+  return group.recent ? clock(thread.modified) : ago(thread.modified);
 }
 const pinnedTime = thread => coreSessionActivity.value.get(thread.threadId)?.at || 0;
 const byActivity = (a, b) => pinnedTime(b) - pinnedTime(a) ||
   Number(!!b.local) - Number(!!a.local) || (b.modified || 0) - (a.modified || 0);
 const coreHubRows = computed(() => coreSidebarThreads.value.filter(t => t.role === "hub").sort(byActivity).map(coreSession));
+// A hub whose work still runs or waits for the user belongs to today, whenever it was last used.
+const coreHubGroups = computed(() => dayGroups(coreHubRows.value, thread => {
+  const activity = coreSessionActivity.value.get(thread.threadId);
+  return thread.local || activity?.active || activity?.waiting ? Infinity : thread.modified;
+}, tr));
 const coreActiveHub = computed(() => coreVisibleThreads.value.find(t => t.threadId === core.selectedId)?.role === "hub");
+const requirementHost = ref(null);
+const showRequirements = computed(() => !!coreRequirementHubId.value && core.currentProjectsOnly);
 const coreProjectGroups = computed(() => {
   // Only a registered project can be archived as a group; a group the requirements or the
   // leftover threads form on their own carries no archive entry.
@@ -208,16 +209,57 @@ function coreChanged() { if (term.value) searchVersion.value++; }
 // nothing.
 let corePick = 0, coreAlive = true;
 onBeforeUnmount(() => { coreAlive = false; });
-function coreOpen(thread) { corePick++; coreSelectThread(thread.threadId); }
+function coreOpen(thread) {
+  const pick = ++corePick;
+  coreSelectThread(thread.threadId);
+  // A deliberate hub selection includes clicking the same row again after a manual switch.
+  if (thread.role === "hub" && core.selectedId === thread.threadId) core.currentProjectsOnly = true;
+  return pick;
+}
 function enterComposer(opened, group) {
   if (!opened) return emit("settings", core.settings.modelReady ? "workspace" : "models");
-  if (group === "core:hub") expanded.add(group);
-  else if (group && collapsedProjects.has(group)) setProjectExpanded(group, true);
+  if (group && collapsedProjects.has(group)) setProjectExpanded(group, true);
   emit("compose");
 }
-function coreCreateHub() { enterComposer(coreNewHub(), "core:hub"); }
-function coreCreatePrimary() { enterComposer(coreNewForMode(), core.mode === "act" ? "core:hub" : null); }
+function coreCreatePrimary() { enterComposer(coreNewForMode()); }
 function coreCreateAct(group) { enterComposer(coreNewAct(group), group.key); }
+// How the conversations and the list below them share the height: drag the line between them, arrow
+// keys on it, double-click to reset. A share, so it holds when the window changes size.
+const HUB_MIN = 15, HUB_MAX = 80, HUB_DEFAULT = 47;
+const hubShare = ref((() => {
+  try { const share = Number(localStorage.getItem("sidebarHubShare")); return share >= HUB_MIN && share <= HUB_MAX ? share : HUB_DEFAULT; }
+  catch { return HUB_DEFAULT; }
+})());
+function setHubShare(share, save = true) {
+  hubShare.value = share == null ? HUB_DEFAULT : Math.round(Math.min(HUB_MAX, Math.max(HUB_MIN, share)) * 10) / 10;
+  if (!save) return;
+  try { share == null ? localStorage.removeItem("sidebarHubShare") : localStorage.setItem("sidebarHubShare", hubShare.value); } catch {}
+}
+function startSplitDrag(e) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const handle = e.currentTarget, box = modeList.value.getBoundingClientRect(), from = hubShare.value;
+  handle.setPointerCapture(e.pointerId);
+  const move = ev => setHubShare(from + (ev.clientY - e.clientY) / box.height * 100, false);
+  const end = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", end);
+    handle.removeEventListener("pointercancel", end);
+    if (hubShare.value !== from) setHubShare(hubShare.value);
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+}
+function splitKey(e) {
+  const step = e.shiftKey ? 15 : 5;
+  if (e.key === "ArrowUp") setHubShare(hubShare.value - step);
+  else if (e.key === "ArrowDown") setHubShare(hubShare.value + step);
+  else if (e.key === "Home") setHubShare(HUB_MIN);
+  else if (e.key === "End") setHubShare(HUB_MAX);
+  else return;
+  e.preventDefault();
+}
 function coreToggle(key) { expanded.has(key) ? expanded.delete(key) : expanded.add(key); }
 const results = ref([]);
 const coreHits = ref([]);
@@ -381,6 +423,23 @@ watch(() => dispatch.busySessions.length, () => {
   }
 });
 function toggleWorkers(path) { openWorkers.has(path) ? openWorkers.delete(path) : openWorkers.add(path); }
+// Whatever opens a conversation (a project report link, a requirement card, a search hit), its row
+// shows and stays in view: the project opens, a worker's lead lists its workers. The hub list keeps
+// the state the user left it in.
+if (coreDesktop) watch([() => core.selectedId, activeProjectKey, showRequirements, () => !!term.value, archiveOpen], ([threadId, key]) => {
+  const thread = coreActiveThread.value;
+  if (!thread || term.value || archiveOpen.value) return;
+  if (thread.role !== "hub" && !showRequirements.value && key && collapsedProjects.has(key)) setProjectExpanded(key, true);
+  if (thread.role === "worker") {
+    const node = coreProjectGroups.value.flatMap(group => group.nodes)
+      .find(entry => entry.workers.some(worker => worker.threadId === threadId));
+    if (node) openWorkers.add(node.lead.threadId);
+  }
+  nextTick(() => {
+    const selector = showRequirements.value ? ".hub-group .item.on, .source-hub .item" : ".sessions .item.on";
+    modeList.value?.querySelector(selector)?.scrollIntoView({ block: "nearest" });
+  });
+}, { immediate: true });
 
 async function toggleProject(path) {
   if (expanded.has(path)) { expanded.delete(path); return; }
@@ -405,7 +464,10 @@ async function loadProject(path) {
 watch(() => state.archive, () => {
   for (const path of expanded) if (path !== state.cwd && !projectArchived(path)) loadProject(path);
 });
-function toggleArchive() { query.value = ""; archiveOpen.value = !archiveOpen.value; }
+function toggleArchive() {
+  closeSearch();
+  archiveOpen.value = !archiveOpen.value;
+}
 // Deleting asks twice: the first click arms the button for a few seconds.
 const confirming = ref(""); // "all" or the item's path
 let disarm = null;
@@ -485,31 +547,44 @@ async function pickFolder() {
 async function selectResult(s) {
   if (changingSession.value) return;
   await openSession(s);
-  if (state.sessionFile === s.path && !state.exited) query.value = "";
+  if (state.sessionFile === s.path && !state.exited) closeSearch();
 }
 async function selectCoreResult(thread) {
   const id = thread?.threadId;
   if (!id) return;
-  const pick = ++corePick;
   const asked = query.value;
   const mode = core.mode;
   // The results go away once the conversation is really open, as they do after pi opens a hit. A
   // failed open keeps them, and the same real thread may be asked for again.
-  try {
-    coreSelectThread(id);
-    if (core.selectedId !== id) return;
-    await coreOpenThread(id);
-  } catch { return; }
+  const pick = coreOpen(thread);
+  if (core.selectedId !== id) return;
+  try { await coreOpenThread(id); }
+  catch { return; }
   if (!coreAlive || pick !== corePick) return;
   if (core.selectedId !== id || archiveOpen.value || core.mode !== mode || query.value !== asked) return;
-  query.value = "";
+  closeSearch();
 }
 function sessionChanged(s) {
   if (s.cwd !== state.cwd && expanded.has(s.cwd)) loadProject(s.cwd);
   if (term.value) searchVersion.value++;
 }
-function focusSearch() { archiveOpen.value = false; input.value?.focus(); input.value?.select(); }
-defineExpose({ focusSearch, pickFolder, showArchive: () => { query.value = ""; archiveOpen.value = true; } });
+async function focusSearch() {
+  searchOpen.value = true;
+  await nextTick();
+  input.value?.focus();
+  input.value?.select();
+}
+function closeSearch() {
+  query.value = "";
+  searchOpen.value = false;
+}
+function escapeSearch(event) {
+  if (event.isComposing) return;
+  event.preventDefault();
+  closeSearch();
+  searchButton.value?.focus();
+}
+defineExpose({ focusSearch, pickFolder, requirementHost, showArchive: () => { closeSearch(); archiveOpen.value = true; } });
 
 function ago(ms) {
   const s = (Date.now() - ms) / 1000;
@@ -530,13 +605,17 @@ function ago(ms) {
       <span class="grow" :data-tauri-drag-region="windows ? undefined : ''"></span>
       <ModeSwitch />
     </div>
-    <button class="new" type="button" :disabled="coreDesktop ? !hasCoreBridge : (isChat ? !state.running : !state.hubDir) || agentBusy" :aria-disabled="!coreDesktop && changingSession || undefined" :title="newSessionLabel + shortcut(' (⌘N)')" @click="coreDesktop ? coreCreatePrimary() : newSessionForMode()">
-      <Icon name="plus" :size="17" />{{ newSessionLabel }}
-    </button>
-    <label class="search">
-      <Icon name="search" :size="15" />
-      <input ref="input" v-model="query" type="search" :placeholder="archiveOpen ? tr('搜索归档') : (coreDesktop ? core.mode === 'chat' : isChat) ? tr('搜索对话') : tr('搜索会话')" :aria-label="archiveOpen ? tr('搜索归档') : (coreDesktop ? core.mode === 'chat' : isChat) ? tr('搜索对话') : tr('搜索所有项目的会话')" @keydown.esc.prevent="query = ''" />
-      <kbd v-if="!query">{{ shortcut('⌘ K') }}</kbd>
+    <div class="actions">
+      <button ref="searchButton" class="icon-btn search-toggle" type="button" :aria-label="searchLabel" :title="searchLabel + shortcut(' (⌘K)')"
+        :aria-expanded="searchOpen" @click="searchOpen ? closeSearch() : focusSearch()">
+        <Icon name="search" :size="16" />
+      </button>
+      <button class="new" type="button" :disabled="coreDesktop ? !hasCoreBridge : (isChat ? !state.running : !state.hubDir) || agentBusy" :aria-disabled="!coreDesktop && changingSession || undefined" :title="newSessionLabel + shortcut(' (⌘N)')" @click="closeSearch(); coreDesktop ? coreCreatePrimary() : newSessionForMode()">
+        <Icon name="plus" :size="17" />{{ newSessionLabel }}
+      </button>
+    </div>
+    <label v-if="searchOpen" class="search">
+      <input ref="input" v-model="query" type="search" :placeholder="searchLabel" :aria-label="searchLabel" @keydown.esc.stop="escapeSearch" />
     </label>
 
     <nav v-if="coreDesktop && archiveOpen" class="list" :aria-label="tr('已归档')">
@@ -601,69 +680,11 @@ function ago(ms) {
     <nav v-else-if="coreDesktop && core.mode === 'chat'" ref="modeList" class="list" :aria-label="tr('对话')">
       <template v-for="group in coreChatGroups" :key="group.label">
         <div class="section-title">{{ group.label }}</div>
-        <SessionItem v-for="s in group.rows" :key="s.threadId" :s="s" :meta="coreChatMeta(s, group.label)" @open="coreOpen" @changed="coreChanged" />
+        <SessionItem v-for="s in group.rows" :key="s.threadId" :s="s" :meta="coreDayMeta(s, group)" @open="coreOpen" @changed="coreChanged" />
       </template>
       <div v-if="!coreChatRows.length" class="empty">{{ tr('暂无对话') }}</div>
     </nav>
-    <nav v-else-if="coreDesktop" ref="modeList" class="list" :aria-label="tr('项目与会话')">
-      <div class="project-group hub-group">
-        <div class="project-row">
-          <button class="folder" type="button" :class="{ active: coreActiveHub }" :aria-expanded="expanded.has('core:hub')" :aria-label="tr('中控')" @click="coreToggle('core:hub')">
-            <span class="fname wordmark" aria-hidden="true">filo</span><Icon class="chev" name="chevron" :size="12" />
-          </button>
-          <button class="icon-btn project-new" type="button" :title="tr('新建中控对话')" :aria-label="tr('新建中控对话')" :disabled="!hasCoreBridge" @click="coreCreateHub"><Icon name="plus" :size="13" /></button>
-        </div>
-        <div v-if="expanded.has('core:hub')" class="sessions flat">
-          <SessionItem v-for="s in coreHubRows" :key="s.threadId" :s="s" :meta="coreMeta(s)" @open="coreOpen" @changed="coreChanged" />
-          <div v-if="!coreHubRows.length" class="empty">{{ tr('暂无对话') }}</div>
-        </div>
-      </div>
-      <div class="section-title">{{ tr('项目') }}
-        <span class="section-tools">
-          <MenuButton icon="sort" :label="tr('项目排序')" :items="sortItems" />
-          <button class="icon-btn open-folder" type="button" :title="tr('打开项目文件夹')" :aria-label="tr('打开项目文件夹')" :disabled="!hasCoreBridge || !!core.workspaceAction" @click="pickCoreFolder"><Icon name="folder-plus" :size="15" /></button>
-        </span>
-      </div>
-      <template v-for="group in coreProjectGroups" :key="group.key">
-        <div class="project-group">
-          <div class="project-row">
-            <button class="folder" type="button" :class="{ active: group.key === activeProjectKey }" :title="group.cwd"
-              :aria-expanded="!collapsedProjects.has(group.key)" @click="setProjectExpanded(group.key, collapsedProjects.has(group.key))">
-              <span class="fname">{{ group.name }}</span><Icon class="chev" name="chevron" :size="12" />
-              <!-- An open project shows the state on its sessions, so only a folded one carries it. -->
-              <template v-if="collapsedProjects.has(group.key)">
-              <i v-if="coreGroupRunning(group)" class="mark live" :title="tr('中控任务进行中')" :aria-label="tr('中控任务进行中')"/>
-              <i v-else-if="coreGroupUnread(group)" class="mark unread" :title="tr('中控任务有新结果')" :aria-label="tr('中控任务有新结果')"/>
-              </template>
-            </button>
-            <MenuButton v-if="group.key !== 'other'" class="project-more" :label="tr('{0} 的操作', group.name)" :items="projectActions(group)" />
-            <button v-if="group.registered" class="icon-btn project-new" type="button" :title="group.missing ? tr('项目目录不可用，请检查工作区与项目设置。') : group.enabled === false ? tr('此项目未参与派活，无法发送消息或新建动手会话。') : tr('在 {0} 中新建会话', group.name)" :aria-label="tr('在 {0} 中新建会话', group.cwd || group.name)" :disabled="!hasCoreBridge || group.missing || group.enabled === false" @click="coreCreateAct(group)"><Icon name="plus" :size="13" /></button>
-          </div>
-          <div v-if="!collapsedProjects.has(group.key)" class="sessions flat">
-            <template v-for="node in group.nodes" :key="node.lead.threadId">
-              <SessionItem :s="coreSession(node.lead)" :meta="coreMeta(node.lead)" @open="coreOpen" @changed="coreChanged" />
-              <template v-if="node.workers.length">
-                <button class="workers-toggle" type="button" :aria-expanded="openWorkers.has(node.lead.threadId)" @click="toggleWorkers(node.lead.threadId)">
-                  <Icon class="chev" name="chevron" :size="10" />{{ node.workers.length }} {{ tr('个执行 agent') }}
-                </button>
-                <div v-if="openWorkers.has(node.lead.threadId)" class="workers">
-                  <SessionItem v-for="worker in node.workers" :key="worker.threadId" :s="coreSession(worker)" :meta="coreMeta(worker)" @open="coreOpen" @changed="coreChanged" />
-                </div>
-              </template>
-            </template>
-            <div v-if="!group.nodes.length" class="empty">{{ tr('暂无会话') }}</div>
-          </div>
-        </div>
-      </template>
-      <div v-for="project in corePending" :key="project.cwd" class="project-row pending-project">
-        <span class="folder" :title="project.cwd">
-          <span class="fname">{{ project.name }}</span>
-          <small v-if="project.added">{{ tr('外部') }}</small>
-        </span>
-        <button class="btn quiet" type="button" :aria-label="tr('注册 {0}', project.name)" :disabled="!!core.workspaceAction" @click="registerCoreFolder(project)">{{ tr('注册') }}</button>
-      </div>
-    </nav>
-    <nav v-else-if="isChat" ref="modeList" class="list" :class="{ leaving: state.nextMode }" :aria-label="tr('对话')">
+    <nav v-else-if="!coreDesktop && isChat" ref="modeList" class="list" :class="{ leaving: state.nextMode }" :aria-label="tr('对话')">
       <template v-for="g in chatGroups" :key="g.label">
         <div class="section-title">{{ g.label }}</div>
         <SessionItem v-for="s in g.rows" :key="s.path" :s="s" :meta="g.label === tr('今天') || g.label === tr('昨天') ? clock(s.modified) : ago(s.modified)"
@@ -671,7 +692,7 @@ function ago(ms) {
       </template>
       <div v-if="!chatGroups.length" class="empty">{{ changingSession ? tr('正在读取对话…') : tr('暂无对话') }}</div>
     </nav>
-    <nav v-else ref="modeList" class="list" :class="{ leaving: state.nextMode }" :aria-label="tr('项目与会话')">
+    <nav v-else-if="!coreDesktop" ref="modeList" class="list" :class="{ leaving: state.nextMode }" :aria-label="tr('项目与会话')">
       <div v-if="state.hubDir" class="project-group hub-group">
         <div class="project-row">
           <button class="folder" type="button" :class="{ active: state.hubDir === state.cwd }" :aria-expanded="expanded.has(state.hubDir)" :aria-label="tr('中控')" :title="tr('中控')" @click="toggleProject(state.hubDir)">
@@ -721,9 +742,82 @@ function ago(ms) {
         </div>
       </div>
     </nav>
+    <!-- Keep both scroll positions and the task panel mounted during search and archive. -->
+    <nav v-if="coreDesktop && core.mode !== 'chat'" v-show="!term && !archiveOpen" ref="modeList" class="list split-list" :aria-label="tr('项目与会话')">
+      <div class="project-group hub-group" :class="{ expanded: expanded.has('core:hub') }" :style="{ '--hub-share': hubShare + '%' }">
+        <div class="project-row">
+          <button class="folder" type="button" :class="{ active: coreActiveHub }" :aria-expanded="expanded.has('core:hub')" :aria-label="tr('中控')" @click="coreToggle('core:hub')">
+            <span class="fname wordmark" aria-hidden="true">filo</span><Icon class="chev" name="chevron" :size="12" />
+          </button>
+        </div>
+        <div v-if="expanded.has('core:hub')" class="sessions flat">
+          <template v-for="group in coreHubGroups" :key="group.label">
+            <div class="day">{{ group.label }}</div>
+            <SessionItem v-for="s in group.rows" :key="s.threadId"
+              :class="{ 'source-hub': showRequirements && !coreActiveHub && s.threadId === coreRequirementHubId }"
+              :s="s" :meta="coreDayMeta(s, group)" @open="coreOpen" @changed="coreChanged" />
+          </template>
+          <div v-if="!coreHubRows.length" class="empty">{{ tr('暂无对话') }}</div>
+        </div>
+      </div>
+      <div v-if="expanded.has('core:hub')" class="split-handle" role="separator" aria-orientation="horizontal" tabindex="0"
+        :aria-label="tr('调整对话列表高度')" :aria-valuenow="hubShare" :aria-valuemin="HUB_MIN" :aria-valuemax="HUB_MAX"
+        @pointerdown="startSplitDrag" @dblclick="setHubShare(null)" @keydown="splitKey" />
+      <div class="section-title project-heading">
+        <div v-segment class="project-view" role="group" :aria-label="tr('项目')">
+          <button type="button" :aria-pressed="!showRequirements" @click="core.currentProjectsOnly = false">{{ tr('全部项目') }}</button>
+          <button type="button" :aria-pressed="showRequirements" :disabled="!coreRequirementHubId" @click="core.currentProjectsOnly = true">{{ tr('当前对话') }}</button>
+        </div>
+        <span v-if="!showRequirements" class="section-tools">
+          <MenuButton icon="sort" :label="tr('项目排序')" :items="sortItems" />
+          <button class="icon-btn open-folder" type="button" :title="tr('打开项目文件夹')" :aria-label="tr('打开项目文件夹')" :disabled="!hasCoreBridge || !!core.workspaceAction" @click="pickCoreFolder"><Icon name="folder-plus" :size="15" /></button>
+        </span>
+      </div>
+      <div v-if="showRequirements" ref="requirementHost" class="requirement-host"></div>
+      <div v-show="!showRequirements" class="project-list">
+        <template v-for="group in coreProjectGroups" :key="group.key">
+          <div class="project-group">
+            <div class="project-row">
+              <button class="folder" type="button" :class="{ active: group.key === activeProjectKey }" :title="group.cwd"
+                :aria-expanded="!collapsedProjects.has(group.key)" @click="setProjectExpanded(group.key, collapsedProjects.has(group.key))">
+                <Icon class="ficon" :name="collapsedProjects.has(group.key) ? 'folder' : 'folder-open'" :size="16" /><span class="fname">{{ group.name }}</span>
+                <!-- An open project shows the state on its sessions, so only a folded one carries it. -->
+                <template v-if="collapsedProjects.has(group.key)">
+                <i v-if="coreGroupRunning(group)" class="mark live" :title="tr('中控任务进行中')" :aria-label="tr('中控任务进行中')"/>
+                <i v-else-if="coreGroupUnread(group)" class="mark unread" :title="tr('中控任务有新结果')" :aria-label="tr('中控任务有新结果')"/>
+                </template>
+              </button>
+              <MenuButton v-if="group.key !== 'other'" class="project-more" :label="tr('{0} 的操作', group.name)" :items="projectActions(group)" />
+              <button v-if="group.registered" class="icon-btn project-new" type="button" :title="group.missing ? tr('项目目录不可用，请检查工作区与项目设置。') : group.enabled === false ? tr('此项目未参与派活，无法发送消息或新建动手会话。') : tr('在 {0} 中新建会话', group.name)" :aria-label="tr('在 {0} 中新建会话', group.cwd || group.name)" :disabled="!hasCoreBridge || group.missing || group.enabled === false" @click="coreCreateAct(group)"><Icon name="plus" :size="13" /></button>
+            </div>
+            <div v-if="!collapsedProjects.has(group.key)" class="sessions flat">
+              <template v-for="node in group.nodes" :key="node.lead.threadId">
+                <SessionItem :s="coreSession(node.lead)" :meta="coreMeta(node.lead)" @open="coreOpen" @changed="coreChanged" />
+                <template v-if="node.workers.length">
+                  <button class="workers-toggle" type="button" :aria-expanded="openWorkers.has(node.lead.threadId)" @click="toggleWorkers(node.lead.threadId)">
+                    <Icon class="chev" name="chevron" :size="10" />{{ node.workers.length }} {{ tr('个执行 agent') }}
+                  </button>
+                  <div v-if="openWorkers.has(node.lead.threadId)" class="workers">
+                    <SessionItem v-for="worker in node.workers" :key="worker.threadId" :s="coreSession(worker)" :meta="coreMeta(worker)" @open="coreOpen" @changed="coreChanged" />
+                  </div>
+                </template>
+              </template>
+              <div v-if="!group.nodes.length" class="empty">{{ tr('暂无会话') }}</div>
+            </div>
+          </div>
+        </template>
+        <div v-for="project in corePending" :key="project.cwd" class="project-row pending-project">
+          <span class="folder" :title="project.cwd">
+            <Icon class="ficon" name="folder" :size="16" /><span class="fname">{{ project.name }}</span>
+            <small v-if="project.added">{{ tr('外部') }}</small>
+          </span>
+          <button class="btn quiet" type="button" :aria-label="tr('注册 {0}', project.name)" :disabled="!!core.workspaceAction" @click="registerCoreFolder(project)">{{ tr('注册') }}</button>
+        </div>
+      </div>
+    </nav>
     <div class="side-foot">
+      <button class="settings-link" type="button" :title="tr('设置 (⌘,)')" @click="$emit('settings')"><Icon name="settings" :size="16" />{{ tr('设置') }}</button>
       <button class="archive-link" type="button" :aria-pressed="archiveOpen" @click="toggleArchive"><Icon name="archive" :size="16"/>{{ tr('已归档') }}<span v-if="archiveCount" class="archive-count">{{ archiveCount }}</span></button>
-      <button class="settings-link" type="button" :title="tr('设置 (⌘,)')" @click="$emit('settings')"><Icon name="settings" :size="16" /><span>{{ tr('设置') }}</span><kbd>{{ shortcut('⌘ ,') }}</kbd></button>
     </div>
   </aside>
 </template>
@@ -737,16 +831,19 @@ function ago(ms) {
 .top .grow { flex: 1 1 12px; min-width: 0; align-self: stretch; }
 .fold { flex: none; width: 28px; height: 28px; }
 .new, .search, .folder { display: flex; align-items: center; gap: 9px; text-align: left; }
-.new, .search { margin: 0 12px 6px; padding: 7px 10px; border-radius: 8px; }
+.actions, .search { margin: 0 12px 6px; }
+.actions { display: flex; align-items: center; gap: 4px; }
+.search-toggle { flex: none; width: 32px; height: 32px; border-radius: 8px; }
+.search-toggle[aria-expanded="true"] { background: var(--bg-hover); color: var(--fg); }
+.new, .search { padding: 7px 8px; border-radius: 8px; }
 .list { transition: opacity .15s ease-out; }
 .list.leaving { opacity: .3; }
-.new { font-weight: 600; }
+.new { flex: 1; font-weight: 600; }
 .new:hover, .folder:hover, .item:hover { background: var(--bg-hover); }
 .search { background: var(--bg-elev); border: 1px solid var(--line); color: var(--fg-2); }
 .search:focus-within { border-color: var(--focus-line); }
 .search input { min-width: 0; flex: 1; background: transparent; border: 0; outline: 0; user-select: text; }
 kbd, .time { color: var(--fg-3); font: 11px var(--sans); }
-@media (max-width: 820px) { .search kbd { display: none; } }
 /* The scrollbar's room is always kept (its thumb is invisible until something scrolls), so
    expanding a project until the list overflows does not narrow every row. */
 .list { min-height: 0; flex: 1; overflow-y: scroll; padding: 4px 0 12px 8px; }
@@ -754,9 +851,12 @@ kbd, .time { color: var(--fg-3); font: 11px var(--sans); }
 .folder, .item { width: 100%; border-radius: 7px; padding: 6px 9px; }
 .project-row .folder { padding: 7px 10px; }
 .folder { color: var(--fg-2); font-size: 13px; }
-/* Work list: no folder icons, the chevron follows the name, and the whole row (with its buttons)
-   darkens on hover. The project of the open conversation is bold. */
-.project-row .folder { gap: 4px; font-weight: 500; }
+/* Work list: a folder icon shows whether the project is open (no chevron), and the whole row
+   (with its buttons) darkens on hover. The project of the open conversation is bold. */
+.project-row .folder { gap: 8px; font-weight: 500; }
+.project-row .folder .ficon { flex: none; color: var(--fg-2); }
+.project-row:hover .folder .ficon, .folder.active .ficon { color: var(--fg); }
+.pending-project .folder .ficon { color: var(--fg-3); }
 .project-row .folder .fname { flex: 0 1 auto; }
 .project-row .folder .mark { margin-left: 4px; }
 .project-row { border-radius: 8px; padding-right: 4px; }
@@ -779,10 +879,14 @@ kbd, .time { color: var(--fg-3); font: 11px var(--sans); }
 .sessions { margin: 2px 0 6px 13px; border-left: 1px solid var(--line); padding-left: 5px; }
 /* Sessions sit flush under the project name, one line each. */
 .sessions.flat { margin: 2px 0 14px; border-left: 0; padding-left: 0; }
-.sessions.flat :deep(.item) { padding: 7px 10px; }
+/* Session titles line up with the project name, past its folder icon; the highlight keeps the full row. */
+.sessions.flat :deep(.item) { padding: 7px 10px 7px 35px; }
+.sessions.flat .workers :deep(.item) { padding-left: 10px; }
 .sessions.flat :deep(.title) { font-size: 13.5px; color: var(--fg); }
 .sessions.flat :deep(:is(.snippet, .time)) { display: none; }
-.sessions.flat .empty { padding: 6px 10px; }
+.sessions.flat .empty { padding: 6px 10px 6px 35px; }
+.sessions.flat .workers-toggle { margin-left: 30px; }
+.sessions.flat .workers { margin-left: 35px; }
 .item { display: flex; flex-direction: column; gap: 3px; text-align: left; margin-bottom: 2px; }
 .item.on { background: var(--bg-active); }
 .title, .snippet, .time { max-width: 100%; }
@@ -804,16 +908,41 @@ button:disabled { opacity: .55; }
 @media (hover: none) { .project-more { opacity: 1; } }
 .hub-group .project-new { opacity: 1; }
 .hub-group { margin-bottom: 4px; }
+.day { padding:8px 10px 3px;color:var(--fg-3);font-size:11.5px; }
+.day:first-child { padding-top:2px; }
+.hub-group .sessions.flat :deep(.item) { flex-direction:row;align-items:baseline;gap:8px;padding-left:18px; }
+.hub-group .sessions.flat :deep(.title) { flex:1;min-width:0; }
+.hub-group .sessions.flat :deep(.time) { display:block;flex:none; }
+.hub-group .sessions.flat .empty { padding-left:18px; }
+.split-list { display:flex;flex-direction:column;overflow:hidden;padding:0; }
+.split-list .hub-group { display:flex;flex-direction:column;min-height:0;margin:0; }
+.split-list .hub-group.expanded { flex:0 0 var(--hub-share); }
+.split-list .hub-group > .project-row { flex:none;margin:0 8px; }
+.split-list .hub-group .sessions, .project-list {
+  flex:1;min-height:0;overflow-y:scroll;overscroll-behavior:contain;margin:0;padding:2px 0 8px 8px;
+}
+.split-handle { position:relative;z-index:2;flex:none;height:9px;margin:-4px 0 -5px;cursor:row-resize;touch-action:none; }
+.split-handle::after { content:"";position:absolute;left:12px;right:12px;top:4px;height:1px;background:transparent;transition:background-color .12s; }
+.split-handle:is(:hover,:active)::after { height:2px;background:var(--accent); }
+.split-handle:focus-visible { outline:none; }
+.split-handle:focus-visible::after { height:2px;background:var(--focus-ring); }
+.project-heading { flex:none;min-height:42px;border-top:1px solid var(--line);margin:0 12px; }
+.project-heading .section-tools { margin-right:-4px; }
+.project-view { display:flex;gap:2px;padding:2px;border-radius:8px;background:color-mix(in srgb,var(--fg) 6%,transparent); }
+.project-view button { height:24px;padding:0 8px;white-space:nowrap;border-radius:6px;font-size:12px;color:var(--fg-2); }
+.source-hub :deep(.item) { background:var(--bg-active); }
+.project-view button:disabled { opacity:.45;cursor:default; }
+.project-view button:enabled:is(:hover,[aria-pressed="true"]) { color:var(--fg); }
+.requirement-host { flex:1;min-height:0;display:flex; }
 .project-row:hover .project-new, .project-row:focus-within .project-new { opacity: 1; }
 @media (hover: none) { .project-new { opacity: 1; } }
 .workers-toggle { display:flex;align-items:center;gap:5px;margin:-2px 0 2px 9px;padding:2px 5px;border-radius:5px;font-size:11.5px;color:var(--fg-3); }
 .workers-toggle:hover { color:var(--fg-2);background:var(--bg-hover); }
 .workers-toggle[aria-expanded="true"] .chev { transform:rotate(90deg); }
 .workers { margin:0 0 4px 12px;padding-left:5px;border-left:1px solid var(--line); }
-.side-foot { flex: none; border-top: 1px solid var(--line); padding: 6px 8px 8px; }
-.settings-link,.archive-link { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border-radius: 7px; color: var(--fg-2); font-size: 13px; }
+.side-foot { flex: none; display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 5px 8px; }
+.settings-link,.archive-link { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: 7px; color: var(--fg-2); font-size: 13px; white-space: nowrap; }
 .settings-link:hover,.archive-link:hover { background: var(--bg-hover); }
-.settings-link kbd { margin-left: auto; }
 .session-row,.archive-row { display:flex;align-items:center;min-width:0; }
 .session-row .item { flex:1;min-width:0; }
 .archive-action { opacity:0;flex:none;width:22px;height:24px; }
@@ -823,12 +952,11 @@ button:disabled { opacity: .55; }
 .archive-name { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px; }
 .archive-name small { display:block;color:var(--fg-3);overflow:hidden;text-overflow:ellipsis; }
 .archive-action:disabled { opacity:0; }
-.restore,.archive-count { font-size:12px;color:var(--fg-2); }
+.archive-count { font-size:12px;color:var(--fg-3); }
 .restore,.remove,.remove-all { flex:none;padding:3px 6px;border-radius:6px;font-size:12px;color:var(--fg-2); }
 .restore:hover:not(:disabled),.remove:hover:not(:disabled),.remove-all:hover:not(:disabled) { background:var(--bg-hover);color:var(--fg); }
 .remove.armed,.remove-all.armed { color:var(--err);background:color-mix(in srgb, var(--err) 10%, transparent); }
 .archive-tools { display:flex;align-items:center;gap:2px; }
-.archive-count { margin-left:auto; }
 .archive-link[aria-pressed=true] { background:var(--bg-active); }
 .mark { flex:none;width:7px;height:7px;border-radius:50%; }
 .mark.live { background:var(--accent);animation:blink 1s ease-in-out infinite; }

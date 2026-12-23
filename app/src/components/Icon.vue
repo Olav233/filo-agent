@@ -15,6 +15,8 @@ defineProps({ name: String, size: { type: Number, default: 16 } });
     aria-hidden="true"
   >
     <path v-if="name === 'plus'" d="M12 4v16M4 12h16" />
+    <g v-else-if="name === 'locate'"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></g>
+    <path v-else-if="name === 'reply'" d="M9.5 6 4 11.5 9.5 17M4 11.5h10a6 6 0 0 1 6 6V19" />
     <path v-else-if="name === 'back'" d="M19 12H5m6-6-6 6 6 6" />
     <path v-else-if="name === 'arrow-down'" d="M12 4.5v15m-6.5-6.5 6.5 6.5 6.5-6.5" />
     <path v-else-if="name === 'arrow-up'" d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5" />
@@ -41,6 +43,7 @@ defineProps({ name: String, size: { type: Number, default: 16 } });
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
     </template>
+    <path v-else-if="name === 'folder-open'" d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
     <path v-else-if="name === 'folder'" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
     <template v-else-if="name === 'send'">
       <path d="M12 19V5" />

@@ -4,10 +4,11 @@ import { tr } from "../lib/i18n.js";
 import { computed, reactive } from "vue";
 import AgentModelSelect from "./AgentModelSelect.vue";
 import UiSelect from "./UiSelect.vue";
+import WorkerModelPicker from "./WorkerModelPicker.vue";
 import { state, setHubPreference } from "../lib/store.js";
 import { agentModels, roles, thinkingLabels, levelsFor, modelKey } from "../lib/agentModels.js";
 import { core, coreActiveThread, coreAgentCatalog, coreCatalogModel, coreDesktop, coreFallbackModelRef, coreLevelsFor, coreModelKey, coreModelRef,
-  coreRoleModel, coreRoleModelRef, coreRoleSelection, coreRoleThinking, coreSaveFallbackModel, coreSaveRoleModel } from "../lib/coreDesktop.js";
+  coreRoleModel, coreRoleModelRef, coreRoleSelection, coreRoleThinking, coreSaveFallbackModel, coreSaveRoleModel, coreWorkerModels } from "../lib/coreDesktop.js";
 
 const modelOf = key => (key ? state.models.find(m => modelKey(m) === key) : state.model) || null;
 const levels = computed(() => Object.fromEntries(roles.map(([role]) => [role, levelsFor(modelOf(agentModels[role].model))])));
@@ -26,6 +27,8 @@ const coreLevels = computed(() => Object.fromEntries(roles.map(([role]) => {
   const entry = coreRoleModel(role) || coreCatalogModel(coreActiveThread.value?.model);
   return [role, coreLevelsFor(entry)];
 })));
+// Workers take several models, each with a level of its own in the list below.
+const picked = role => coreDesktop && role === "worker" && coreWorkerModels().list.length > 0;
 const coreFallback = computed(() => coreModelKey(coreFallbackModelRef()));
 const busy = reactive({ hub:false, lead:false, worker:false, fallback:false });
 const errors = reactive({ hub:"", lead:"", worker:"", fallback:"" });
@@ -50,10 +53,11 @@ const setCoreFallback = key => saveCore("fallback", () => coreSaveFallbackModel(
     <template v-for="[role, name] in roles" :key="role">
       <div class="role" :aria-busy="busy[role] ? 'true' : undefined">
         <div class="name"><strong>{{ tr(name) }}</strong><small v-if="when[role]">{{ when[role] }}</small></div>
-        <AgentModelSelect :model-value="coreDesktop ? coreModel(role) : agentModels[role].model" :label="tr('{0}的模型', tr(name))"
+        <WorkerModelPicker v-if="coreDesktop && role === 'worker'" :class="{ wide:picked(role) }" @error="errors.worker = $event" />
+        <AgentModelSelect v-else :model-value="coreDesktop ? coreModel(role) : agentModels[role].model" :label="tr('{0}的模型', tr(name))"
           :disabled="coreDesktop && busy[role]"
           @update:model-value="coreDesktop ? setCoreModel(role, $event) : setRole(role, 'model', $event)" />
-        <UiSelect :model-value="coreDesktop ? coreThinking(role) : agentModels[role].thinking" class="think" size="sm" :label="tr('{0}的思考等级', tr(name))"
+        <UiSelect v-if="!picked(role)" :model-value="coreDesktop ? coreThinking(role) : agentModels[role].thinking" class="think" size="sm" :label="tr('{0}的思考等级', tr(name))"
           :disabled="coreDesktop && busy[role]"
           @update:model-value="coreDesktop ? setCoreThinking(role, $event) : setRole(role, 'thinking', $event)"
           :options="[{ value: '', label: tr('思考 · 跟随当前') }, ...(coreDesktop ? coreLevels[role] : levels[role]).map(l => ({ value: l, label: tr('思考 · {0}', tr(l === 'off' ? '已关闭' : thinkingLabels[l] || l)) }))]"/>
@@ -76,7 +80,8 @@ const setCoreFallback = key => saveCore("fallback", () => coreSaveFallbackModel(
 .name strong { font-weight:600; }
 .name small { color:var(--fg-3);font-size:11.5px; }
 .think { width:100%; }
+.wide { grid-column:span 2; }
 .note { margin:0;font-size:12px;color:var(--fg-2); }
 .note.error { color:var(--err);overflow-wrap:anywhere; }
-@media (max-width: 640px) { .role { grid-template-columns:1fr; } }
+@media (max-width: 640px) { .role { grid-template-columns:1fr; } .wide { grid-column:auto; } }
 </style>

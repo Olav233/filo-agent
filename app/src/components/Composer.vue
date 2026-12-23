@@ -14,27 +14,15 @@ import ApprovalMode from "./ApprovalMode.vue";
 import DispatchMode from "./DispatchMode.vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { absolutePath, fileKind, formatSize, joinAttachments, joinInlineFiles, relativePath, splitAttachments } from "../lib/attachments.js";
-import { state, isChat, isHub, changingSession, navigationBusy, sendPrompt, abort, runShell, abortShell, toast, loadHubCapabilities, allCapabilities, webSearch, loadWebSearch, saveWebSearch } from "../lib/store.js";
+import { state, isChat, isHub, changingSession, navigationBusy, sendPrompt, abort, runShell, abortShell, toast, loadHubCapabilities, allCapabilities } from "../lib/store.js";
 import { emptyPins, joinPins, splitPins } from "../../src-tauri/desktop/pins.js";
 import { inspectPaths, listProjectFiles, readImage, readTextFiles } from "../lib/pi.js";
 import { catalogs, coreCommands, hubCapabilities, loadCapabilities } from "../lib/coreCapabilities.js";
 import { queueItems, restoreQueue } from "../lib/turnQueue.js";
-import { core, coreCanCompose, coreActiveDraftRequests, coreActiveProject, coreActiveRole, coreActiveShell, coreActiveThread, coreDesktop, coreOpening, coreReady, coreRunning, coreConfigurationMessage, coreProjectArchived, coreSaveWebSearch, coreSend, coreShellBusy, coreStop, coreStopRequirement, coreLeadRequirement, coreRunShell, coreAbortShell, coreToast, hasCoreBridge } from "../lib/coreDesktop.js";
+import { core, coreCanCompose, coreActiveProject, coreActiveRole, coreActiveShell, coreActiveThread, coreDesktop, coreReady, coreRunning, coreConfigurationMessage, coreProjectArchived, coreSend, coreShellBusy, coreStop, coreStopRequirement, coreLeadRequirement, coreLeadLive, coreProjectSession, coreThreadProjectId, coreRunShell, coreAbortShell, coreToast, hasCoreBridge } from "../lib/coreDesktop.js";
 
 const props = defineProps({ pendingInputs: { type: Number, default: 0 } });
 const emit = defineEmits(["review-approval", "settings"]);
-// The globe shares one snapshot with Settings: the same switch, the same key.
-const webSearchState = computed(() => coreDesktop ? core.settings.webSearch : webSearch);
-// Core keeps the original busy rules with the states it already has for them.
-const webSearchBusy = computed(() => coreDesktop
-  ? core.webSearchSaving || coreRunning.value || coreOpening.value || (coreActiveRole.value === "hub" && coreActiveDraftRequests.value.length > 0)
-  : webSearch.saving || state.streaming || navigationBusy.value || (isHub.value && state.hubCards.length > 0));
-// Without a key there is nothing to switch on: open Settings where the key goes.
-function toggleWebSearch() {
-  if (!webSearchState.value.hasKey) return emit("settings", "abilities");
-  const enabled = !webSearchState.value.enabled;
-  (coreDesktop ? coreSaveWebSearch : saveWebSearch)({ enabled });
-}
 const imageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const maxImageSize = 20 * 1024 * 1024;
 const confirmations = computed(() => coreDesktop ? props.pendingInputs : state.dialogs.filter(d => d.method === "confirm").length);
@@ -47,6 +35,12 @@ const pinItems = computed(() => [...pins.value.skills.map(name => ({ kind: "skil
 function unpin(item) {
   const list = pins.value[item.kind === "skill" ? "skills" : "mcp"];
   list.splice(list.indexOf(item.name), 1);
+}
+// The project report (MessageView.vue) or running round (RoundProgress.vue) the next hub message goes to. Kept until it is sent or removed.
+const quote = computed(() => coreDesktop && coreActiveRole.value === "hub" ? core.quotes.get(core.selectedId) : null);
+function removeQuote() {
+  core.quotes.delete(core.selectedId);
+  ta.value?.focus();
 }
 const ta = ref(null);
 const sel = ref(0);
@@ -88,7 +82,9 @@ watch(navigating, on => { moved = on; });
 watch([text, images, files, pins], () => saveDraft(draftKey.value), { deep: true });
 const sendShortcut = computed(() => preferences.sendKey === "command" ? shortcut("⌘ Enter") : "Enter");
 const coreSettingsSection = computed(() => core.settings.modelReady ? "workspace" : "models");
-const coreAttachments = computed(() => coreDesktop && ["chat", "act", "hub"].includes(coreActiveRole.value));
+const coreAttachments = computed(() => coreDesktop && ["chat", "act", "lead", "hub"].includes(coreActiveRole.value));
+// A requirement's lead works like the project's "+" session.
+const coreProjectRole = computed(() => ["act", "lead"].includes(coreActiveRole.value));
 const coreCwd = computed(() => coreActiveThread.value?.cwd || coreActiveProject.value?.cwd || "");
 const attachmentToast = coreDesktop ? coreToast : toast;
 
@@ -101,7 +97,7 @@ const coreSendError = computed(() => coreDesktop ? core.handoffErrors.get(core.s
 const shellCommand = computed(() => {
   // Only a standalone project session takes a manual command; a chat, the hub and any input that
   // carries attachments keep sending an ordinary message.
-  if (coreDesktop ? coreActiveRole.value !== "act" : (isChat.value || isHub.value)) return null;
+  if (coreDesktop ? !coreProjectRole.value : (isChat.value || isHub.value)) return null;
   const m = /^(!!?)\s*([\s\S]*\S)\s*$/.exec(text.value);
   return m && !images.value.length && !files.value.length ? { command: m[2], exclude: m[1] === "!!" } : null;
 });
@@ -126,8 +122,8 @@ watch(text, () => { menuDismissed.value = false; });
 const coreFileScope = computed(() => {
   if (!coreDesktop) return null;
   const thread = coreActiveThread.value;
-  if (!thread || thread.role !== "act" || thread.archived || coreProjectArchived(thread)) return null;
-  const project = core.settings.projects.find(entry => String(entry.id) === String(thread.projectId));
+  if (!coreProjectSession(thread) || thread.archived || coreProjectArchived(thread)) return null;
+  const project = core.settings.projects.find(entry => String(entry.id) === String(coreThreadProjectId(thread)));
   if (!project || project.missing || project.enabled === false) return null;
   const cwd = project.cwd || thread.cwd || "";
   return cwd ? { id: project.id, cwd } : null;
@@ -231,7 +227,7 @@ const matches = computed(() => {
       .map(c => ({ kind: c.kind, name: c.key, pin: c.name,
         description: [kindLabel[c.kind], originLabel[c.origin], c.projects.length ? tr('仅 {0}', c.projects.join("、")) : "", c.enabled ? "" : tr('已关闭'), c.description].filter(Boolean).join(" · ") }));
   }
-  if (coreDesktop && coreActiveRole.value !== "act") return [];
+  if (coreDesktop && !coreProjectRole.value) return [];
   const commands = coreDesktop ? coreCommands.value : state.commands;
   // A similarly named skill must not capture the management command in an empty project.
   if (coreDesktop && q === "mcp" && !commands.some(c => c.name === "mcp")) {
@@ -250,7 +246,7 @@ watch([slashQuery, () => mention.value?.query, matches], ([slash, file, rows], [
   sel.value = selected ? Math.max(0, rows.findIndex(row => row.name === selected.name && row.kind === selected.kind)) : 0;
 });
 const awaitingCommands = computed(() => !menuDismissed.value && slashQuery.value != null &&
-  ["hub", "act"].includes(coreActiveRole.value) && catalogs.loading);
+  ["hub", "act", "lead"].includes(coreActiveRole.value) && catalogs.loading);
 // Keep the highlighted row visible while arrowing through a long list.
 const menu = ref(null);
 watch(sel, i => nextTick(() => menu.value?.children[i]?.scrollIntoView({ block: "nearest" })));
@@ -309,7 +305,7 @@ async function submit(mode = "prompt") {
   if (coreDesktop && coreFilePending.value) return;
   if (coreDesktop) {
     const key = draftKey.value;
-    const management = coreActiveRole.value === "act" && parseMcpCommand(text.value);
+    const management = coreProjectRole.value && parseMcpCommand(text.value);
     if (management) {
       if (management.action === "invalid") {
         coreToast(tr('用法：/mcp 或 /mcp login|logout|reconnect [服务器名]'), "error");
@@ -357,10 +353,10 @@ async function submit(mode = "prompt") {
     const body = role === "hub" ? joinPins(mergeSelections(named, typed), typed.body) : typed.body;
     const attached = files.value;
     const imgs = images.value;
-    const withAttachments = ["chat", "act", "hub"].includes(role);
+    const withAttachments = ["chat", "act", "lead", "hub"].includes(role);
     const msg = role === "chat"
       ? joinInlineFiles(body, withAttachments ? attached.filter(f => typeof f.text === "string") : [])
-      : role === "act" || role === "hub"
+      : role === "act" || role === "lead" || role === "hub"
         ? joinAttachments(body, withAttachments ? attached.map(f => (role === "hub" ? f.path : relativePath(f.path, cwd)).replace(/\/?$/, f.dir ? "/" : "")) : [])
         : body;
     const title = body ? "" : attached.length ? fileKind(attached[0].path, attached[0].dir).name : tr('图片');
@@ -432,7 +428,7 @@ async function submit(mode = "prompt") {
 function onKey(e) {
   if (changingSession.value || e.isComposing || e.keyCode === 229) return;
   const sendOnEnter = preferences.sendKey === "enter" || e.metaKey || e.ctrlKey;
-  if (coreDesktop && coreActiveRole.value === "act" && text.value === "/mcp" &&
+  if (coreDesktop && coreProjectRole.value && text.value === "/mcp" &&
       e.key === "Enter" && !e.shiftKey && sendOnEnter && (!matches.value.length || matches.value[sel.value]?.name === "mcp")) {
     e.preventDefault();
     return submit();
@@ -585,7 +581,6 @@ async function chooseFiles() {
 let unlistenDrop;
 let dropListenerDisposed = false;
 onMounted(async () => {
-  if (!coreDesktop && !webSearch.loaded) loadWebSearch();
   try {
     const unlisten = await getCurrentWebview().onDragDropEvent(({ payload }) => {
       const canDrop = ready.value && !changingSession.value && (coreDesktop ? coreAttachments.value : !state.preview);
@@ -636,9 +631,9 @@ function mergeIntoDraft(key, queue, role, cwd) {
   return active;
 }
 async function stopTurn() {
-  // A lead stops with its requirement, as the stop on the requirement's card does.
-  if (coreActiveRole.value === "lead") {
-    if (coreLeadRequirement.value) await coreStopRequirement(coreLeadRequirement.value.id).catch(() => {});
+  // While its requirement runs, a lead stops with it, as the stop on the requirement's card does.
+  if (coreActiveRole.value === "lead" && coreLeadLive.value) {
+    await coreStopRequirement(coreLeadRequirement.value.id).catch(() => {});
     return;
   }
   const key = draftKey.value, role = coreActiveRole.value, cwd = coreCwd.value;
@@ -700,6 +695,11 @@ defineExpose({ focus: () => ta.value?.focus() });
         </li>
       </ul>
 
+      <div v-if="quote" class="quote-ref">
+        <Icon name="reply" :size="13"/><span :title="quote.label">{{ quote.requirementId ? tr('补充给：{0}', quote.label) : quote.label }}</span>
+        <button type="button" :aria-label="quote.requirementId ? tr('取消') : tr('取消引用')" :title="quote.requirementId ? tr('取消') : tr('取消引用')" @click="removeQuote"><Icon name="x" :size="11" /></button>
+      </div>
+
       <div v-if="(coreDesktop ? coreActiveRole === 'hub' : isHub) && pinItems.length" class="pins" :aria-label="tr('指定给项目主控')">
         <span v-for="p in pinItems" :key="p.kind + p.name" class="pin" :class="p.kind" :title="p.kind === 'skill' ? tr('项目主控会加载这个技能') : tr('项目主控会使用这个 MCP 服务器')">
           <Icon :name="p.kind === 'skill' ? 'tool' : 'hub'" :size="12"/>{{ p.kind === 'skill' ? tr('技能') : 'MCP' }} · {{ p.name }}
@@ -723,7 +723,7 @@ defineExpose({ focus: () => ta.value?.focus() });
         ref="ta"
         v-model="text"
         rows="1"
-        :placeholder="coreDesktop ? (coreActiveRole === 'lead' ? tr('追加到这个需求') : coreRunning ? tr('补充指示') : coreActiveRole === 'hub' ? tr('说需求') : coreActiveRole === 'act' ? tr('和 Filo Agent 一起工作，@ 引用文件，! 执行命令') : tr('给 Filo Agent 发消息')) : state.streaming ? tr('补充指示') : isChat ? tr('给 Filo Agent 发消息') : isHub ? tr('说需求，可拖入相关文件') : tr('和 Filo Agent 一起工作，@ 引用文件，! 执行命令')"
+        :placeholder="quote ? (quote.requirementId ? tr('补充指示') : tr('回复这条回报')) : coreDesktop ? ((coreLeadLive || coreRunning) ? tr('补充指示') : coreActiveRole === 'hub' ? tr('说需求') : coreProjectRole ? tr('和 Filo Agent 一起工作，@ 引用文件，! 执行命令') : tr('给 Filo Agent 发消息')) : state.streaming ? tr('补充指示') : isChat ? tr('给 Filo Agent 发消息') : isHub ? tr('说需求，可拖入相关文件') : tr('和 Filo Agent 一起工作，@ 引用文件，! 执行命令')"
         :aria-label="tr('消息')"
         :readonly="changingSession || sending"
         :disabled="!ready && !sending"
@@ -737,14 +737,13 @@ defineExpose({ focus: () => ta.value?.focus() });
 
       <div class="actions" role="group" :aria-label="tr('输入设置')">
         <!-- Input added from a requirement's lead is text only. -->
-        <button v-if="!coreDesktop || coreActiveRole !== 'lead'" class="tool-btn add" type="button" :inert="changingSession" :disabled="(coreDesktop && !coreAttachments) || !ready" :title="coreDesktop && !coreAttachments ? tr('当前核心尚未提供附件接口。') : tr('添加图片或文件')" :aria-label="tr('添加图片或文件')" @click="chooseFiles"><Icon name="plus" :size="18" /></button>
-        <button v-if="coreDesktop ? ['chat','hub'].includes(coreActiveRole) : (isChat || isHub)" class="tool-btn web" type="button" :inert="changingSession" :disabled="webSearchBusy" :aria-pressed="webSearchState.enabled" :title="!webSearchState.hasKey ? tr('联网搜索：先在设置里填 Exa API key') : webSearchState.enabled ? tr('联网搜索已开启') : tr('联网搜索已关闭')" :aria-label="tr('联网搜索')" @click="toggleWebSearch"><Icon name="globe" :size="17" /></button>
+        <button class="tool-btn add" type="button" :inert="changingSession" :disabled="(coreDesktop && !coreAttachments) || !ready" :title="coreDesktop && !coreAttachments ? tr('当前核心尚未提供附件接口。') : tr('添加图片或文件')" :aria-label="tr('添加图片或文件')" @click="chooseFiles"><Icon name="plus" :size="18" /></button>
         <DispatchMode v-if="coreDesktop ? coreActiveRole === 'hub' : isHub" />
         <!-- The hub's dispatch policy is fixed by core; only a direct Act session edits this default. -->
-        <ApprovalMode v-if="coreDesktop ? ['act', 'hub'].includes(coreActiveRole) : !isChat" />
+        <ApprovalMode v-if="coreDesktop ? ['act', 'lead', 'hub'].includes(coreActiveRole) : !isChat" />
         <button v-if="confirmations" class="approval pending" type="button" :title="coreDesktop ? tr('查看待确认请求') : tr('查看 pi 的确认请求')" @click="$emit('review-approval')">{{ tr('待确认 ·') }} {{ confirmations }}</button>
         <span class="space"></span>
-        <ModelControls v-if="!coreDesktop || coreActiveRole !== 'lead'" @settings="$emit('settings', $event)" />
+        <ModelControls @settings="$emit('settings', $event)" />
         <span v-if="shellCommand" class="shell-hint">{{ shellCommand.exclude ? tr('执行命令 · 不加入上下文') : tr('执行命令') }}</span>
         <button v-if="coreDesktop && coreActiveShell" class="round stop" type="button" :title="tr('中止命令 (Esc)')" :aria-label="tr('中止命令')" @click="coreAbortShell().catch(() => {})"><Icon name="stop" :size="14" /></button>
         <button v-else-if="coreDesktop && coreRunning" class="round stop" type="button" :title="tr('停止 (Esc)')" :aria-label="tr('停止')" @click="stopTurn"><Icon name="stop" :size="14" /></button>
@@ -768,6 +767,10 @@ defineExpose({ focus: () => ta.value?.focus() });
   white-space: pre-wrap;
   padding: 6px 4px;
 }
+.quote-ref { display:flex;align-items:center;gap:6px;margin:10px 14px 0;padding:5px 6px 5px 9px;border-radius:8px;background:var(--bg-soft);color:var(--fg-2);font-size:12px; }
+.quote-ref span { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.quote-ref button { display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:5px;color:var(--fg-3); }
+.quote-ref button:hover, .quote-ref button:focus-visible { background:var(--bg-hover);color:var(--fg); }
 .queue {
   display: flex;
   flex-direction: column;
@@ -796,9 +799,14 @@ defineExpose({ focus: () => ta.value?.focus() });
   border: 1px solid var(--line);
   border-radius: 23px;
   background: var(--bg-elev);
-  /* The box always sits raised above the conversation, focused or not. */
-  box-shadow: var(--shadow-lift);
+  /* Raised while you type (it takes focus when a conversation opens); it settles back
+     once focus leaves it. WebKit does not focus a clicked button, so a press inside the box
+     and any menu it has open also count: otherwise opening the model menu drops the box for a
+     frame (blurred textarea) and lifts it again (focused menu search), a visible flicker. */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: box-shadow .18s ease;
 }
+.box:focus-within, .box:active, .box:has([aria-expanded="true"]) { box-shadow: var(--shadow-lift); }
 .file-tile { display: flex; align-items: center; gap: 9px; height: 56px; width: 190px; padding: 0 12px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); }
 .ficon { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 40px; border-radius: 8px; background: color-mix(in srgb, var(--c) 14%, var(--bg-elev)); color: var(--c); }
 .ficon b { position: absolute; bottom: -3px; right: -5px; padding: 0 3px; border-radius: 4px; background: var(--c); color: #fff; font: 700 8.5px/13px var(--sans); letter-spacing: .02em; max-width: 34px; overflow: hidden; }
@@ -847,11 +855,6 @@ textarea::placeholder {
 .tool-btn { width: 26px; height: 28px; border-radius: 7px; }
 .tool-btn:not(:disabled):hover, .approval:not(:disabled):hover { background: var(--bg-hover); }
 .tool-btn:disabled, .round:disabled { opacity: .45; }
-.tool-btn.web { color: var(--fg-3); }
-/* On: the neutral ink and chip used by the composer's other controls, not the accent blue. */
-.tool-btn.web { transition: color .15s, background-color .15s, box-shadow .15s; }
-.tool-btn.web[aria-pressed="true"] { color: var(--fg); background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.tool-btn.web[aria-pressed="true"]:not(:disabled):hover { background: color-mix(in srgb, var(--fg) 9%, var(--bg-elev)); }
 .approval { flex: none; border-radius: 6px; padding: 4px; font-size: 12.5px; font-weight: 550; color: var(--fg-3); }
 .approval.pending { color: var(--accent); }
 .round { height: 29px; width: 29px; border-radius: 50%; }

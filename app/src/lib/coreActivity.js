@@ -1,13 +1,25 @@
-// An optional, post-turn desktop action. The engine's soft and hard limits are independent.
-export function earlyCompactionDue(setting, usage) {
-  if (!["70", "80", "90"].includes(setting)) return false;
-  const { tokens, contextWindow } = usage?.contextUsage || {};
-  return Number.isFinite(tokens) && Number.isFinite(contextWindow) && contextWindow > 0 &&
-    tokens >= Math.ceil(contextWindow * Number(setting) / 100);
-}
-
 const running = row => ["starting", "running", "queued"].includes(row?.status);
 const needsAnswer = request => !request.waiting || request.waiting === "answer";
+
+// A lead can serve several hubs. A worker belongs to just one round.
+export function requirementHubId(thread, requirements, preferred) {
+  if (!thread?.threadId) return null;
+  if (thread.role === "hub") return thread.threadId;
+  if (thread.role === "lead") {
+    const row = requirements.find(r => r.leadThreadId === thread.threadId);
+    if (preferred && row?.followUps?.some(f => f.hubThreadId === preferred)) return preferred;
+    return row?.hubThreadId ?? null;
+  }
+  if (thread.role === "worker") {
+    for (const row of requirements) {
+      const worker = row.workers?.find(w => w.threadId === thread.threadId);
+      if (!worker) continue;
+      if (!worker.followUpId) return row.hubThreadId ?? null;
+      return row.followUps?.find(f => f.id === worker.followUpId)?.hubThreadId ?? null;
+    }
+  }
+  return null;
+}
 
 // Detached conversations only send metadata. Refresh their quota after a new settlement.
 export function finishedBackgroundThread(previous, current) {
@@ -45,6 +57,20 @@ export function operationLabel(activity, tr) {
   }
 }
 
+/** How long a requirement round ran, or has run so far: "45 秒", "3 分 12 秒", "12 分", "1 小时 5 分".
+ *  Empty without a start, or when a round ended without a recorded end. */
+export function elapsedLabel(start, end, now, tr) {
+  const from = Number(start);
+  const to = end == null ? Number(now) : Number(end);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from <= 0) return "";
+  const seconds = Math.max(0, Math.floor((to - from) / 1000));
+  if (seconds < 60) return tr('{0} 秒', seconds);
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 10) return tr('{0} 分 {1} 秒', minutes, seconds % 60);
+  if (minutes < 60) return tr('{0} 分', minutes);
+  return tr('{0} 小时 {1} 分', Math.floor(minutes / 60), minutes % 60);
+}
+
 export function requirementWait(row, requests) {
   if (!running(row) || row.status === "queued") return null;
   const ids = new Set([row.leadThreadId, ...(row.workers ?? []).map(w => w.threadId)]);
@@ -52,7 +78,22 @@ export function requirementWait(row, requests) {
   return related.find(needsAnswer) || related[0] || null;
 }
 
-export function requirementStatusLine(row, requests, requirements, tr, now) {
+/** The lead's own steps (update_plan) with how each one stands: done, now, next, and for a round
+ *  that was cut short fail or halt. */
+export function planStates(round) {
+  const current = running(round) ? "now" : ({ done: "done", failed: "fail" })[round?.status] ?? "halt";
+  return (round?.plan ?? []).map((step, i) => ({ key: `p${i}`, label: step.title,
+    state: step.status === "done" ? "done" : step.status === "pending" ? "next" : current }));
+}
+
+/** Where the work stands in its steps: the one being done, else the first still ahead. -1 once all are done. */
+export const planPosition = steps => {
+  const at = steps.findIndex(step => ["now", "fail", "halt"].includes(step.state));
+  return at < 0 ? steps.findIndex(step => step.state === "next") : at;
+};
+
+// withSteps: the line stands next to the current step, so it adds only what that does not say.
+export function requirementStatusLine(row, requests, requirements, tr, now, withSteps = false) {
   if (!running(row)) return "";
   if (row.status === "queued") return tr('排队中');
   const request = requirementWait(row, requests);
@@ -60,9 +101,10 @@ export function requirementStatusLine(row, requests, requirements, tr, now) {
   if (request?.waiting === "command-limit") return tr('等待命令名额');
   if (request) return tr('等待你确认');
   const quiet = Math.floor((now - row.lastEventAt) / 60000);
-  const base = operationLabel(row.activity, tr) || (row.status === "starting" ? tr('正在启动')
+  const base = withSteps ? row.activity?.tool === "update_plan" ? "" : operationLabel(row.activity, tr)
+    : operationLabel(row.activity, tr) || (row.status === "starting" ? tr('正在启动')
     : row.phase === "review" ? tr('正在验收') : row.phase === "exec" ? tr('执行') : tr('正在分析需求'));
-  return row.lastEventAt && quiet >= 3 ? tr('{0}{1} 分钟没有新动作', base + " · ", quiet) : base;
+  return row.lastEventAt && quiet >= 3 ? tr('{0}{1} 分钟没有新动作', base ? base + " · " : "", quiet) : base;
 }
 
 function stageFor(list, active, waiting, tr) {
@@ -70,7 +112,7 @@ function stageFor(list, active, waiting, tr) {
   const done = list.filter(r => r.status === "done").length;
   if (active) {
     const row = list[0];
-    const label = list.length > 1 ? tr('{0}/{1} 已回报', done, list.length)
+    const label = list.length > 1 ? tr('{0}/{1} 已完成', done, list.length)
       : row.status === "queued" ? tr('排队中') : row.phase === "review" ? tr('验收')
       : row.phase === "exec" ? tr('执行') : tr('分析');
     return { label, tone:"active" };
@@ -78,7 +120,7 @@ function stageFor(list, active, waiting, tr) {
   const tone = list.length === 1 ? list[0].status : list.some(r => r.status === "failed") ? "failed"
     : list.some(r => r.status === "interrupted") ? "interrupted"
     : done === list.length ? "done" : "stopped";
-  return { label:({done:tr('已回报'),failed:tr('失败'),interrupted:tr('中断')})[tone] || tr('停止'), tone };
+  return { label:({done:tr('已完成'),failed:tr('失败'),interrupted:tr('中断')})[tone] || tr('停止'), tone };
 }
 
 // Only confirmed opens acknowledge unread results. Keep the conversation's
@@ -140,4 +182,55 @@ export function sessionActivity(threads, requirements, requests, tr) {
       stage:{ label:tr('中断'), tone:"interrupted" } });
   }
   return rows;
+}
+
+const UNFINISHED = new Set(["failed", "interrupted", "stopped"]);
+
+/** The short name of a round that was saved without one: the first clause of the user's words that
+ *  says something. New rounds bring a title (core/dispatch.js). */
+export function roundTitle(round, fallback = "") {
+  if (round.title) return round.title;
+  const line = String(round.requirement || "").trim().split("\n", 1)[0];
+  return line.split(/[，。；：！？,;!?]+/).map(clause => clause.trim()).find(clause => [...clause].length >= 4) || line || fallback;
+}
+
+/** Whether a round is the last of its requirement and ended without finishing. */
+export function retryableRound(requirement, round) {
+  const last = requirement?.followUps?.at?.(-1) ?? requirement?.initialResult ?? requirement;
+  return Boolean(round) && round === last && UNFINISHED.has(round.status) && !running(requirement);
+}
+
+/** One row per requirement, in the order they were handed out. Its latest round stands for it; a
+ *  round still queued behind it stays visible, and those before it are history, newest first. */
+export function requirementRows(cards) {
+  const byId = new Map();
+  for (const card of cards) {
+    const id = String(card.id);
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(card);
+  }
+  return [...byId].map(([id, rounds]) => {
+    const head = rounds.find(card => !card.compact) ?? rounds.at(-1);
+    const rest = rounds.filter(card => card !== head);
+    return { id, head, title: head.requirementTitle || head.title || "",
+      queued: rest.filter(card => card.status === "queued"),
+      earlier: rest.filter(card => card.status !== "queued").reverse() };
+  });
+}
+
+const time = value => (typeof value === "number" ? value : Date.parse(value)) || 0;
+/** When a project of the conversation last moved: work handed out, begun or ended, or a message in
+ *  its lead's own session. Only looking at it changes none of these. */
+export function projectActivityAt(cards, threads) {
+  const leads = new Set(cards.map(card => card.leadThreadId));
+  return Math.max(0, ...cards.flatMap(card => [card.created, card.started, card.ended].map(time)),
+    ...threads.filter(thread => leads.has(thread.threadId)).map(thread => time(thread.modified)));
+}
+
+const RECENT_PROJECTS = 3, OLD_AFTER = 3 * 86400000;
+/** The keys of the projects to tuck away: idle for three days and not among the latest three.
+ *  projects: [{ key, at, keep }], keep for one that runs, needs the user or is open. */
+export function olderProjects(projects, now) {
+  const latest = new Set([...projects].sort((a, b) => b.at - a.at).slice(0, RECENT_PROJECTS));
+  return new Set(projects.filter(project => !project.keep && !latest.has(project) && now - project.at > OLD_AFTER).map(project => project.key));
 }

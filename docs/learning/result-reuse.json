@@ -1,0 +1,699 @@
+{
+  "mode": "local-scripted-provider",
+  "date": "2026-12-15",
+  "measurement": "per run, both repetitions identical for the fields shown",
+  "window": 131072,
+  "maxTokens": 4096,
+  "sha256": {
+    "before": {
+      "agent": "b1c3079f3f6379604a69195be7c85dec715c035dbc8c8240c3d52cdc406cd745",
+      "dispatch": "703328e3fd56ebafbc06428d3b6511a2d6d7f9d2dd76e6e36b77158737d1cd9d"
+    },
+    "after": {
+      "agent": "cad16b209fd7f4bb1504f264810a975429a466ec4334d126168fb10539a817f7",
+      "dispatch": "31b9668827f169cf9bc38109338fc066d6156c7d41e7cc2b66ce823c5df87fe4"
+    }
+  },
+  "runs": [
+    {
+      "task": "survey",
+      "version": "before",
+      "mode": "staged",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+        "sqlRead": 36,
+        "changed": [],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36
+      },
+      "requests": 5,
+      "requestBytes": 65174,
+      "toolCalls": 58,
+      "childCalls": 54,
+      "scripts": 3,
+      "permissions": 55,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 33962,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 31212,
+          "reads": 18
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "survey",
+      "version": "before",
+      "mode": "staged12",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+        "sqlRead": 36,
+        "changed": [],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36
+      },
+      "requests": 5,
+      "requestBytes": 67088,
+      "toolCalls": 59,
+      "childCalls": 54,
+      "scripts": 4,
+      "permissions": 55,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 34600,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 32488,
+          "reads": 18
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "survey",
+      "version": "after",
+      "mode": "staged",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+        "sqlRead": 36,
+        "changed": [],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36
+      },
+      "requests": 5,
+      "requestBytes": 65689,
+      "toolCalls": 58,
+      "childCalls": 54,
+      "scripts": 3,
+      "permissions": 55,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 34271,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 31418,
+          "reads": 18
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "survey",
+      "version": "after",
+      "mode": "staged12",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+        "sqlRead": 36,
+        "changed": [],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36
+      },
+      "requests": 5,
+      "requestBytes": 67603,
+      "toolCalls": 59,
+      "childCalls": 54,
+      "scripts": 4,
+      "permissions": 55,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 34909,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 32694,
+          "reads": 18
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "survey",
+      "version": "after",
+      "mode": "reuse",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "26da5252056b3da7655d0af072b8ed3e5b5446cd5ea42dabab276f3f8ff85e74",
+        "sqlRead": 36,
+        "changed": [],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36
+      },
+      "requests": 5,
+      "requestBytes": 67321,
+      "toolCalls": 41,
+      "childCalls": 36,
+      "scripts": 4,
+      "permissions": 37,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 35214,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 32107,
+          "reads": 0
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "journey",
+      "version": "before",
+      "mode": "staged",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+        "sqlRead": 36,
+        "changed": [
+          "v07.sql",
+          "v03.sql",
+          "v05.sql",
+          "v30.sql",
+          "v15.sql",
+          "v31.sql",
+          "v32.sql",
+          "v33.sql",
+          "v34.sql",
+          "v35.sql",
+          "v36.sql"
+        ],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36,
+        "hiddenChecks": 759,
+        "hiddenFailures": 0,
+        "testRuns": [
+          [
+            "orders",
+            true
+          ],
+          [
+            "orders",
+            false
+          ],
+          [
+            "repair",
+            true
+          ],
+          [
+            "repair",
+            false
+          ],
+          [
+            "detail",
+            true
+          ],
+          [
+            "detail",
+            false
+          ],
+          [
+            "feature",
+            false
+          ]
+        ]
+      },
+      "requests": 30,
+      "requestBytes": 975108,
+      "toolCalls": 120,
+      "childCalls": 54,
+      "scripts": 3,
+      "permissions": 117,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 33668,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 31016,
+          "reads": 18
+        },
+        {
+          "requests": 11,
+          "requestBytes": 299443,
+          "reads": 32
+        },
+        {
+          "requests": 5,
+          "requestBytes": 192474,
+          "reads": 5
+        },
+        {
+          "requests": 6,
+          "requestBytes": 267648,
+          "reads": 7
+        },
+        {
+          "requests": 3,
+          "requestBytes": 150859,
+          "reads": 0
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "journey",
+      "version": "before",
+      "mode": "staged12",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+        "sqlRead": 36,
+        "changed": [
+          "v07.sql",
+          "v03.sql",
+          "v05.sql",
+          "v30.sql",
+          "v15.sql",
+          "v31.sql",
+          "v32.sql",
+          "v33.sql",
+          "v34.sql",
+          "v35.sql",
+          "v36.sql"
+        ],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36,
+        "hiddenChecks": 759,
+        "hiddenFailures": 0,
+        "testRuns": [
+          [
+            "orders",
+            true
+          ],
+          [
+            "orders",
+            false
+          ],
+          [
+            "repair",
+            true
+          ],
+          [
+            "repair",
+            false
+          ],
+          [
+            "detail",
+            true
+          ],
+          [
+            "detail",
+            false
+          ],
+          [
+            "feature",
+            false
+          ]
+        ]
+      },
+      "requests": 30,
+      "requestBytes": 992972,
+      "toolCalls": 121,
+      "childCalls": 54,
+      "scripts": 4,
+      "permissions": 117,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 34306,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 32292,
+          "reads": 18
+        },
+        {
+          "requests": 11,
+          "requestBytes": 306461,
+          "reads": 32
+        },
+        {
+          "requests": 5,
+          "requestBytes": 195664,
+          "reads": 5
+        },
+        {
+          "requests": 6,
+          "requestBytes": 271476,
+          "reads": 7
+        },
+        {
+          "requests": 3,
+          "requestBytes": 152773,
+          "reads": 0
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "journey",
+      "version": "after",
+      "mode": "staged",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+        "sqlRead": 36,
+        "changed": [
+          "v07.sql",
+          "v03.sql",
+          "v05.sql",
+          "v30.sql",
+          "v15.sql",
+          "v31.sql",
+          "v32.sql",
+          "v33.sql",
+          "v34.sql",
+          "v35.sql",
+          "v36.sql"
+        ],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36,
+        "hiddenChecks": 759,
+        "hiddenFailures": 0,
+        "testRuns": [
+          [
+            "orders",
+            true
+          ],
+          [
+            "orders",
+            false
+          ],
+          [
+            "repair",
+            true
+          ],
+          [
+            "repair",
+            false
+          ],
+          [
+            "detail",
+            true
+          ],
+          [
+            "detail",
+            false
+          ],
+          [
+            "feature",
+            false
+          ]
+        ]
+      },
+      "requests": 30,
+      "requestBytes": 978198,
+      "toolCalls": 120,
+      "childCalls": 54,
+      "scripts": 3,
+      "permissions": 117,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 33977,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 31222,
+          "reads": 18
+        },
+        {
+          "requests": 11,
+          "requestBytes": 300576,
+          "reads": 32
+        },
+        {
+          "requests": 5,
+          "requestBytes": 192989,
+          "reads": 5
+        },
+        {
+          "requests": 6,
+          "requestBytes": 268266,
+          "reads": 7
+        },
+        {
+          "requests": 3,
+          "requestBytes": 151168,
+          "reads": 0
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "journey",
+      "version": "after",
+      "mode": "staged12",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+        "sqlRead": 36,
+        "changed": [
+          "v07.sql",
+          "v03.sql",
+          "v05.sql",
+          "v30.sql",
+          "v15.sql",
+          "v31.sql",
+          "v32.sql",
+          "v33.sql",
+          "v34.sql",
+          "v35.sql",
+          "v36.sql"
+        ],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36,
+        "hiddenChecks": 759,
+        "hiddenFailures": 0,
+        "testRuns": [
+          [
+            "orders",
+            true
+          ],
+          [
+            "orders",
+            false
+          ],
+          [
+            "repair",
+            true
+          ],
+          [
+            "repair",
+            false
+          ],
+          [
+            "detail",
+            true
+          ],
+          [
+            "detail",
+            false
+          ],
+          [
+            "feature",
+            false
+          ]
+        ]
+      },
+      "requests": 30,
+      "requestBytes": 996062,
+      "toolCalls": 121,
+      "childCalls": 54,
+      "scripts": 4,
+      "permissions": 117,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 34615,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 32498,
+          "reads": 18
+        },
+        {
+          "requests": 11,
+          "requestBytes": 307594,
+          "reads": 32
+        },
+        {
+          "requests": 5,
+          "requestBytes": 196179,
+          "reads": 5
+        },
+        {
+          "requests": 6,
+          "requestBytes": 272094,
+          "reads": 7
+        },
+        {
+          "requests": 3,
+          "requestBytes": 153082,
+          "reads": 0
+        }
+      ],
+      "passed": true
+    },
+    {
+      "task": "journey",
+      "version": "after",
+      "mode": "reuse",
+      "repeat": 2,
+      "diagnostics": {
+        "snapshot": "c5c47088a9918080bb21482d34e4ba8619dd2013e84c5c97d0224e9c46577172",
+        "sqlRead": 36,
+        "changed": [
+          "v07.sql",
+          "v03.sql",
+          "v05.sql",
+          "v30.sql",
+          "v15.sql",
+          "v31.sql",
+          "v32.sql",
+          "v33.sql",
+          "v34.sql",
+          "v35.sql",
+          "v36.sql"
+        ],
+        "edges": 36,
+        "rules": 6,
+        "surveyRead": 36,
+        "hiddenChecks": 759,
+        "hiddenFailures": 0,
+        "testRuns": [
+          [
+            "orders",
+            true
+          ],
+          [
+            "orders",
+            false
+          ],
+          [
+            "repair",
+            true
+          ],
+          [
+            "repair",
+            false
+          ],
+          [
+            "detail",
+            true
+          ],
+          [
+            "detail",
+            false
+          ],
+          [
+            "feature",
+            false
+          ]
+        ]
+      },
+      "requests": 30,
+      "requestBytes": 973480,
+      "toolCalls": 103,
+      "childCalls": 36,
+      "scripts": 4,
+      "permissions": 99,
+      "violations": 0,
+      "compactions": 0,
+      "workers": 0,
+      "turns": [
+        {
+          "requests": 3,
+          "requestBytes": 34920,
+          "reads": 37
+        },
+        {
+          "requests": 2,
+          "requestBytes": 31911,
+          "reads": 0
+        },
+        {
+          "requests": 11,
+          "requestBytes": 297782,
+          "reads": 32
+        },
+        {
+          "requests": 5,
+          "requestBytes": 191719,
+          "reads": 5
+        },
+        {
+          "requests": 6,
+          "requestBytes": 266742,
+          "reads": 7
+        },
+        {
+          "requests": 3,
+          "requestBytes": 150406,
+          "reads": 0
+        }
+      ],
+      "passed": true
+    }
+  ]
+}

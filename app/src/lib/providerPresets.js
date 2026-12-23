@@ -58,14 +58,14 @@ export function presetForProvider({ catalog, api, baseUrl }) {
     matchesEndpoint(p.baseUrl, url));
 }
 
-export function presetModels(preset) {
-  return preset.models.map(([id,name,contextWindow,maxTokens,vision,reasoning,api]) => ({
-    id, name, enabled: true, contextWindow, vision: !!vision, reasoning: !!reasoning,
-    ...(api ? { api } : {}),
-    // Leave room for input even when the source advertises the entire window as output.
-    maxTokens: Math.min(1_000_000, contextWindow - 1, maxTokens),
-  }));
-}
+/** One entry of a preset as the form and the host keep it. */
+export const presetModel = ([id,name,contextWindow,maxTokens,vision,reasoning,api]) => ({
+  id, name, enabled: true, contextWindow, vision: !!vision, reasoning: !!reasoning,
+  ...(api ? { api } : {}),
+  // Leave room for input even when the source advertises the entire window as output.
+  maxTokens: Math.min(1_000_000, contextWindow - 1, maxTokens),
+});
+export const presetModels = preset => preset.models.map(presetModel);
 
 export function resolveProviderUrl(baseUrl, { cloudAccount="", gateway="", project="", location="", resource="" }) {
   return baseUrl.trim()

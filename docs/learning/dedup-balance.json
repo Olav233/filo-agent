@@ -1,0 +1,269 @@
+{
+  "modelId": "deepseek-flash",
+  "currency": "CNY",
+  "meter": "GET /user/balance",
+  "resolution": "0.01",
+  "date": "2026-12-14",
+  "mode": "固定五次读取，每轮读后由 DeepSeek V4.1 Flash 回答，压缩摘要和选工具由本地脚本提供。",
+  "fixture": {
+    "records": 1500,
+    "bytes": 46992,
+    "window": 262144,
+    "order": [
+      "after",
+      "before"
+    ]
+  },
+  "peakRatesCnyPerMillion": {
+    "hit": "0.04",
+    "miss": "2",
+    "output": "8"
+  },
+  "source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+  "preflight": {
+    "time": "2026-12-14T13:52:45+08:00",
+    "usage": {
+      "input": 190723,
+      "hit": 103680,
+      "miss": 87043,
+      "output": 77
+    },
+    "priceCheckCny": "0.0894246",
+    "balanceDropCny": null,
+    "note": "首次空闲时段预跑未确认稳定扣费，不计入正式对照。"
+  },
+  "before": {
+    "group": "before-fresh3",
+    "start": "2026-12-14T14:06:28+08:00",
+    "end": "2026-12-14T14:06:32+08:00",
+    "balanceChecks": [
+      2,
+      7
+    ],
+    "secondsForPostChecks": 175.6,
+    "deltas": {
+      "CNY": {
+        "total": "0.18",
+        "granted": "0.00",
+        "toppedUp": "0.18"
+      }
+    },
+    "usage": {
+      "input": 190722,
+      "hit": 103680,
+      "miss": 87042,
+      "output": 148,
+      "exact": 5,
+      "correct": 5
+    },
+    "priceCheckCny": "0.1794152",
+    "turns": [
+      {
+        "turn": 1,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 17466,
+        "hit": 0,
+        "miss": 17466,
+        "output": 113
+      },
+      {
+        "turn": 2,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 34552,
+        "hit": 17408,
+        "miss": 17144,
+        "output": 4
+      },
+      {
+        "turn": 3,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 51638,
+        "hit": 34432,
+        "miss": 17206,
+        "output": 4
+      },
+      {
+        "turn": 4,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 68724,
+        "hit": 51584,
+        "miss": 17140,
+        "output": 22
+      },
+      {
+        "turn": 5,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 18342,
+        "hit": 256,
+        "miss": 18086,
+        "output": 5
+      }
+    ],
+    "beforeCheckTimes": [
+      "2026-12-14T14:06:12+08:00",
+      "2026-12-14T14:06:28+08:00"
+    ],
+    "settlementChecks": [
+      {
+        "time": "2026-12-14T14:06:38+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:07:06+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:07:38+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:08:08+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:08:41+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:09:11+08:00",
+        "dropCny": "0.18"
+      },
+      {
+        "time": "2026-12-14T14:09:28+08:00",
+        "dropCny": "0.18"
+      }
+    ],
+    "firstDropAfterSeconds": 159,
+    "idleRecheckAt": "2026-12-14T14:09:41+08:00",
+    "idleRecheckUnchanged": true
+  },
+  "after": {
+    "group": "after-fresh3",
+    "start": "2026-12-14T14:02:30+08:00",
+    "end": "2026-12-14T14:02:34+08:00",
+    "balanceChecks": [
+      2,
+      8
+    ],
+    "secondsForPostChecks": 198.8,
+    "deltas": {
+      "CNY": {
+        "total": "0.11",
+        "granted": "0.00",
+        "toppedUp": "0.11"
+      }
+    },
+    "usage": {
+      "input": 106168,
+      "hit": 52864,
+      "miss": 53304,
+      "output": 87,
+      "exact": 5,
+      "correct": 5
+    },
+    "priceCheckCny": "0.10941856",
+    "turns": [
+      {
+        "turn": 1,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 17494,
+        "hit": 0,
+        "miss": 17494,
+        "output": 4
+      },
+      {
+        "turn": 2,
+        "exact": true,
+        "correct": true,
+        "toolChars": 206,
+        "input": 17640,
+        "hit": 17408,
+        "miss": 232,
+        "output": 29
+      },
+      {
+        "turn": 3,
+        "exact": true,
+        "correct": true,
+        "toolChars": 206,
+        "input": 17786,
+        "hit": 17536,
+        "miss": 250,
+        "output": 4
+      },
+      {
+        "turn": 4,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 34872,
+        "hit": 17664,
+        "miss": 17208,
+        "output": 45
+      },
+      {
+        "turn": 5,
+        "exact": true,
+        "correct": true,
+        "toolChars": 46992,
+        "input": 18376,
+        "hit": 256,
+        "miss": 18120,
+        "output": 5
+      }
+    ],
+    "beforeCheckTimes": [
+      "2026-12-14T14:02:14+08:00",
+      "2026-12-14T14:02:30+08:00"
+    ],
+    "settlementChecks": [
+      {
+        "time": "2026-12-14T14:02:40+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:03:08+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:03:36+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:04:08+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:04:37+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:05:05+08:00",
+        "dropCny": "0.00"
+      },
+      {
+        "time": "2026-12-14T14:05:33+08:00",
+        "dropCny": "0.11"
+      },
+      {
+        "time": "2026-12-14T14:05:52+08:00",
+        "dropCny": "0.11"
+      }
+    ],
+    "firstDropAfterSeconds": 179,
+    "idleRecheckAt": "2026-12-14T14:06:08+08:00",
+    "idleRecheckUnchanged": true
+  }
+}

@@ -1,11 +1,12 @@
 mod provider_login;
+mod saved_models;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs, io,
     io::Write,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, LazyLock},
     time::Duration,
 };
 
@@ -18,10 +19,12 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
-    chatgpt_auth::{self, ChatGptAuth, Identity, PlanAccess, PlanModel, PlanSession, SignIn},
+    chatgpt_auth::{
+        self, ChatGptAuth, Identity, LoginRoute, PlanAccess, PlanModel, PlanSession, SignIn,
+    },
     core_process::CoreProcess,
     mcp_oauth::{Account, McpOAuth},
-    model_proxy::{Api, ModelProxy, ProviderInput, WebSearchRoute, device},
+    model_proxy::{Api, ModelProxy, ProviderInput, default_request_limit, device},
     preview_workspace::{Project, ProjectAction, Workspace},
 };
 
@@ -260,9 +263,22 @@ impl PlanRoles {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum CatalogSource {
+    #[default]
+    Builtin,
+    Cached,
+    Online,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PlanProfile {
+    #[serde(default)]
+    catalog_source: CatalogSource,
+    #[serde(default)]
+    route: LoginRoute,
     id: String,
     identity: Identity,
     credential_ref: Option<String>,
@@ -278,7 +294,7 @@ pub(crate) enum ModelRole {
     Worker,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
 pub(crate) struct SelectedModel {
     provider: String,
     id: String,
@@ -326,20 +342,75 @@ pub(crate) struct RoleModel {
     thinking: Option<Thinking>,
 }
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+/// What a model can be marked as good for. The core tells the project lead what each one means and
+/// the settings page shows the names, so all three read one list.
+#[derive(Deserialize)]
+struct WorkerTag {
+    id: String,
+    name: String,
+    when: String,
+}
+
+static WORKER_TAGS: LazyLock<Vec<WorkerTag>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../core/worker-tags.json")).expect("valid worker tags")
+});
+
+/// A model that may run worker agents. The project lead picks one by its tags and note.
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) struct WorkerModel {
+    model: SelectedModel,
+    #[serde(default)]
+    thinking: Option<Thinking>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    note: String,
+}
+
+const MAX_WORKER_MODELS: usize = 8;
+
+/// `workers` is the project's own list. Without one it follows the general list.
+#[derive(Clone, Default, Serialize)]
 struct ProjectModels {
     lead: Option<SelectedModel>,
     worker: Option<SelectedModel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workers: Option<Vec<WorkerModel>>,
 }
 
+impl ProjectModels {
+    fn is_empty(&self) -> bool {
+        self.lead.is_none() && self.worker.is_none() && self.workers.is_none()
+    }
+}
+
+/// `workers` is in order of preference: the first of two that fit equally well is used, and the
+/// very first also does the work that none was picked for. `worker` then only keeps the thinking
+/// level for when the list is empty.
 #[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(default)]
+#[serde(from = "saved_models::Preferences")]
 struct ModelPreferences {
     hub: Option<RoleModel>,
     lead: Option<RoleModel>,
     worker: Option<RoleModel>,
     fallback: Option<SelectedModel>,
+    workers: Vec<WorkerModel>,
     projects: BTreeMap<String, ProjectModels>,
+}
+
+/// An entry already there keeps its tags, its note and its own thinking level.
+fn put_first(list: &mut Vec<WorkerModel>, model: &SelectedModel, thinking: Option<Thinking>) {
+    let mut entry = match list.iter().position(|entry| entry.model == *model) {
+        Some(at) => list.remove(at),
+        None => WorkerModel {
+            model: model.clone(),
+            thinking: None,
+            tags: vec![],
+            note: String::new(),
+        },
+    };
+    entry.thinking = entry.thinking.or(thinking);
+    list.insert(0, entry);
 }
 
 impl ModelPreferences {
@@ -359,7 +430,7 @@ impl ModelPreferences {
                 ModelRole::Worker => models.worker = selection.model,
                 ModelRole::Hub => return Err("项目可指定项目主控和执行 Agent 的模型。".into()),
             }
-            if models.lead.is_none() && models.worker.is_none() {
+            if models.is_empty() {
                 self.projects.remove(id);
             }
         } else {
@@ -369,12 +440,110 @@ impl ModelPreferences {
                 ModelRole::Worker => &mut self.worker,
             };
             *slot = Some(selection);
+            self.list_default_worker();
         }
         Ok(())
+    }
+
+    /// The default worker used to be set apart from the list. Moves it to the front of the list.
+    fn list_default_worker(&mut self) {
+        if let Some(RoleModel {
+            model: Some(model),
+            thinking,
+        }) = &self.worker
+        {
+            put_first(&mut self.workers, model, *thinking);
+            self.worker = None;
+        }
+    }
+
+    /// Replaces a whole list. Without one, a project goes back to the general list.
+    fn set_workers(
+        &mut self,
+        project: Option<&str>,
+        workers: Option<Vec<WorkerModel>>,
+    ) -> Result<(), String> {
+        let mut workers = workers;
+        if let Some(list) = &mut workers {
+            if list.len() > MAX_WORKER_MODELS {
+                return Err(format!("最多 {MAX_WORKER_MODELS} 个模型。"));
+            }
+            for (at, entry) in list.iter_mut().enumerate() {
+                entry.note = entry.note.split_whitespace().collect::<Vec<_>>().join(" ");
+                if entry.note.chars().count() > 200 {
+                    return Err("说明最多 200 个字。".into());
+                }
+                let chosen = std::mem::take(&mut entry.tags);
+                if chosen
+                    .iter()
+                    .any(|id| !WORKER_TAGS.iter().any(|tag| tag.id == *id))
+                {
+                    return Err(format!("第 {} 个模型的标签无效。", at + 1));
+                }
+                entry.tags = WORKER_TAGS
+                    .iter()
+                    .filter(|tag| chosen.contains(&tag.id))
+                    .map(|tag| tag.id.clone())
+                    .collect();
+            }
+            if (1..list.len()).any(|at| list[..at].iter().any(|used| used.model == list[at].model))
+            {
+                return Err("这个模型已在名单里。".into());
+            }
+        }
+        match project {
+            Some(id) => {
+                self.projects.entry(id.to_owned()).or_default().workers = workers;
+                self.projects.retain(|_, project| !project.is_empty());
+            }
+            None => self.workers = workers.unwrap_or_default(),
+        }
+        Ok(())
+    }
+
+    fn listed(&self, project: Option<&str>) -> &[WorkerModel] {
+        project
+            .and_then(|id| self.projects.get(id)?.workers.as_deref())
+            .unwrap_or(&self.workers)
     }
 }
 
 impl PlanProfile {
+    // Before 1213aa every Codex list was compiled in, never fetched.
+    fn restore_catalog(&mut self) {
+        if self.route != LoginRoute::Codex {
+            return;
+        }
+        if self.catalog_source == CatalogSource::Builtin || self.models.is_empty() {
+            self.models = chatgpt_auth::codex_fallback_models();
+            self.catalog_source = CatalogSource::Builtin;
+        } else {
+            self.catalog_source = CatalogSource::Cached;
+        }
+        self.roles.normalize(&self.models);
+    }
+
+    fn catalog_for_login(
+        identity: &Identity,
+        models: Vec<PlanModel>,
+        previous: Option<&Self>,
+    ) -> (Vec<PlanModel>, CatalogSource) {
+        if identity.route() != LoginRoute::Codex || !models.is_empty() {
+            return (models, CatalogSource::Online);
+        }
+        if let Some(old) = previous
+            && old.identity.same_codex_account(identity)
+            && old.catalog_source != CatalogSource::Builtin
+            && !old.models.is_empty()
+        {
+            return (old.models.clone(), CatalogSource::Cached);
+        }
+        (
+            chatgpt_auth::codex_fallback_models(),
+            CatalogSource::Builtin,
+        )
+    }
+
     fn model(&self, name: &str) -> Value {
         json!({"provider": self.id, "id":name})
     }
@@ -397,7 +566,8 @@ impl PlanProfile {
                 json!({
                     "id":model.id, "name":model.name, "contextWindow":model.context_window,
                     "maxTokens":chatgpt_auth::MAX_TOKENS.min(model.context_window.saturating_sub(1)),
-                    "input":["text"], "cost":{}, "thinkingLevelMap":levels,
+                    "input":if model.accepts_images(self.route) { json!(["text","image"]) } else { json!(["text"]) },
+                    "cost":{}, "thinkingLevelMap":levels,
                 })
             })
             .collect()
@@ -445,6 +615,9 @@ struct Settings {
     workspace: Workspace,
     approval_mode: ApprovalMode,
     worker_limit: u8,
+    requirement_limit: u16,
+    command_limit: u16,
+    provider_limits: BTreeMap<String, usize>,
     hub_dispatch: HubDispatchMode,
     web_search: WebSearchPreferences,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -467,6 +640,9 @@ impl Default for Settings {
             workspace: Workspace::default(),
             approval_mode: ApprovalMode::default(),
             worker_limit: 3,
+            requirement_limit: 0,
+            command_limit: 0,
+            provider_limits: BTreeMap::new(),
             hub_dispatch: HubDispatchMode::default(),
             web_search: WebSearchPreferences::default(),
             linked_skill_sources: None,
@@ -499,10 +675,20 @@ impl Settings {
         {
             clear(&mut role.model);
         }
+        let offered = |entry: &WorkerModel| entry.model.provider != id;
+        prefs.workers.retain(offered);
         prefs.projects.retain(|_, project| {
             clear(&mut project.lead);
             clear(&mut project.worker);
-            project.lead.is_some() || project.worker.is_some()
+            if let Some(workers) = &mut project.workers {
+                let own = !workers.is_empty();
+                workers.retain(offered);
+                // Nothing of its own is left, so it follows the general list again.
+                if own && workers.is_empty() {
+                    project.workers = None;
+                }
+            }
+            !project.is_empty()
         });
         Some(profile)
     }
@@ -569,6 +755,29 @@ struct Active {
     issue: Option<String>,
     plan_sessions: HashMap<String, Arc<PlanSession>>,
     picked_projects: BTreeSet<PathBuf>,
+}
+
+impl Active {
+    /// Settings ready for a new model choice, once the project and the model are known to exist.
+    fn model_change(
+        &self,
+        project: Option<&str>,
+        selection: &RoleModel,
+    ) -> Result<Settings, String> {
+        let settings = &self.settings;
+        if let Some(id) = project
+            && !settings
+                .projects
+                .iter()
+                .any(|project| project.id == id && settings.workspace.visible(project))
+        {
+            return Err("项目已取消登记。".into());
+        }
+        if let Some(model) = &selection.model {
+            model.validate(&self.runtime)?;
+        }
+        Ok(settings.clone())
+    }
 }
 
 pub(crate) struct PreviewSettings {
@@ -761,9 +970,6 @@ fn remove_key(_: &str) -> io::Result<()> {
 
 #[cfg(any(target_os = "macos", windows))]
 use crate::local_credentials::Purpose;
-#[cfg(not(any(target_os = "macos", windows)))]
-use {read_key as read_search_key, retire_key as retire_search_key, save_key as save_search_key};
-
 #[cfg(any(target_os = "macos", windows))]
 fn read_local_key(purpose: Purpose, reference: Option<&str>) -> Result<String, String> {
     let Some(reference) = reference else {
@@ -799,24 +1005,41 @@ fn retire_key(reference: Option<&str>) {
     }
 }
 
-#[cfg(any(target_os = "macos", windows))]
-fn read_search_key(reference: Option<&str>) -> Result<String, String> {
-    read_local_key(Purpose::Search, reference)
-}
-#[cfg(any(target_os = "macos", windows))]
-fn save_search_key(reference: &str, key: &str) -> Result<(), String> {
-    Purpose::Search
-        .save(reference, key.as_bytes())
-        .map_err(|_| "无法保存联网搜索凭据。".into())
-}
-#[cfg(any(target_os = "macos", windows))]
-fn retire_search_key(reference: Option<&str>) {
-    if let Some(reference) = reference {
-        let _ = Purpose::Search.remove(reference);
-    }
+fn provider_origins(active: &Active) -> BTreeMap<String, usize> {
+    let custom = active
+        .settings
+        .providers
+        .iter()
+        .map(|provider| provider.models.base_url.as_str());
+    let plans = active
+        .plan_sessions
+        .values()
+        .map(|session| session.resource());
+    custom
+        .chain(plans)
+        .filter_map(|base| Url::parse(base).ok())
+        .map(|url| {
+            (
+                url.origin().ascii_serialization(),
+                default_request_limit(&url),
+            )
+        })
+        .collect()
 }
 
 fn public(active: &Active) -> Value {
+    let limits: Vec<_> = provider_origins(active)
+        .into_iter()
+        .map(|(origin, default)| {
+            let limit = active
+                .settings
+                .provider_limits
+                .get(&origin)
+                .copied()
+                .unwrap_or(0);
+            json!({"origin":origin, "defaultLimit":default, "limit":limit})
+        })
+        .collect();
     let workspace = &active.settings.workspace;
     let available_root = workspace.available_root().is_some();
     let projects: Vec<_> = active
@@ -872,7 +1095,8 @@ fn public(active: &Active) -> Value {
         let status = active.plan_sessions.get(&profile.id)
             .map_or("needs-login", |session| session.status().status());
         json!({
-            "id":profile.id,"email":profile.identity.email,"status":status,"models":profile.models,
+            "id":profile.id,"email":profile.identity.email,"route":profile.route,"status":status,"models":profile.models,
+            "catalogSource":profile.catalog_source,
             "hubModel":profile.roles.hub_model,"leadModel":profile.roles.lead_model,
             "workerModel":profile.roles.worker_model,
         })
@@ -899,12 +1123,10 @@ fn public(active: &Active) -> Value {
         "dispatchReady":model_ready && (valid || available_root),
         "approvalMode":active.settings.approval_mode,
         "workerLimit":active.settings.worker_limit,
+        "requirementLimit":active.settings.requirement_limit,
+        "commandLimit":active.settings.command_limit,
+        "providerLimits":limits,
         "hubDispatch":active.settings.hub_dispatch,
-        "webSearch": {
-            "enabled": !active.runtime["webSearch"].is_null(),
-            "hasKey": active.settings.web_search.key_ref.is_some(),
-            "keyHint": active.settings.web_search.key_hint,
-        },
         "configurationIssue":issue,
     })
 }
@@ -937,6 +1159,9 @@ impl PreviewSettings {
         for id in &signed_out {
             settings.remove_plan(id);
         }
+        for profile in &mut settings.chatgpt_accounts {
+            profile.restore_catalog();
+        }
         settings.upgrade_provider();
         #[cfg(any(target_os = "macos", windows))]
         settings.reconcile_credentials(Purpose::missing);
@@ -946,12 +1171,6 @@ impl PreviewSettings {
                 .map_err(|e| e.error)?;
         }
         let proxy = ModelProxy::start(Vec::new()).await?;
-        if settings.web_search.enabled
-            && let Ok(key) = read_search_key(settings.web_search.key_ref.as_deref())
-            && let Ok(route) = WebSearchRoute::new(&key)
-        {
-            proxy.replace_web_search(Some(route));
-        }
         let chatgpt_auth = ChatGptAuth::open(data)?;
         let mut active = Active {
             settings,
@@ -971,7 +1190,8 @@ impl PreviewSettings {
             }
         }
         for profile in &active.settings.chatgpt_accounts {
-            if let Some(reference) = &profile.credential_ref
+            if profile.route == profile.identity.route()
+                && let Some(reference) = &profile.credential_ref
                 && let Ok(session) = PlanSession::load(
                     chatgpt_auth.client.clone(),
                     profile.identity.clone(),
@@ -996,6 +1216,7 @@ impl PreviewSettings {
         } else {
             None
         };
+        proxy.apply_limits(&active.settings.provider_limits);
         active.runtime = configuration(
             &proxy,
             &hub,
@@ -1023,7 +1244,6 @@ impl PreviewSettings {
             || active.runtime["providers"]
                 .as_array()
                 .is_some_and(|rows| !rows.is_empty())
-            || !active.runtime["webSearch"].is_null()
             || !active.runtime["capabilities"].is_null()
             || active
                 .settings
@@ -1191,10 +1411,14 @@ impl PreviewSettings {
         let previous = next
             .chatgpt_accounts
             .iter()
-            .find(|item| item.identity.client_id == identity.client_id);
+            .find(|item| match identity.route() {
+                LoginRoute::Official => item.identity.client_id == identity.client_id,
+                LoginRoute::Codex => item.identity.same_codex_account(&identity),
+            });
         if previous.is_some_and(|item| item.identity.subject != identity.subject) {
             return Err("授权客户端已关联其他账号。".into());
         }
+        let (models, catalog_source) = PlanProfile::catalog_for_login(&identity, models, previous);
         let mut roles = previous.map_or_else(PlanRoles::default, |item| item.roles.clone());
         let id = previous.map_or_else(
             || format!("chatgpt-{}", Uuid::new_v4()),
@@ -1202,7 +1426,7 @@ impl PreviewSettings {
         );
         let reference = Uuid::new_v4().to_string();
         roles.normalize(&models);
-        let can_use = tokens.permits_plan() && !models.is_empty();
+        let can_use = identity.permitted(&tokens) && !models.is_empty();
         let session = chatgpt_auth::store_session(
             self.chatgpt_auth.client.clone(),
             identity.clone(),
@@ -1210,6 +1434,8 @@ impl PreviewSettings {
             tokens,
         )?;
         let profile = PlanProfile {
+            catalog_source,
+            route: identity.route(),
             id: id.clone(),
             identity,
             credential_ref: Some(reference),
@@ -1322,19 +1548,7 @@ impl PreviewSettings {
         core: Arc<CoreProcess>,
     ) -> Result<Value, String> {
         let mut active = self.active.lock().await;
-        if let Some(id) = project_id
-            && !active
-                .settings
-                .projects
-                .iter()
-                .any(|project| project.id == id && active.settings.workspace.visible(project))
-        {
-            return Err("项目已取消登记。".into());
-        }
-        if let Some(model) = &selection.model {
-            model.validate(&active.runtime)?;
-        }
-        let mut next = active.settings.clone();
+        let mut next = active.model_change(project_id, &selection)?;
         next.model_preferences.set(role, project_id, selection)?;
         let result = self.commit(&mut active, next, Arc::clone(&core)).await?;
         // Hub and project sessions follow these preferences, so open ones take the change now.
@@ -1345,6 +1559,25 @@ impl PreviewSettings {
             .await;
         }
         Ok(result)
+    }
+
+    pub(crate) async fn save_worker_models(
+        &self,
+        project_id: Option<&str>,
+        workers: Option<Vec<WorkerModel>>,
+        core: Arc<CoreProcess>,
+    ) -> Result<Value, String> {
+        let mut active = self.active.lock().await;
+        let mut next = active.model_change(project_id, &RoleModel::default())?;
+        // One already listed may be unavailable for now. It must not block editing the others.
+        let listed = next.model_preferences.listed(project_id);
+        for entry in workers.iter().flatten() {
+            if !listed.iter().any(|used| used.model == entry.model) {
+                entry.model.validate(&active.runtime)?;
+            }
+        }
+        next.model_preferences.set_workers(project_id, workers)?;
+        self.commit(&mut active, next, core).await
     }
 
     pub(crate) async fn save_fallback_model(
@@ -1402,7 +1635,10 @@ impl PreviewSettings {
             .get(id)
             .cloned()
             .ok_or("请先授权此账号。")?;
-        let models = session.models().await?;
+        // Serialize startup and manual refresh for this account only. Do not
+        // hold the global settings lock while waiting for the provider.
+        let _refresh = session.catalog_refresh.lock().await;
+        let models = session.models().await;
         let mut active = self.active.lock().await;
         if !active
             .plan_sessions
@@ -1417,13 +1653,29 @@ impl PreviewSettings {
             .iter_mut()
             .find(|item| item.id == id)
             .ok_or("找不到该 ChatGPT 账号。")?;
-        profile.models = models;
+        profile.models = match models {
+            Ok(models) => models,
+            Err(error) => {
+                if session.is_codex()
+                    && let Some(current) = active
+                        .settings
+                        .chatgpt_accounts
+                        .iter_mut()
+                        .find(|account| account.id == id)
+                    && current.catalog_source == CatalogSource::Online
+                {
+                    current.catalog_source = CatalogSource::Cached;
+                }
+                return Err(error);
+            }
+        };
+        profile.catalog_source = CatalogSource::Online;
         profile.roles.normalize(&profile.models);
         let route = if profile.models.is_empty() {
             self.proxy.take(id)
         } else {
             self.proxy
-                .update_plan(id.to_owned(), profile.model_catalog(), session)
+                .update_plan(id.to_owned(), profile.model_catalog(), Arc::clone(&session))
                 .map_err(|_| "无法登记 ChatGPT 套餐模型。")?
         };
         let result = self.commit(&mut active, next, core).await;
@@ -1433,7 +1685,11 @@ impl PreviewSettings {
         result
     }
 
-    pub(crate) async fn refresh_saved_chatgpt(&self, core: Arc<CoreProcess>) {
+    pub(crate) async fn refresh_saved_chatgpt(
+        &self,
+        core: Arc<CoreProcess>,
+        mut notify: impl FnMut(),
+    ) {
         let ids: Vec<_> = {
             let active = self.active.lock().await;
             active
@@ -1445,6 +1701,7 @@ impl PreviewSettings {
         };
         for id in ids {
             let _ = self.refresh_chatgpt(&id, Arc::clone(&core)).await;
+            notify();
         }
     }
 
@@ -1455,10 +1712,8 @@ impl PreviewSettings {
     ) -> Result<Value, String> {
         let mut active = self.active.lock().await;
         let mut next = active.settings.clone();
-        let reference = next
-            .remove_plan(id)
-            .ok_or("找不到该 ChatGPT 账号。")?
-            .credential_ref;
+        let removed = next.remove_plan(id).ok_or("找不到该 ChatGPT 账号。")?;
+        let reference = removed.credential_ref;
         let route = self.proxy.take(id);
         let session = active.plan_sessions.remove(id);
         match self.commit(&mut active, next, core).await {
@@ -1481,7 +1736,9 @@ impl PreviewSettings {
             true
         };
         let mut result = self.view().await;
-        if !disconnected {
+        if removed.route == LoginRoute::Codex {
+            result["notice"] = json!("已在本机退出 Codex，远端授权需在 ChatGPT 中管理。");
+        } else if !disconnected {
             result["notice"] =
                 json!("已停止在本机使用此账号。未能确认撤销，请在 ChatGPT 设置中断开 Filo。");
         }
@@ -2293,10 +2550,36 @@ impl PreviewSettings {
         Ok(id)
     }
 
+    pub(crate) async fn save_provider_limit(
+        &self,
+        origin: String,
+        limit: usize,
+    ) -> Result<Value, String> {
+        let mut active = self.active.lock().await;
+        if !provider_origins(&active).contains_key(&origin) || limit > 1024 {
+            return Err("请为已配置的服务设置 1 至 1024 个并发请求，或恢复默认值。".into());
+        }
+        let mut next = active.settings.clone();
+        if limit == 0 {
+            next.provider_limits.remove(&origin);
+        } else {
+            next.provider_limits.insert(origin, limit);
+        }
+        // The limit belongs to the local proxy. No agent catalog or credentials change.
+        stage(&self.file, &next)
+            .and_then(|file| file.persist(&self.file).map_err(|error| error.error))
+            .map_err(|_| "暂时无法写入设置，请检查磁盘后重试。")?;
+        self.proxy.apply_limits(&next.provider_limits);
+        active.settings = next;
+        Ok(public(&active))
+    }
+
     pub(crate) async fn save_preferences(
         &self,
         approval_mode: Option<ApprovalMode>,
         worker_limit: Option<u8>,
+        requirement_limit: Option<u16>,
+        command_limit: Option<u16>,
         hub_dispatch: Option<HubDispatchMode>,
         core: Arc<CoreProcess>,
     ) -> Result<Value, String> {
@@ -2307,65 +2590,10 @@ impl PreviewSettings {
         let mut next = active.settings.clone();
         next.approval_mode = approval_mode.unwrap_or(next.approval_mode);
         next.worker_limit = worker_limit.unwrap_or(next.worker_limit);
+        next.requirement_limit = requirement_limit.unwrap_or(next.requirement_limit);
+        next.command_limit = command_limit.unwrap_or(next.command_limit);
         next.hub_dispatch = hub_dispatch.unwrap_or(next.hub_dispatch);
         self.commit(&mut active, next, core).await
-    }
-
-    pub(crate) async fn save_web_search(
-        &self,
-        enabled: Option<bool>,
-        api_key: Option<String>,
-        core: Arc<CoreProcess>,
-    ) -> Result<Value, String> {
-        let mut active = self.active.lock().await;
-        let mut next = active.settings.clone();
-        let search = &mut next.web_search;
-        let old_reference = search.key_ref.clone();
-        let route = match api_key.as_deref().map(str::trim) {
-            Some("") => {
-                *search = WebSearchPreferences::default();
-                None
-            }
-            Some(key) => {
-                let route = WebSearchRoute::new(key)?;
-                let reference = Uuid::new_v4().to_string();
-                save_search_key(&reference, key)?;
-                search.enabled = enabled.unwrap_or(search.enabled || search.key_ref.is_none());
-                search.key_ref = Some(reference);
-                search.key_hint = if key.len() > 8 {
-                    key[key.len() - 4..].to_owned()
-                } else {
-                    String::new()
-                };
-                search.enabled.then_some(route)
-            }
-            None => {
-                let Some(enabled) = enabled else {
-                    return Ok(public(&active));
-                };
-                search.enabled = enabled;
-                if enabled {
-                    let reference = search.key_ref.as_deref().ok_or("请先填写 Exa API key。")?;
-                    Some(WebSearchRoute::new(&read_search_key(Some(reference))?)?)
-                } else {
-                    None
-                }
-            }
-        };
-        let new_reference = search.key_ref.clone();
-        let previous = self.proxy.replace_web_search(route);
-        let result = self.commit(&mut active, next, core).await;
-        if result.is_err() {
-            self.proxy.replace_web_search(previous);
-        }
-        if new_reference != old_reference {
-            retire_search_key(if result.is_ok() {
-                old_reference.as_deref()
-            } else {
-                new_reference.as_deref()
-            });
-        }
-        result
     }
 
     async fn commit(
@@ -2392,6 +2620,7 @@ impl PreviewSettings {
             install(core, active.runtime.clone()).await?;
             return Err("保存设置失败，已恢复上一次设置。".into());
         }
+        self.proxy.apply_limits(&settings.provider_limits);
         active.settings = settings;
         active.runtime = runtime;
         if !active.runtime["dispatch"].is_null() {
@@ -2449,7 +2678,7 @@ fn configuration(
             }
         }
     }
-    config["webSearch"] = proxy.web_search_config();
+    config["nativeWebSearch"] = json!(true);
     config["archivedProjects"] = json!(
         settings
             .projects
@@ -2505,6 +2734,7 @@ fn configuration(
             "leadModel":lead_model,"workerModel":worker_model,
             "modelPreferences":settings.model_preferences,
             "workerLimit":settings.worker_limit, "approvalMode":settings.approval_mode,
+            "requirementLimit":settings.requirement_limit, "commandLimit":settings.command_limit,
             "hubDispatch":settings.hub_dispatch,
             "workspaceRoot":settings.workspace.available_root(),
             "projects":projects.map(Project::for_dispatch).collect::<Vec<_>>(),
@@ -2546,6 +2776,56 @@ mod tests {
             context_window: 16000,
             max_tokens: 2048,
         }
+    }
+
+    fn worker(provider: &str, tags: &[&str], note: &str) -> WorkerModel {
+        serde_json::from_value(json!({
+            "model":{"provider":provider,"id":"m"},"thinking":"high","tags":tags,"note":note,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn worker_models_keep_their_order_and_a_project_can_have_its_own() {
+        let mut prefs = ModelPreferences::default();
+        let list = vec![
+            worker("plan", &["hard", "backend"], " 涉及数据库\n时优先 "),
+            worker("api", &[], ""),
+        ];
+        prefs.set_workers(None, Some(list)).unwrap();
+        prefs
+            .set_workers(Some("alpha"), Some(vec![worker("api", &["routine"], "")]))
+            .unwrap();
+        prefs.set_workers(Some("beta"), Some(vec![])).unwrap();
+        let saved = serde_json::to_value(&prefs).unwrap();
+        assert_eq!(
+            saved["workers"][0],
+            json!({"model":{"provider":"plan","id":"m"},"thinking":"high",
+                "tags":["backend","hard"],"note":"涉及数据库 时优先"})
+        );
+        assert_eq!(saved["workers"][1]["model"]["provider"], "api");
+
+        // Read back as saved, an emptied list of a project included.
+        let mut prefs: ModelPreferences = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&prefs).unwrap(), saved);
+        assert_eq!(prefs.listed(Some("alpha")).len(), 1);
+        assert!(prefs.listed(Some("beta")).is_empty());
+        assert_eq!(prefs.listed(Some("gamma")).len(), 2);
+
+        for broken in [
+            vec![worker("api", &[], ""), worker("api", &["hard"], "")],
+            vec![worker("api", &["later"], "")],
+            vec![worker("api", &[], &"长".repeat(201))],
+            (0..=MAX_WORKER_MODELS)
+                .map(|n| worker(&n.to_string(), &[], ""))
+                .collect(),
+        ] {
+            assert!(prefs.set_workers(None, Some(broken)).is_err());
+        }
+        assert_eq!(prefs.workers.len(), 2);
+        prefs.set_workers(Some("alpha"), None).unwrap();
+        prefs.set_workers(Some("beta"), None).unwrap();
+        assert!(prefs.projects.is_empty());
     }
 
     #[test]
@@ -2636,6 +2916,32 @@ mod tests {
         assert!(!settings.web_search.enabled && settings.web_search.key_ref.is_none());
     }
 
+    #[tokio::test]
+    async fn stored_search_preference_is_inert_and_preserved() {
+        let settings: Settings = serde_json::from_value(json!({
+            "webSearch":{"enabled":true,"keyRef":"fixture-old-search","keyHint":"test"}
+        }))
+        .unwrap();
+        let proxy = ModelProxy::start(vec![]).await.unwrap();
+        let hub = tempfile::tempdir().unwrap();
+        let runtime = configuration(&proxy, hub.path(), &settings, None, None);
+        assert_eq!(runtime["nativeWebSearch"], true);
+        assert!(runtime.get("webSearch").is_none());
+        assert!(!runtime.to_string().contains("fixture-old-search"));
+        assert_eq!(
+            serde_json::to_value(&settings).unwrap()["webSearch"]["keyRef"],
+            "fixture-old-search"
+        );
+        let view = public(&Active {
+            settings,
+            runtime,
+            issue: None,
+            plan_sessions: HashMap::new(),
+            picked_projects: BTreeSet::new(),
+        });
+        assert!(view.get("webSearch").is_none());
+    }
+
     #[test]
     fn the_ui_view_only_reports_whether_a_key_is_set() {
         let settings = Settings {
@@ -2680,6 +2986,11 @@ mod tests {
         }))
         .unwrap();
         assert!(matches!(old.hub_dispatch, HubDispatchMode::Confirm));
+        assert_eq!((old.requirement_limit, old.command_limit), (0, 0));
+        old.requirement_limit = 2;
+        old.command_limit = 4;
+        old.provider_limits
+            .insert("http://127.0.0.1:11434".into(), 5);
         old.hub_dispatch = HubDispatchMode::Auto;
         stage(&file, &old).unwrap().persist(&file).unwrap();
         let reopened = PreviewSettings::open(data.path(), data.path().to_path_buf())
@@ -2689,6 +3000,13 @@ mod tests {
         assert_eq!(view["hubDispatch"], "auto");
         assert_eq!(view["approvalMode"], "plan");
         assert_eq!(view["workerLimit"], 2);
+        assert_eq!(view["providerLimits"][0]["limit"], 5);
+        assert_eq!(view["providerLimits"][0]["defaultLimit"], 1);
+        let config = reopened.bootstrap().unwrap();
+        for (field, limit) in [("requirementLimit", 2), ("commandLimit", 4)] {
+            assert_eq!(view[field], limit);
+            assert_eq!(config["dispatch"][field], limit);
+        }
         assert_eq!(
             reopened.bootstrap().unwrap()["dispatch"]["hubDispatch"],
             "auto"
@@ -2696,10 +3014,43 @@ mod tests {
     }
 
     #[test]
+    fn plan_catalog_retains_screenshot_support_across_restarts() {
+        let mut profile = PlanProfile {
+            catalog_source: CatalogSource::Online,
+            route: LoginRoute::Codex,
+            id: "chatgpt-fixture".into(),
+            identity: chatgpt_auth::tests::offline_codex_sign_in("local").identity,
+            credential_ref: None,
+            roles: PlanRoles::default(),
+            models: serde_json::from_value(json!([
+                {"id":"gpt-6.2-sol","name":"Old","contextWindow":32000},
+                {"id":"unknown","name":"Unknown","contextWindow":32000},
+                {"id":"gpt-6.3-astra","name":"Text","contextWindow":32000,"vision":false},
+                {"id":"new","name":"Vision","contextWindow":32000,"vision":true}
+            ]))
+            .unwrap(),
+        };
+        profile.restore_catalog();
+        let catalog = profile.model_catalog();
+        assert_eq!(catalog[0]["input"], json!(["text", "image"]));
+        assert_eq!(catalog[1]["input"], json!(["text"]));
+        assert_eq!(catalog[2]["input"], json!(["text"]));
+        assert_eq!(catalog[3]["input"], json!(["text", "image"]));
+        profile.models.clear();
+        profile.restore_catalog();
+        assert!(profile.model_catalog().iter().any(|model| {
+            model["id"] == "gpt-6.2-sol" && model["input"] == json!(["text", "image"])
+        }));
+    }
+
+    #[test]
     fn plan_models_offer_the_reasoning_levels_the_plan_lists() {
         let profile = PlanProfile {
+            catalog_source: CatalogSource::Online,
+            route: LoginRoute::Official,
             id: "chatgpt-fixture".into(),
             identity: Identity {
+                codex_account: None,
                 client_id: "oaiapp_fixture".into(),
                 subject: "fixture-subject".into(),
                 email: "fixture@example.invalid".into(),
@@ -2708,18 +3059,21 @@ mod tests {
             roles: PlanRoles::default(),
             models: vec![
                 PlanModel {
+                    vision: None,
                     id: "deep".into(),
                     name: "Deep".into(),
                     context_window: 32000,
                     reasoning_levels: vec!["low".into(), "high".into(), "max".into()],
                 },
                 PlanModel {
+                    vision: None,
                     id: "quick".into(),
                     name: "Quick".into(),
                     context_window: 32000,
                     reasoning_levels: vec!["none".into(), "minimal".into()],
                 },
                 PlanModel {
+                    vision: None,
                     id: "plain".into(),
                     name: "Plain".into(),
                     context_window: 32000,
@@ -2751,8 +3105,11 @@ mod tests {
             settings: Settings {
                 active_chatgpt: Some(route.into()),
                 chatgpt_accounts: vec![PlanProfile {
+                    catalog_source: CatalogSource::Online,
+                    route: LoginRoute::Official,
                     id: route.into(),
                     identity: Identity {
+                        codex_account: None,
                         client_id: "oaiapp_fixture".into(),
                         subject: "fixture-subject".into(),
                         email: "fixture@example.invalid".into(),
@@ -2760,6 +3117,7 @@ mod tests {
                     credential_ref: Some("fixture-local-ref".into()),
                     roles,
                     models: vec![PlanModel {
+                        vision: None,
                         id: "plan-hub".into(),
                         name: "Fixture hub".into(),
                         context_window: 32000,

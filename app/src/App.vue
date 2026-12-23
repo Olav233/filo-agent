@@ -9,7 +9,10 @@ import Icon from "./components/Icon.vue";
 import NewProjects from "./components/NewProjects.vue";
 import FileRefs from "./components/FileRefs.vue";
 import ThreadNav from "./components/ThreadNav.vue";
-import { navTurns } from "./lib/threadNav.js";
+import TurnWindow from "./components/TurnWindow.vue";
+import { useTranscript } from "./lib/transcript.js";
+import { reportTargets } from "./lib/threadNav.js";
+import { endedRounds, placeRounds, roundStates } from "./lib/rounds.js";
 import { pickGreeting, pickEnglishGreeting } from "./lib/greetings.js";
 import ProviderQuota from "./components/ProviderQuota.vue";
 import ContextPanel from "./components/ContextPanel.vue";
@@ -33,18 +36,19 @@ import { state, isChat, isHub, activeProjects, projectArchived, sessionArchived,
   shownMessages, toolResults, sessionTitle, closePreview, switchMode, openSession, retryMessage, editMessage, renameSession, trashSession } from "./lib/store.js";
 import { exportConversation } from "./lib/exporter.js";
 import { changesByTurn } from "./lib/changes.js";
-import { finalReplies, foldPlan } from "./lib/steps.js";
 import { preferences } from "./lib/preferences.js";
 import StepsFold from "./components/StepsFold.vue";
 import SessionPlan from "./components/SessionPlan.vue";
 import CollarLoader from "./components/CollarLoader.vue";
-import RequirementProgress from "./components/RequirementProgress.vue";
+import ThinkingLabel from "./components/ThinkingLabel.vue";
+import RequirementDock from "./components/RequirementDock.vue";
 import { slideIn } from "./lib/motion.js";
 import { watchCapabilities } from "./lib/coreCapabilities.js";
-import { bootCore, core, coreActiveCompacting, coreActiveUsage, coreCanCompactThread, coreCompactThread, coreActiveDraftRequests, coreActiveProject, coreActiveRequirements, coreActiveRole, coreActiveShell, coreActiveThread, coreActiveTurnError, coreArchiveProject, coreArchiveSession, coreArchivedProject, coreDeleteSession, coreDesktop, coreEditQuestion, coreExportSession, coreForkAnswer, coreHandoffAnswer, coreLeadQuestions, coreLoadComputerUse, coreLoadSettings, coreMessages, coreNewForMode, coreOpening, corePermissionRequests, coreProjectArchived, coreProjectUsable, coreReadOnly, coreReconnect, coreRefreshWorkspace, coreReload, coreRenameSession, coreRequestThreadName, coreRetryAnswer, coreRetryPending, coreRunning, coreSelectThread, coreSwitchMode, coreThreadMessageLocked, coreThreadWritable, coreToast, disposeCore, hasCoreBridge } from "./lib/coreDesktop.js";
+import { bootCore, core, coreActiveCompacting, coreActiveUsage, coreCanCompactThread, coreCompactThread, coreActiveDraftRequests, coreActiveProject, coreActiveRequirements, coreRequirementHubId, coreActiveRole, coreActiveShell, coreActiveThread, coreActiveTurnError, coreArchiveProject, coreArchiveSession, coreArchivedProject, coreDeleteSession, coreDesktop, coreEditQuestion, coreExportSession, coreForkAnswer, coreHandoffAnswer, coreLeadQuestions, coreLoadComputerUse, coreLoadSettings, coreMessages, coreNewForMode, coreOpenThread, coreOpening, corePermissionRequests, coreProjectArchived, coreProjectUsable, coreReadOnly, coreReconnect, coreRefreshWorkspace, coreReload, coreRenameSession, coreRequestThreadName, coreRetryAnswer, coreRetryPending, coreRunning, coreSelectThread, coreSwitchMode, coreThreadMessageLocked, coreThreadWritable, coreToast, disposeCore, hasCoreBridge } from "./lib/coreDesktop.js";
 import { loadBrowser } from "./lib/browserSettings.js";
 
 const sidebar = ref(null);
+const requirementHost = computed(() => sidebar.value?.requirementHost);
 const settingsOpen = ref(false);
 const settingsSection = ref("appearance");
 function openSettings(section = "appearance") {
@@ -73,36 +77,33 @@ const restoreDisabled = computed(() => {
     ? here.projectId == null || core.projectArchiveBusy.has(String(here.projectId))
     : !coreActiveThread.value?.sessionRef || core.sessionBusy.has(core.selectedId);
 });
-const contextButton = ref(null);
+const contextAnchor = ref(null);
 const saved = (key, fallback) => { try { const v = localStorage.getItem(key); return v === null ? fallback : v === "open"; } catch { return fallback; } };
 const keep = (key, open) => { try { localStorage.setItem(key, open ? "open" : "closed"); } catch {} };
 
 // Window layout. The conversation keeps MAIN_MIN (room for the hub composer's toolbar). As the
-// window narrows, the context panel folds away first, then the sidebar. What folded away for lack
-// of room comes back when the window widens; what the user closed stays closed. In a window too
-// narrow for them, the toggles float the sidebar or panel over the conversation instead.
+// window narrows the sidebar folds away; it comes back when the window widens, unless the user
+// closed it. In a window too narrow for it, the toggle floats it over the conversation instead.
 const MAIN_MIN = 560, SIDE_MIN = 220, SIDE_MAX = 480;
 const winW = ref(innerWidth);
 addEventListener("resize", () => { winW.value = innerWidth; });
-const panelOpen = ref(saved("contextPanel", true));  // the user's choice, kept
 const sideOpen = ref(saved("sidebar", true));
-const panelFloat = ref(false), sideFloat = ref(false); // floating over a narrow window, not kept
-const panelW = computed(() => Math.round(Math.min(320, Math.max(216, winW.value * .25))));
+const sideFloat = ref(false); // floating over a narrow window, not kept
 const sideFits = computed(() => winW.value >= SIDE_MIN + MAIN_MIN);
 const sideDocked = computed(() => sideOpen.value && sideFits.value);
-const panelFits = computed(() => winW.value >= (sideDocked.value ? SIDE_MIN : 0) + MAIN_MIN + panelW.value);
-const panelDocked = computed(() => panelOpen.value && panelFits.value);
-const panelShown = computed(() => panelDocked.value || panelFloat.value);
 const sideShown = computed(() => sideDocked.value || sideFloat.value);
 // Docked or floating, what docks again closes its float.
-watch(panelDocked, on => { if (on) panelFloat.value = false; });
 watch(sideDocked, on => { if (on) sideFloat.value = false; });
-function togglePanel(open, restoreFocus = false) {
-  if (!open) { panelFloat.value = false; if (panelDocked.value) { panelOpen.value = false; keep("contextPanel", false); } }
-  else if (panelFits.value) { panelOpen.value = true; keep("contextPanel", true); }
-  else panelFloat.value = true;
-  if (restoreFocus) nextTick(() => contextButton.value?.focus());
+// The context card opens from the ring in the status line and closes on a click elsewhere,
+// Escape, or another conversation.
+const contextOpen = ref(false);
+function toggleContext(open = !contextOpen.value, restoreFocus = false) {
+  contextOpen.value = open;
+  if (!open && restoreFocus) nextTick(() => contextAnchor.value?.querySelector(".ring")?.focus());
 }
+function contextOutside(e) { if (!contextAnchor.value?.contains(e.target)) contextOpen.value = false; }
+watch(contextOpen, on => on ? document.addEventListener("pointerdown", contextOutside, true) : document.removeEventListener("pointerdown", contextOutside, true));
+watch(() => [core.selectedId, state.sessionFile, state.preview?.path], () => { contextOpen.value = false; });
 function toggleSide() {
   if (sideDocked.value) { sideOpen.value = false; keep("sidebar", false); }
   else if (sideFloat.value) sideFloat.value = false;
@@ -121,12 +122,12 @@ const sideDragging = ref(false);
 // The width it asks for (dragged, or a quarter of the window), then what is left beside the conversation.
 const sideWant = computed(() => sideWidth.value ?? Math.round(Math.min(260, Math.max(SIDE_MIN, winW.value * .25 - 30))));
 const sideW = computed(() => sideDocked.value
-  ? Math.max(SIDE_MIN, Math.min(sideWant.value, winW.value - MAIN_MIN - (panelDocked.value ? panelW.value : 0)))
+  ? Math.max(SIDE_MIN, Math.min(sideWant.value, winW.value - MAIN_MIN))
   : Math.min(Math.max(sideWant.value, 260), winW.value - 48)); // floating: wide enough to cover the title bar's own toggle and switch
 const layoutStyle = computed(() => ({
   "--sidebar-width": sideW.value + "px",
-  gridTemplateColumns: [sideDocked.value && sideW.value + "px", "minmax(0, 1fr)", panelDocked.value && panelW.value + "px"].filter(Boolean).join(" "),
-  gridTemplateAreas: '"' + [sideDocked.value && "sidebar", "conversation", panelDocked.value && "context"].filter(Boolean).join(" ") + '"',
+  gridTemplateColumns: [sideDocked.value && sideW.value + "px", "minmax(0, 1fr)"].filter(Boolean).join(" "),
+  gridTemplateAreas: '"' + [sideDocked.value && "sidebar", "conversation"].filter(Boolean).join(" ") + '"',
 }));
 const sideBox = () => document.querySelector(".app > .side")?.getBoundingClientRect();
 function setSideWidth(w, save = true) {
@@ -198,8 +199,24 @@ const composer = ref(null);
 // The new-project prompt sits in the main area's bottom-right corner, above the input bar when it is docked at the bottom.
 const foot = ref(null);
 const footHeight = ref(0);
+const scrollbarWidth = ref(0); // what the thread loses to its scrollbar; the composer leaves the same room
 const stick = ref(true);
+// The message at the top of the view and how far it is scrolled, per conversation. Heights above it
+// can differ by the time the user returns, so the pixel position alone would show something else.
 const readingPositions = new Map();
+function readingPlace(root) {
+  const { top } = root.getBoundingClientRect();
+  for (const message of root.querySelectorAll("[data-msg]")) {
+    const box = message.getBoundingClientRect();
+    if (box.height && box.bottom > top) return { key: message.dataset.msg, offset: box.top - top, scrollTop: root.scrollTop };
+  }
+  return { scrollTop: root.scrollTop };
+}
+function returnTo(root, place) {
+  root.scrollTop = place.scrollTop;
+  const message = place.key && root.querySelector(`[data-msg="${CSS.escape(place.key)}"]`);
+  if (message) root.scrollTop += message.getBoundingClientRect().top - root.getBoundingClientRect().top - place.offset;
+}
 const sessionKey = computed(() => {
   if (coreDesktop) return core.selectedId ? JSON.stringify(["core", core.selectedId]) : null;
   if (state.preview) return JSON.stringify(["preview", state.preview.path]);
@@ -212,14 +229,16 @@ watch(sessionKey, async (key, previous) => {
   // The pre-flush watcher can still measure the outgoing conversation.
   if (previous) {
     if (stick.value) readingPositions.delete(previous);
-    else readingPositions.set(previous, el.scrollTop);
+    else readingPositions.set(previous, readingPlace(el));
   }
   await nextTick();
   if (sessionKey.value !== key) return;
   pinning = false;
-  const top = readingPositions.get(key);
-  stick.value = top === undefined;
-  el.scrollTop = top ?? el.scrollHeight;
+  const place = readingPositions.get(key);
+  stick.value = !place;
+  if (place) returnTo(el, place);
+  else el.scrollTop = el.scrollHeight;
+  checkArrivals();
 });
 
 const waitingForSession = ref(false);
@@ -235,12 +254,16 @@ const liveTitle = computed(() => coreDesktop ? coreActiveThread.value?.name || t
 // Keep the composer anchored to the displayed conversation while the next one loads.
 // A 动手 handoff's message stays out of the hub thread (makeReal.js).
 const inHub = computed(() => coreDesktop ? coreActiveRole.value === "hub" : !!state.hubDir && (state.preview?.cwd || state.cwd) === state.hubDir);
+const roundCache = new Map();
+const placed = computed(() => coreDesktop && inHub.value
+  ? placeRounds(coreMessages.value, coreActiveRequirements.value, core.selectedId, roundCache)
+  : { messages: coreMessages.value, targets: new Map() });
 const visible = computed(() => coreDesktop
-  ? coreMessages.value.filter(m => m.role !== "system" && m.role !== "toolResult" && !(inHub.value && isIdeaHandoff(m)))
+  ? placed.value.messages.filter(m => m.role !== "system" && m.role !== "toolResult" && !(inHub.value && isIdeaHandoff(m)))
   : shownMessages.value.filter((m) => m.role !== "system" && m.role !== "toolResult" && !(inHub.value && isIdeaHandoff(m))));
 // Empty means nothing was said yet, hidden handoff included, and no handoff is on its way.
 const emptySession = computed(() => coreDesktop
-  ? !coreRunning.value && !coreActiveDraftRequests.value.length && !coreActiveRequirements.value.length && !coreMessages.value.some(m => m.role === "user" || m.role === "assistant")
+  ? !coreRunning.value && !coreActiveDraftRequests.value.length && (!inHub.value || !coreActiveRequirements.value.length) && !coreMessages.value.some(m => m.role === "user" || m.role === "assistant")
   : state.running && !state.exited && !state.preview && !state.ideaOpening && !state.streaming &&
     !shownMessages.value.some(m => m.role === "user" || m.role === "assistant"));
 const title = computed(() => coreDesktop ? liveTitle.value : state.preview ? state.preview.name : liveTitle.value);
@@ -259,7 +282,7 @@ function onWindowFocus() {
 watch(emptySession, (shown) => { if (shown) refreshGreeting(); });
 
 // One entry per question asked, for the navigation rail of long conversations.
-const turns = computed(() => navTurns(visible.value));
+const turns = computed(() => transcript.value.groups.flatMap(group => group.navigation.value));
 const NAV_MIN = 5; // rounds before the left rail appears; the thread then keeps room for it
 const lastAnswer = computed(() => [...state.messages].reverse().find(m => m.role === "assistant"));
 // Core's retry belongs to the trailing item of the conversation on screen when that item is a
@@ -292,25 +315,98 @@ const changesCwd = computed(() => coreDesktop
   : state.preview?.cwd || state.cwd);
 
 // Finished turns fold their working steps into one row (lib/steps.js), unless the setting keeps them open.
-const noFold = { turns: new Map(), fold: new Map() };
 const liveTurn = computed(() => coreDesktop ? coreRunning.value : state.preview ? isBusySession(state.preview.path) : state.streaming);
-const actionReplies = computed(() => finalReplies(visible.value, liveTurn.value));
-// Core carries each tool result on its own tool call; folding needs the same map pi keeps.
-const coreToolResults = computed(() => {
-  const map = {};
-  if (!coreDesktop) return map;
-  for (const m of visible.value) for (const b of Array.isArray(m.content) ? m.content : []) {
-    if (b?.type === "toolCall" && b.coreResult) map[b.id] = b.coreResult;
+const transcript = useTranscript(visible, liveTurn, () => ({
+  compact: preferences.transcript === "compact",
+  fold: preferences.steps !== "open",
+  results: coreDesktop ? undefined : toolResults.value,
+}), coreDesktop);
+// A card that grows above the reader must not move what is being read; TurnWindow sees to that.
+const virtualHistory = computed(() => coreDesktop && (inHub.value || transcript.value.groups.length >= 20));
+const reportLinks = computed(() => inHub.value
+  ? new Map([...reportTargets(coreActiveRequirements.value.filter(card => !placed.value.targets.has(card.cardKey)), visible.value), ...placed.value.targets])
+  : new Map());
+const locatedReport = ref(null);
+let reportTimer;
+function clearLocatedReport() {
+  clearTimeout(reportTimer);
+  locatedReport.value = null;
+}
+watch(sessionKey, clearLocatedReport);
+onBeforeUnmount(clearLocatedReport);
+
+// A result lands in its own card, which may be off screen by then: say so until it was in view.
+const arrivals = ref([]);
+const arrival = computed(() => arrivals.value.find(entry => entry.hubId === core.selectedId && entry.direction));
+const arrivalState = computed(() => arrival.value && ({ done: tr('已完成'), interrupted: tr('已中断') }[arrival.value.status] ?? tr('失败')));
+if (coreDesktop) watch(() => roundStates(core.requirements), (now, before) => {
+  const ended = endedRounds(before, now);
+  if (!ended.length) return;
+  arrivals.value = [...arrivals.value, ...ended];
+  checkArrivals();
+});
+async function checkArrivals() {
+  if (!arrivals.value.length) return;
+  await nextTick();
+  requestAnimationFrame(() => {
+    const root = scroller.value?.getBoundingClientRect();
+    if (!root) return;
+    const next = arrivals.value.flatMap(entry => {
+      const key = entry.hubId === core.selectedId && reportLinks.value.get(entry.cardKey);
+      const box = key && scroller.value.querySelector(`[data-msg="${CSS.escape(key)}"]`)?.getBoundingClientRect();
+      if (!box) return [entry];
+      // A retry has taken the card over, so the earlier outcome is old news.
+      const shown = visible.value.find(m => m._k === key)?.round;
+      if (shown && shown !== entry.cardKey) return [];
+      const direction = box.bottom < root.top + 40 ? "up" : box.top > root.bottom - 40 ? "down" : null;
+      return direction ? [entry.direction === direction ? entry : { ...entry, direction }] : [];
+    });
+    if (next.length !== arrivals.value.length || next.some((entry, i) => entry !== arrivals.value[i])) arrivals.value = next;
+  });
+}
+
+let reportNavigation = 0;
+async function locateReport(cardKey) {
+  const hubId = coreRequirementHubId.value;
+  if (!hubId) return;
+  const navigation = ++reportNavigation;
+  sideFloat.value = false;
+  if (core.selectedId !== hubId || coreOpening.value) {
+    coreSelectThread(hubId);
+    if (core.selectedId !== hubId) return;
+    // Share the selection's open request. A detached transcript can be stale.
+    try { await coreOpenThread(hubId); }
+    catch { return; } // The thread already shows the open error.
+    await nextTick();
+    if (navigation !== reportNavigation || core.selectedId !== hubId) return;
   }
-  return map;
-});
-const steps = computed(() => {
-  const compact = preferences.transcript === "compact";
-  if (!compact && preferences.steps === "open") return noFold;
-  return foldPlan(visible.value, coreDesktop ? coreToolResults.value : toolResults.value, { live: liveTurn.value, compact });
-});
+  const key = reportLinks.value.get(cardKey);
+  if (!key) {
+    coreToast(tr('当前对话中找不到这条回报。'), "warning");
+    return;
+  }
+  revealMatch(key);
+  clearLocatedReport();
+  // A report starts its own turn. Pin it before looking up the DOM node, even
+  // when the transcript only has a height placeholder for that turn.
+  locatedReport.value = key;
+  await nextTick();
+  if (locatedReport.value !== key) return;
+  const root = scroller.value;
+  const target = root?.querySelector(`.report[data-msg="${CSS.escape(key)}"]`);
+  if (!target) {
+    clearLocatedReport();
+    coreToast(tr('当前对话中找不到这条回报。'), "warning");
+    return;
+  }
+  const offset = target.getBoundingClientRect().top - root.getBoundingClientRect().top;
+  const instant = virtualHistory.value || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  root.scrollTo({ top: root.scrollTop + offset - (findOpen.value ? 64 : 18), behavior: instant ? "instant" : "smooth" });
+  reportTimer = setTimeout(clearLocatedReport, 1800);
+}
+const planFor = m => transcript.value.byMessage.get(m)?.plan.value;
 const openTurns = reactive(new Set()); // turns the user unfolded, by their first answer's key
-const foldOf = m => { const f = steps.value.fold.get(m); return f && !openTurns.has(f.turn) ? f : null; };
+const foldOf = m => { const f = planFor(m)?.fold.get(m); return f && !openTurns.has(f.turn) ? f : null; };
 const toggleTurn = key => { if (!openTurns.delete(key)) openTurns.add(key); };
 
 // A failed answer already shows core's own error and offers its retry, so the generic turn error
@@ -345,7 +441,7 @@ const origin = computed(() => {
     if (!id || !["lead", "worker"].includes(coreActiveRole.value)) return null;
     const requirement = core.requirements.find(r => r.leadThreadId === id || (r.workers || []).some(w => w.threadId === id));
     const worker = coreActiveRole.value === "worker";
-    const to = worker ? requirement?.leadThreadId : requirement?.hubThreadId;
+    const to = worker ? requirement?.leadThreadId : coreRequirementHubId.value;
     if (!to || !core.threads.some(thread => thread.threadId === to && thread.role === (worker ? "lead" : "hub"))) return null;
     return { label: worker ? tr('项目主控') : tr('中控对话'), to };
   }
@@ -470,7 +566,7 @@ function revealMatch(messageKey) {
   stick.value = false;
   if (messageKey == null) return;
   const message = visible.value.find(m => String(m._k) === messageKey);
-  const fold = steps.value.fold.get(message);
+  const fold = planFor(message)?.fold.get(message);
   if (fold) openTurns.add(fold.turn);
 }
 function openFind() { if (findOpen.value) findBar.value?.focus(); else findOpen.value = true; }
@@ -479,7 +575,7 @@ function closeFind() { findActive.value = false; findOpen.value = false; compose
 const thinkingDots = computed(() => {
   if (coreDesktop) {
     if (!coreRunning.value) return false;
-    const last = visible.value.at(-1);
+    const last = visible.value.findLast(m => !m.round);
     return !last || last.role !== "assistant" || !(last.content || []).some(block => block?.type === "text" && block.text);
   }
   if (state.preview) return false;
@@ -505,7 +601,7 @@ const coreHubCard = computed(() => {
   const request = coreActiveDraftRequests.value[0];
   if (!request?.draft) return null;
   const draft = request.draft;
-  const followUp = request.params?.name === "follow_up_requirement";
+  const followUp = ["follow_up_requirement","steer_requirement"].includes(request.params?.name);
   const projects = core.settings.projects.filter(coreProjectUsable).map(project => ({ ...project, path: project.id }));
   const proposal = draft.newProject;
   return {
@@ -515,6 +611,7 @@ const coreHubCard = computed(() => {
     name: proposal?.name,
     description: proposal?.description,
     target: draft.target,
+    steer: draft.steer,
     project: draft.project ? { ...draft.project, path: draft.project.id } : null,
     projects,
     title: draft.title,
@@ -533,11 +630,10 @@ const coreApproval = computed(() => corePermissionRequests.value[0] || null);
 // A project session's own steps stay pinned while it works and until every step is done.
 const coreSessionPlan = computed(() => {
   const thread = coreActiveThread.value;
-  const plan = thread?.role === "act" ? thread.plan || [] : [];
+  const plan = ["act", "lead"].includes(thread?.role) ? thread.plan || [] : [];
   return plan.length && (coreRunning.value || plan.some(step => step.status !== "done")) ? plan : null;
 });
-// The hub's own question, shown only while its thread is the selected one and only when it is
-// first in the hub's queue; a requirement card behind it waits its turn.
+// Questions and proposals share the same queue across conversations.
 const coreQuestion = computed(() => {
   const request = coreActiveDraftRequests.value[0];
   if (request?.question?.role !== "hub") return null;
@@ -582,19 +678,28 @@ function showWindowMonitor() {
 // While a jump to the end is in flight, its own scroll events must not turn following off;
 // the user scrolling with the wheel or a touch takes over again.
 let pinning = false;
+let followedTop = null, followedHeight = 0, handledAt = -Infinity;
 function onScroll() {
+  checkArrivals();
   const el = scroller.value;
   const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   if (pinning) { if (atEnd) pinning = false; return; }
+  // An estimated turn may materialize between our scroll write and its event.
+  // Only a real move away from that position cancels following the live tail.
+  if (virtualHistory.value && stick.value && !atEnd && el.scrollTop === followedTop) return;
+  // Content that shrinks and grows again moves the view by itself; the resize observer is about to follow it.
+  if (virtualHistory.value && stick.value && !atEnd && el.scrollHeight !== followedHeight && performance.now() - handledAt > 200) return;
+  if (atEnd) followedHeight = el.scrollHeight;
   stick.value = atEnd;
 }
-const release = () => { pinning = false; };
+const release = () => { pinning = false; handledAt = performance.now(); };
 function toBottom(behavior = "smooth") {
   const el = scroller.value;
   stick.value = true;
   if (!el) return;
   pinning = el.scrollHeight - el.scrollTop - el.clientHeight >= 40;
-  el.scrollTo({ top: el.scrollHeight, behavior });
+  followedHeight = el.scrollHeight;
+  el.scrollTo({ top: el.scrollHeight, behavior: virtualHistory.value ? "instant" : behavior });
 }
 // Mode switch: the thread and composer dim on click (.mode-leaving) and slide in once the new mode is open.
 watch(() => coreDesktop ? core.mode : state.mode, mode => slideIn([scroller.value, foot.value], mode === "code" || mode === "act"), { flush: "post" });
@@ -658,7 +763,12 @@ const actFrom = message => coreDesktop ? coreHandoffAnswer(message) : undefined;
 let ro, workspaceTimer;
 onMounted(() => {
   ro = new ResizeObserver(() => {
-    if (stick.value && scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight;
+    scrollbarWidth.value = scroller.value ? scroller.value.offsetWidth - scroller.value.clientWidth : 0;
+    if (stick.value && scroller.value) {
+      scroller.value.scrollTop = scroller.value.scrollHeight;
+      followedTop = scroller.value.scrollTop;
+      followedHeight = scroller.value.scrollHeight;
+    }
   });
   ro.observe(inner.value);
   ro.observe(scroller.value);
@@ -696,6 +806,7 @@ function onGlobalKey(e) {
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
+    if (!sideShown.value) toggleSide();
     sidebar.value?.focusSearch();
     return;
   }
@@ -703,8 +814,8 @@ function onGlobalKey(e) {
     sideFloat.value = false;
     return;
   }
-  if (e.key === "Escape" && panelShown.value && !state.dialogs.length && !e.defaultPrevented) {
-    togglePanel(false, true);
+  if (e.key === "Escape" && contextOpen.value && !state.dialogs.length && !e.defaultPrevented) {
+    toggleContext(false, true);
     return;
   }
   if ((e.metaKey || e.ctrlKey) && (e.key === "1" || e.key === "2")) {
@@ -764,7 +875,8 @@ function onClick(e) {
         <button v-if="archivedHere" class="archive-restore" type="button" :disabled="restoreDisabled" @click="restoreArchived">{{ archivedHere.kind === 'project' ? tr('项目已归档') : tr('会话已归档') }} {{ tr('· 恢复') }}</button>
         <div class="controls">
           <button v-if="coreDesktop ? core.mode === 'act' && core.settings.computerUseEnabled && core.settings.computerUseProvider : state.computerUseEnabled && state.computerUseProvider && !isChat" class="icon-btn" type="button" :title="tr('窗口监视')" :aria-label="tr('窗口监视')" @click="showWindowMonitor"><Icon name="appearance" :size="17" /></button>
-          <AgentsPanel />
+          <!-- The core desktop shows requirements in the hub's dock and agents in the sidebar. -->
+          <AgentsPanel v-if="!coreDesktop" />
           <div v-if="shownSession" ref="menuRoot" class="session-menu" @keydown="menuKeydown">
             <button ref="menuButton" class="icon-btn" type="button" :aria-label="tr('会话操作')" :title="tr('会话操作')" aria-haspopup="menu" :aria-expanded="menuOpen" @keydown.down.prevent.stop="openMenuFromKeyboard" @keydown.up.prevent.stop="openMenuFromKeyboard" @click="toggleMenu"><Icon name="more" :size="17" /></button>
             <div v-if="menuOpen" ref="menuPanel" class="menu" role="menu" :aria-label="tr('会话操作')" @pointermove="hoverMenuItem">
@@ -776,7 +888,6 @@ function onClick(e) {
               <button type="button" role="menuitem" class="danger" :disabled="deleteDisabled" @click="trashShown"><Icon name="trash" :size="14"/>{{ confirmTrash ? tr('确认删除') : tr('删除') }}</button>
             </div>
           </div>
-          <button ref="contextButton" class="icon-btn panel-toggle" type="button" :title="tr('上下文')" :aria-label="tr('上下文')" :aria-expanded="panelShown" aria-controls="context-panel" @click="togglePanel(!panelShown)"><Icon name="context" :size="17" /></button>
         </div>
       </header>
 
@@ -805,20 +916,19 @@ function onClick(e) {
           </div>
           <div v-else-if="state.preview?.loading" class="hello"><span class="loading">{{ tr('正在读取会话…') }}</span></div>
 
-          <template v-for="m in visible" :key="m._k">
-            <StepsFold v-if="steps.turns.get(m)" :summary="steps.turns.get(m)" :open="openTurns.has(steps.turns.get(m).key)" @toggle="toggleTurn(steps.turns.get(m).key)" />
-            <MessageView v-if="!foldOf(m)?.empty || changes.get(m) || findActive" :hidden="foldOf(m)?.empty && !changes.get(m)" :finding="findActive" :data-msg="m._k" :msg="m" :show-actions="actionReplies.has(m)" :settled="!liveTurn" :readonly="coreDesktop ? !coreMessageWritable : !!state.preview" :locked="coreMessageLocked" :chat="coreDesktop && coreActiveRole === 'chat'" :retryable="retryable(m)"
-              :cwd="coreDesktop ? coreActiveThread?.cwd || coreActiveProject?.cwd || '' : state.preview?.cwd || state.cwd" :fold="foldOf(m)?.mode || ''" @fork="branchFrom" @edit="editFrom" @retry="retryFrom" @real="actFrom">
-              <ChangeSummary v-if="changes.get(m)" :files="changes.get(m)" :cwd="changesCwd" />
-            </MessageView>
-          </template>
+          <TurnWindow v-for="(group, index) in transcript.groups" :key="group.key"
+            :anchor="group.key" :scroller="scroller" :virtual="virtualHistory" :following="stick" :tail="index >= transcript.groups.length - 10"
+            :pinned="findActive || group.key === locatedReport || index === transcript.groups.length - 1">
+            <template v-for="m in group.messages" :key="m._k">
+              <StepsFold v-if="group.plan.value.turns.get(m)" :summary="group.plan.value.turns.get(m)" :open="openTurns.has(group.plan.value.turns.get(m).key)" @toggle="toggleTurn(group.plan.value.turns.get(m).key)" />
+              <MessageView v-if="!foldOf(m)?.empty || changes.get(m) || findActive" :located="locatedReport === m._k" :hidden="foldOf(m)?.empty && !changes.get(m)" :finding="findActive" :data-msg="m._k" :msg="m" :show-actions="group.plan.value.actions.has(m)" :settled="!liveTurn" :readonly="coreDesktop ? !coreMessageWritable : !!state.preview" :locked="coreMessageLocked" :chat="coreDesktop && coreActiveRole === 'chat'" :retryable="retryable(m)"
+                :cwd="coreDesktop ? coreActiveThread?.cwd || coreActiveProject?.cwd || '' : state.preview?.cwd || state.cwd" :fold="foldOf(m)?.mode || ''" @fork="branchFrom" @edit="editFrom" @retry="retryFrom" @real="actFrom" @quote="composer?.focus()">
+                <ChangeSummary v-if="changes.get(m)" :files="changes.get(m)" :cwd="changesCwd" />
+              </MessageView>
+            </template>
+          </TurnWindow>
 
           <p v-if="coreDesktop && core.noticeText" class="core-request-notice" role="status">{{ core.noticeText }}</p>
-          <template v-if="coreDesktop">
-            <RequirementProgress v-for="requirement in coreActiveRequirements" :key="requirement.cardKey"
-              :id="String(requirement.id)" :core-requirement="requirement" :project="requirement.project" :requirement="requirement.requirement"
-              :follow="requirement.follow" :compact="requirement.compact" />
-          </template>
 
           <div v-if="!coreDesktop && state.shell && !state.preview" class="shell-live selectable">
             <div class="cmdline">$ {{ state.shell.command }}<span class="spinner" :aria-label="tr('运行中')"/></div>
@@ -835,11 +945,20 @@ function onClick(e) {
           <div v-if="coreDesktop && coreTurnError" class="core-turn-error selectable" role="alert">
             <strong>{{ tr('本轮请求失败') }}</strong><p v-if="coreTurnError.text">{{ coreTurnError.text }}</p>
           </div>
-          <CollarLoader v-if="thinkingDots" />
+          <div v-if="thinkingDots" class="thinking"><CollarLoader /><ThinkingLabel /></div>
         </div>
       </div>
 
-      <ThreadNav :turns="turns" :scroller="scroller" :min="NAV_MIN" />
+      <!-- Move the same instance so selection, read markers and timers follow the view. -->
+      <Teleport v-if="coreDesktop" :to="requirementHost || 'body'" :disabled="!requirementHost">
+        <RequirementDock :cards="coreActiveRequirements" :embedded="!!requirementHost" :report-links="reportLinks" @locate="locateReport" />
+      </Teleport>
+      <ThreadNav @navigate="revealMatch()" :turns="turns" :scroller="scroller" :min="NAV_MIN" />
+      <Transition name="jump">
+        <button v-if="arrival" class="arrival" type="button" :style="{ bottom: footHeight + (showJump ? 58 : 14) + 'px' }" @click="locateReport(arrival.cardKey)">
+          <span class="arrival-name">{{ arrival.label }}</span><span>{{ arrivalState }}</span><Icon :class="arrival.direction" name="arrow-down" :size="14" />
+        </button>
+      </Transition>
       <Transition name="jump">
         <button v-if="showJump" class="jump" type="button" :style="{ bottom: footHeight + 14 + 'px' }"
           :aria-label="liveTurn ? tr('回到最新消息（正在回复）') : tr('回到最新消息')" @click="toBottom()">
@@ -848,7 +967,7 @@ function onClick(e) {
         </button>
       </Transition>
 
-      <footer ref="foot" class="foot">
+      <footer ref="foot" class="foot" :class="{ 'with-nav': turns.length >= NAV_MIN }" :style="{ paddingRight: scrollbarWidth + 'px' }">
         <div class="composer-width">
           <AgentRequestCard v-if="coreDesktop ? coreLeadQuestion : dispatch.requests[0]" :key="coreDesktop ? coreLeadQuestion.key : dispatch.requests[0].key" :request="coreDesktop ? coreLeadQuestion : dispatch.requests[0]" />
           <QuestionCard v-if="coreDesktop && coreQuestion" :key="coreQuestion.id" :card="coreQuestion" />
@@ -894,7 +1013,10 @@ function onClick(e) {
             <button v-if="ctx.pct >= 50 && (coreDesktop ? !coreActiveThread?.compactionMode && coreCanCompactThread() : canCompact)" class="link" type="button" :inert="!coreDesktop && changingSession" @click="coreDesktop ? coreCompactThread() : compact()">{{ tr('压缩') }}</button>
           </template>
           <ProviderQuota/>
-          <ContextRing v-if="coreDesktop || !state.preview" @open="togglePanel(!panelShown)" />
+          <div v-if="coreDesktop || !state.preview" ref="contextAnchor" class="context-anchor">
+            <ContextRing :expanded="contextOpen" @open="toggleContext()" />
+            <ContextPanel v-if="contextOpen" class="context-pop" @settings="toggleContext(false); openSettings('context')" />
+          </div>
         </div>
         <TokenActivity v-if="emptySession && (coreDesktop ? core.mode === 'act' : !isChat)" class="start-activity" compact @open="openSettings('usage')" />
       </footer>
@@ -904,8 +1026,7 @@ function onClick(e) {
         <div v-for="t in shownToasts" :key="t.id" class="toast selectable" :class="t.kind">{{ t.text }}</div>
       </div>
     </main>
-    <div class="panel-backdrop" :class="{ shown: sideFloat || panelFloat, blurred: sideFloat }" aria-hidden="true" @pointerdown="sideFloat = panelFloat = false"></div>
-    <ContextPanel v-if="panelShown" :class="{ floating: panelFloat }" :style="panelFloat ? { width: panelW + 'px' } : null" :inert="settingsOpen || null" @close="togglePanel(false, true)" @settings="openSettings('context')" />
+    <div class="panel-backdrop" :class="{ shown: sideFloat, blurred: sideFloat }" aria-hidden="true" @pointerdown="sideFloat = false"></div>
 
     <SettingsDialog v-if="settingsOpen" :initial-section="settingsSection" @close="settingsOpen = false" />
     <UiDialog v-if="activeDialog" :key="activeDialog.id" :req="activeDialog" @defer="deferDialog" />
@@ -921,7 +1042,7 @@ function onClick(e) {
 </template>
 
 <style scoped>
-/* Columns come from the script (layoutStyle): sidebar and context panel only while docked. */
+/* Columns come from the script (layoutStyle): the sidebar only while docked. */
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -930,7 +1051,6 @@ function onClick(e) {
 }
 .app { position: relative; --float-duration: 180ms; }
 .app > .side:not(.floating) { grid-area: sidebar; }
-.app > .context-panel:not(.floating) { grid-area: context; }
 .side-resize { position:absolute;z-index:20;top:0;bottom:0;left:calc(var(--sidebar-width) - 3px);width:7px;cursor:col-resize;touch-action:none; }
 .side-resize::after { content:"";position:absolute;top:0;bottom:0;left:3px;width:1px;background:transparent;transition:background-color .12s; }
 .side-resize:hover::after,.app.resizing .side-resize::after { background:var(--accent);width:2px;left:2px; }
@@ -938,24 +1058,22 @@ function onClick(e) {
 .side-resize:focus-visible::after { background:var(--focus-ring);width:2px;left:2px; }
 .app.resizing { cursor:col-resize;user-select:none; }
 .app.resizing :deep(*) { cursor:col-resize !important; }
-/* In a window too narrow to dock them, the sidebar and context panel float over the conversation. */
-.app > .side.floating, .app > .context-panel.floating { position:absolute;z-index:30;top:0;bottom:0;box-shadow:0 0 0 1px var(--line), 0 16px 48px rgba(0,0,0,.2); }
+/* In a window too narrow to dock it, the sidebar floats over the conversation. */
+.app > .side.floating { position:absolute;z-index:30;top:0;bottom:0; }
+/* It slides in as one solid panel. Fading it would show its text over the conversation before its
+   background covers what is below. While closed it stays drawn beyond the edge (inert keeps it out
+   of reach), so the first frame is already complete. */
 .app > .side.floating {
   left: 0;
   width: var(--sidebar-width);
-  visibility: hidden;
-  opacity: 0;
-  transform: translateX(-24px);
-  transition: transform var(--float-duration) var(--ease-out), opacity var(--float-duration) var(--ease-out), visibility 0s var(--float-duration);
+  transform: translateX(-100%);
+  will-change: transform;
+  transition: transform var(--float-duration) var(--ease-out), box-shadow var(--float-duration) var(--ease-out);
 }
 .app > .side.floating.float-open {
-  visibility: visible;
-  opacity: 1;
   transform: translateX(0);
-  transition-delay: 0s;
+  box-shadow: 0 0 0 1px var(--line), 0 16px 48px rgba(0,0,0,.2);
 }
-.app > .context-panel.floating { right:0;animation:float-right .18s var(--ease-out); }
-@keyframes float-right { from { transform:translateX(24px);opacity:0; } }
 .panel-backdrop {
   position: absolute;
   inset: 0;
@@ -978,12 +1096,12 @@ function onClick(e) {
 .panel-backdrop.blurred { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 @media (prefers-reduced-motion: reduce) {
   .app > .side.floating, .panel-backdrop { transition: none; }
-  .app > .context-panel.floating { animation: none; }
 }
 .lead { display:flex;align-items:center;gap:6px;flex:none;min-width:0; }
 .lead .lights { width:60px;align-self:stretch; } /* with the bar's 20px padding: the toggle at 86, as in the sidebar */
 .lead .icon-btn { width:28px;height:28px; }
 .main {
+  --panel-inset: 16px;
   grid-area: conversation;
   position: relative;
   display: grid;
@@ -995,7 +1113,6 @@ function onClick(e) {
   background: var(--bg);
   box-shadow: var(--main-raise);
 }
-.panel-toggle[aria-expanded="true"] { background: var(--bg-active); color: var(--fg); }
 .windows-bar { border-top: 1px solid var(--line); }
 .bar {
   height: 46px;
@@ -1067,6 +1184,8 @@ function onClick(e) {
   padding: 0 0 8px;
 }
 .composer-width { inline-size:100%; max-inline-size:800px; margin-inline:auto; padding-inline:24px; }
+/* The composer keeps the same edges as the thread above it. */
+.foot.with-nav .composer-width { inline-size:auto; margin-inline:max(44px, calc((100% - 800px) / 2)) auto; }
 /* Fade the thread into the page just above the composer, so scrolled content is not cut
    in a hard line behind its rounded top corners. Stops short of the scrollbar. */
 .foot::before {
@@ -1085,6 +1204,13 @@ function onClick(e) {
 .jump { position: absolute; left: 50%; z-index: 15; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: 50%;
   background: var(--bg-elev); color: var(--fg); box-shadow: var(--shadow); translate: -50% 0; transition: box-shadow .15s, background-color .15s; }
 .jump:hover { background: color-mix(in srgb, var(--fg) 4%, var(--bg-elev)); box-shadow: var(--shadow-lift); }
+.arrival { position:absolute;left:50%;z-index:15;display:flex;align-items:center;gap:6px;max-width:min(440px,calc(100% - 48px));height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:16px;
+  background:var(--bg-elev);color:var(--fg);font-size:12.5px;box-shadow:var(--shadow);translate:-50% 0;transition:background-color .15s; }
+.arrival:hover { background:color-mix(in srgb,var(--fg) 4%,var(--bg-elev)); }
+.arrival span { flex:none;white-space:nowrap; }
+.arrival .arrival-name { flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis; }
+.arrival .up { rotate:180deg; }
+.thinking { display: flex; align-items: center; gap: 8px; }
 /* The collar loader is 32×20 with its own padding; shrink it to sit inside the round button. */
 .jump-collar { display: grid; place-items: center; scale: .72; }
 .jump-collar :deep(.collar-loader) { padding: 0; }
@@ -1099,9 +1225,8 @@ function onClick(e) {
 .main.centered .start-activity { position: absolute; top: 100%; left: 50%; translate: -50% 0; }
 .greet { margin: 0 0 22px; text-align: center; font-size: 24px; font-weight: 500; color: var(--fg); letter-spacing: -.01em; }
 .status {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 7px 30px 0;
+  position: relative;
+  padding: 7px max(30px, 50% - 370px) 0;
   display: flex;
   align-items: center;
   gap: 3px 10px;
@@ -1111,6 +1236,9 @@ function onClick(e) {
   white-space: nowrap;
   min-height: 26px;
 }
+.context-anchor { display: inline-flex; }
+/* Anchor the popover to the full conversation width, even when the composer is capped. */
+.context-pop { position: absolute; z-index: 20; right: var(--panel-inset); bottom: calc(100% + 1px); }
 .status .grow {
   flex: 1;
 }

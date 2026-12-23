@@ -8,6 +8,7 @@ mod mcp_oauth;
 mod model_proxy;
 mod preview_attachments;
 mod preview_file_refs;
+mod preview_models;
 mod preview_notes;
 mod preview_notifications;
 mod preview_settings;
@@ -35,7 +36,7 @@ use crate::{
     core_process::{CorePaths, CoreProcess},
     preview_settings::{
         ApprovalMode, HubDispatchMode, ModelRole, PlanRoles, PreviewSettings, ProviderDraft,
-        RoleModel, SelectedModel,
+        RoleModel, SelectedModel, WorkerModel,
     },
     preview_workspace::ProjectAction,
 };
@@ -50,6 +51,7 @@ struct Preview {
     workspace: PathBuf,
     hub: PathBuf,
     settings: PreviewSettings,
+    models: preview_models::ModelLists,
     notes: preview_notes::NoteQueue,
     _instance_lock: File,
 }
@@ -183,6 +185,7 @@ fn start(app: &AppHandle) -> Result<Preview, Box<dyn std::error::Error>> {
         workspace,
         hub,
         settings,
+        models: preview_models::ModelLists::new()?,
         notes: Default::default(),
         _instance_lock: instance_lock,
     })
@@ -211,6 +214,14 @@ async fn core_preview_request(
             });
             if let Some(preference) = params.get("modelPreference") {
                 start["modelPreference"] = preference.clone();
+            }
+            if let Some(toolset) = params.get("toolset") {
+                if role != Some("act")
+                    || !matches!(toolset.as_str(), Some("basic" | "search" | "team"))
+                {
+                    return Err(json!({"code":-32602,"message":"Invalid project toolset"}));
+                }
+                // Accept known legacy clients without restoring their reduced project tools.
             }
             if role == Some("hub") && params["autoTitle"] == true {
                 start["autoTitle"] = json!(true);
@@ -261,7 +272,9 @@ async fn core_preview_request(
             json!({"query":params["query"].as_str(),"mode":params["mode"].as_str()})
         }
         "ui/turn/start" => preview_attachments::turn_params(&params)?,
-        "ui/subscribe" | "ui/model/list" => json!({}),
+        "ui/subscribe" => json!({"streamAck":params["streamAck"] == true}),
+        "ui/stream/ack" => json!({"through":params["through"].as_u64()}),
+        "ui/model/list" => json!({}),
         "ui/requirement/start" => {
             let mut confirmation = json!({"requestId":params["requestId"]});
             for field in [
@@ -279,7 +292,10 @@ async fn core_preview_request(
             confirmation
         }
         "ui/requirement/dismiss" => json!({"requestId":params["requestId"]}),
-        "ui/requirement/stop" => json!({"requirementId":params["requirementId"]}),
+        "ui/requirement/reply" => preview_attachments::reply_params(&params)?,
+        "ui/requirement/stop" | "ui/requirement/retry" => {
+            json!({"requirementId":params["requirementId"]})
+        }
         "ui/request/answer" => json!({"id":params["id"],"result":params["result"]}),
         _ => return Err(json!({"code":-32601,"message":"Unknown preview operation"})),
     };
@@ -317,6 +333,18 @@ async fn preview_role_model_save(
             selection,
             Arc::clone(&runtime.process),
         )
+        .await
+}
+
+#[tauri::command]
+async fn preview_worker_models_save(
+    project_id: Option<String>,
+    workers: Option<Vec<WorkerModel>>,
+    runtime: State<'_, Preview>,
+) -> Result<Value, String> {
+    runtime
+        .settings
+        .save_worker_models(project_id.as_deref(), workers, Arc::clone(&runtime.process))
         .await
 }
 
@@ -427,6 +455,15 @@ async fn preview_mcp_oauth_logout(
         .await
 }
 
+/// The models a built-in provider offers now. Nothing is saved until the user saves the form.
+#[tauri::command]
+async fn preview_provider_models(
+    service: String,
+    runtime: State<'_, Preview>,
+) -> Result<Value, String> {
+    runtime.models.get(&service).await
+}
+
 #[tauri::command]
 async fn preview_provider_save(
     config: ProviderDraft,
@@ -532,6 +569,7 @@ async fn preview_provider_test_model(
 
 #[tauri::command]
 async fn preview_chatgpt_login(
+    route: Option<chatgpt_auth::LoginRoute>,
     account_id: Option<String>,
     attempt_id: String,
     app: AppHandle,
@@ -547,7 +585,7 @@ async fn preview_chatgpt_login(
                 Some(id) => Some(runtime.settings.plan_identity(&id).await?),
                 None => None,
             };
-            auth.login(existing.as_ref(), |url| {
+            auth.login(route.unwrap_or_default(),existing.as_ref(), |url| {
                 app.opener().open_url(url.as_str(), None::<&str>)
                     .map_err(|_| "无法打开浏览器进行 ChatGPT 登录。".into())
             }).await
@@ -1030,9 +1068,20 @@ fn write_session_export(path: &Path, content: &str) -> io::Result<()> {
 }
 
 #[tauri::command]
+async fn preview_provider_limit_save(
+    origin: String,
+    limit: usize,
+    runtime: State<'_, Preview>,
+) -> Result<Value, String> {
+    runtime.settings.save_provider_limit(origin, limit).await
+}
+
+#[tauri::command]
 async fn preview_preferences_save(
     approval_mode: Option<ApprovalMode>,
     worker_limit: Option<u8>,
+    requirement_limit: Option<u16>,
+    command_limit: Option<u16>,
     hub_dispatch: Option<HubDispatchMode>,
     runtime: State<'_, Preview>,
 ) -> Result<Value, String> {
@@ -1041,21 +1090,11 @@ async fn preview_preferences_save(
         .save_preferences(
             approval_mode,
             worker_limit,
+            requirement_limit,
+            command_limit,
             hub_dispatch,
             Arc::clone(&runtime.process),
         )
-        .await
-}
-
-#[tauri::command]
-async fn preview_web_search_save(
-    enabled: Option<bool>,
-    api_key: Option<String>,
-    runtime: State<'_, Preview>,
-) -> Result<Value, String> {
-    runtime
-        .settings
-        .save_web_search(enabled, api_key, Arc::clone(&runtime.process))
         .await
 }
 
@@ -1152,7 +1191,9 @@ fn main() {
                 let runtime = app.state::<Preview>();
                 runtime
                     .settings
-                    .refresh_saved_chatgpt(Arc::clone(&runtime.process))
+                    .refresh_saved_chatgpt(Arc::clone(&runtime.process), || {
+                        let _ = app.emit_to("preview", "filo-plan-catalog-updated", ());
+                    })
                     .await;
             });
             Ok(())
@@ -1164,6 +1205,7 @@ fn main() {
             core_preview_request,
             preview_settings_get,
             preview_role_model_save,
+            preview_worker_models_save,
             preview_fallback_model_save,
             preview_context_window_save,
             preview_set_linked_skill_source,
@@ -1172,6 +1214,7 @@ fn main() {
             preview_mcp_oauth_login,
             preview_mcp_oauth_cancel,
             preview_mcp_oauth_logout,
+            preview_provider_models,
             preview_provider_save,
             preview_provider_login,
             preview_provider_cancel,
@@ -1209,7 +1252,7 @@ fn main() {
             preview_attachments::preview_pick_attachments,
             preview_attachments::preview_read_dropped_attachments,
             preview_preferences_save,
-            preview_web_search_save,
+            preview_provider_limit_save,
             token_activity,
             app_info,
             set_computer_use_enabled,
@@ -1236,6 +1279,9 @@ fn main() {
                 return;
             }
             match event {
+                WindowEvent::DragDrop(_) => window
+                    .state::<preview_attachments::DroppedAttachments>()
+                    .window_event(event),
                 WindowEvent::Focused(true) => preview_notifications::focused(window.app_handle()),
                 WindowEvent::CloseRequested { api, .. }
                     if cfg!(any(target_os = "macos", windows)) =>
@@ -1752,6 +1798,27 @@ mod workspace_tests {
             .unwrap();
         assert_eq!(state["dispatchReady"], true);
         assert_eq!(state["projects"], json!([]));
+        let view = settings
+            .save_preferences(None, None, Some(1), Some(3), None, Arc::clone(&process))
+            .await
+            .unwrap();
+        assert_eq!(view["requirementLimit"], 1);
+        assert_eq!(view["commandLimit"], 3);
+        let origin = format!("http://{upstream}");
+        assert!(
+            settings
+                .save_provider_limit(origin.clone(), 1025)
+                .await
+                .is_err()
+        );
+        let view = settings.save_provider_limit(origin, 2).await.unwrap();
+        assert_eq!(view["providerLimits"][0]["limit"], 2);
+        let saved = PreviewSettings::open(&data_path, hub.clone()).await?;
+        let saved_view = saved.view().await;
+        assert_eq!(saved_view["providerLimits"], view["providerLimits"]);
+        assert_eq!(saved_view["requirementLimit"], 1);
+        assert_eq!(saved_view["commandLimit"], 3);
+        drop(saved);
         project_rpc(
             Arc::clone(&process),
             "ui/thread/start",

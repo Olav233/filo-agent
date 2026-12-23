@@ -217,12 +217,39 @@ impl Writer {
             ));
         }
         self.file.write_all(bytes)?;
-        self.file.sync_data()?;
+        flush(&self.file)?;
         let current = self.file.metadata()?;
         self.len += bytes.len() as u64;
         self.modified = current.modified()?;
         Ok(())
     }
+}
+
+// The standard library maps sync_data to F_FULLFSYNC on macOS, which also empties
+// the drive cache and costs several milliseconds per append. A barrier only orders
+// the writes. Records survive a process crash. A power loss may drop the newest
+// ones, but never an earlier one, whose absence would break the parent chain.
+#[cfg(target_os = "macos")]
+fn flush(file: &File) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    loop {
+        // SAFETY: the descriptor stays open for the borrow, and this command takes no argument.
+        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_BARRIERFSYNC) } != -1 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::EINTR) => (),
+            // Some external and network volumes have no barrier.
+            Some(libc::ENOTSUP | libc::ENOTTY | libc::EINVAL) => return file.sync_data(),
+            _ => return Err(error),
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn flush(file: &File) -> io::Result<()> {
+    file.sync_data()
 }
 
 pub struct Session {

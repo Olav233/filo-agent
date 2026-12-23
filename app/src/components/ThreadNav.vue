@@ -11,6 +11,7 @@ const props = defineProps({
   min: { type: Number, default: 5 },
 });
 
+const emit = defineEmits(["navigate"]);
 const current = ref(-1);
 const hover = ref(-1);
 const tip = ref(null); // { top, left }
@@ -25,7 +26,13 @@ function update() {
   if (!el || !props.turns.length) return;
   const top = el.getBoundingClientRect().top + el.clientHeight / 3;
   let at = 0;
-  props.turns.forEach((t, i) => { const n = node(t.key); if (n && n.getBoundingClientRect().top <= top) at = i; });
+  const indexes = new Map(props.turns.map((turn, index) => [String(turn.key), index]));
+  for (const n of el.querySelectorAll("[data-msg]")) {
+    const index = indexes.get(n.dataset.msg);
+    if (index === undefined) continue;
+    if (n.getBoundingClientRect().top > top) break;
+    at = index;
+  }
   // At the very bottom the last question is the one being read.
   if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) at = props.turns.length - 1;
   current.value = at;
@@ -38,8 +45,11 @@ const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFr
 function go(i) {
   const n = node(props.turns[i]?.key);
   if (!n || !props.scroller) return;
+  emit("navigate");
+  // A smooth scroll would cross hundreds of estimated rows, continually changing its target.
+  const instant = !!n.closest(".turn-window") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const offset = n.getBoundingClientRect().top - props.scroller.getBoundingClientRect().top;
-  props.scroller.scrollTo({ top: props.scroller.scrollTop + offset - 16, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  props.scroller.scrollTo({ top: props.scroller.scrollTop + offset - 16, behavior: instant ? "instant" : "smooth" });
 }
 
 function show(i, e) {

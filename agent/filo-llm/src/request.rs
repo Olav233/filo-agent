@@ -92,6 +92,24 @@ pub struct ProviderState {
 
 impl CompletionsRequest {
     pub fn encode_for(&self, format: ModelFormat) -> Result<Value, ModelError> {
+        if self.has_images() {
+            let mut copy = self.clone();
+            copy.prepare_images(&Default::default())?;
+            return copy.encode_prepared(format);
+        }
+        self.encode_prepared(format)
+    }
+
+    pub(crate) fn request_bytes(&self, format: ModelFormat) -> Result<Vec<u8>, ModelError> {
+        let bytes = serde_json::to_vec(&self.encode_prepared(format)?)
+            .map_err(|_| ModelError::InvalidConfiguration("invalid request body"))?;
+        if self.is_deepseek() && bytes.len() > 48 * 1024 * 1024 {
+            return Err(ModelError::MediaBudget);
+        }
+        Ok(bytes)
+    }
+
+    fn encode_prepared(&self, format: ModelFormat) -> Result<Value, ModelError> {
         if self.model.trim().is_empty() || self.messages.is_empty() {
             return Err(ModelError::InvalidConfiguration(
                 "a model and messages are required",
@@ -122,7 +140,7 @@ impl CompletionsRequest {
         }
     }
 
-    fn provider_items<'a>(
+    pub(crate) fn provider_items<'a>(
         &self,
         format: ModelFormat,
         state: &'a Option<ProviderState>,

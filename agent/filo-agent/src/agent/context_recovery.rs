@@ -14,6 +14,7 @@ use tokio::sync::watch;
 use super::{
     abort,
     catalog::{Entry, Rates},
+    compaction::Budget,
     conversation::{self, Conversation},
     model_loop::TurnRun,
 };
@@ -81,7 +82,8 @@ pub(super) async fn recover(
         ChatMessage::User(transcript),
     ]);
     request.provider.clone_from(&model.provider);
-    request.max_tokens = Some(limits.max_tokens.clamp(1, 768) as u32);
+    let budget = Budget::new(limits.context_limit(window), limits.max_tokens);
+    request.max_tokens = Some(budget.generation(budget.summary().min(768)));
 
     let event = |error| CompactionEvent {
         thread: ThreadEvent {
@@ -97,16 +99,16 @@ pub(super) async fn recover(
         .await?;
     let summary = summarize(entry, &request, cancel).await;
     let committed = match summary {
-        Some((summary, usage)) => {
+        Some((summary, usage)) if summary.len().div_ceil(4) <= 768 => {
             let record = usage.map(|usage| json!({
                 "type":"usage","kind":"filo.context-recovery","provider":model.provider,
                 "model":model.id,"usage":conversation::usage_value(Some(usage), Rates::from(limits)),
             }));
             conversation
-                .compact(split, &summary, estimated_tokens, record)
+                .compact(split, &summary, estimated_tokens, record, budget.summary())
                 .await?
         }
-        None => false,
+        _ => false,
     };
     let problem = (!committed).then(|| {
         let code = if *cancel.borrow() {

@@ -1,0 +1,4293 @@
+{
+  "agentSha256": "cad16b209fd7f4bb1504f264810a975429a466ec4334d126168fb10539a817f7",
+  "baseline": {
+    "suite": "worker-reports",
+    "announceNoBash": false,
+    "mode": "replay",
+    "label": "pre-B",
+    "model": "scripted",
+    "thinking": "off",
+    "cache": "none",
+    "temperature": null,
+    "threshold": 2,
+    "repeat": 2,
+    "budget": 48,
+    "contextWindow": 32000,
+    "maxTokens": 2048,
+    "billing": null,
+    "summary": {
+      "on": {
+        "tasks": 14,
+        "qualified": 14,
+        "completion": 1,
+        "instructions": 1,
+        "quality": 1,
+        "recovery": null,
+        "independentDispatch": 0,
+        "requests": 74,
+        "workerRequests": 40,
+        "requestBytes": 671844,
+        "scripts": 4,
+        "childCalls": 8,
+        "toolCalls": 58,
+        "permissions": 34,
+        "workers": 20,
+        "retries": 0,
+        "compactions": 0,
+        "redundant": 0,
+        "durationMs": 1717,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null
+      }
+    },
+    "runs": [
+      {
+        "id": "solo",
+        "ptc": true,
+        "iteration": 1,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 18991,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 282,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "reread",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 56526,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 117,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3998
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "compact",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 38554,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 98,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 35
+          }
+        ]
+      },
+      {
+        "id": "solo-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 18991,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 112,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "reread-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 82126,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 117,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3998
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          }
+        ]
+      },
+      {
+        "id": "compact-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 51354,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w2": 35,
+          "lead-w1": 26
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 101,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 35
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          }
+        ]
+      },
+      {
+        "id": "line-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 69380,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 116,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3998
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 57
+          }
+        ]
+      },
+      {
+        "id": "solo",
+        "ptc": true,
+        "iteration": 2,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 18991,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 115,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "reread",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 56526,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 126,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3998
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "compact",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 38554,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 101,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 35
+          }
+        ]
+      },
+      {
+        "id": "solo-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 18991,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 112,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "reread-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 82126,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 114,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3998
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          }
+        ]
+      },
+      {
+        "id": "compact-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 51354,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 99,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 35
+          }
+        ]
+      },
+      {
+        "id": "line-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 69380,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 107,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 26
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3998
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 57
+          }
+        ]
+      }
+    ],
+    "coreSha256": {
+      "core/core.js": "2726fa62aaaece38fd2da9b6a2834ea7a5b3ef8e1b433830276f5bd93f034017",
+      "core/dispatch.js": "31b9668827f169cf9bc38109338fc066d6156c7d41e7cc2b66ce823c5df87fe4"
+    }
+  },
+  "current": {
+    "suite": "worker-reports",
+    "announceNoBash": false,
+    "mode": "replay",
+    "label": "B",
+    "model": "scripted",
+    "thinking": "off",
+    "cache": "none",
+    "temperature": null,
+    "threshold": 2,
+    "repeat": 2,
+    "budget": 48,
+    "contextWindow": 32000,
+    "maxTokens": 2048,
+    "billing": null,
+    "summary": {
+      "off": {
+        "tasks": 20,
+        "qualified": 20,
+        "completion": 1,
+        "instructions": 1,
+        "quality": 1,
+        "recovery": null,
+        "independentDispatch": 0,
+        "requests": 116,
+        "workerRequests": 64,
+        "requestBytes": 980988,
+        "scripts": 0,
+        "childCalls": 0,
+        "toolCalls": 84,
+        "permissions": 48,
+        "workers": 32,
+        "retries": 0,
+        "compactions": 0,
+        "redundant": 0,
+        "durationMs": 2303,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null
+      },
+      "on": {
+        "tasks": 20,
+        "qualified": 20,
+        "completion": 1,
+        "instructions": 1,
+        "quality": 1,
+        "recovery": null,
+        "independentDispatch": 0,
+        "requests": 116,
+        "workerRequests": 64,
+        "requestBytes": 1068612,
+        "scripts": 4,
+        "childCalls": 8,
+        "toolCalls": 88,
+        "permissions": 48,
+        "workers": 32,
+        "retries": 0,
+        "compactions": 0,
+        "redundant": 0,
+        "durationMs": 2488,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null
+      }
+    },
+    "runs": [
+      {
+        "id": "solo",
+        "ptc": false,
+        "iteration": 1,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 17833,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 0,
+        "toolCalls": 2,
+        "redundant": 0,
+        "durationMs": 104,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "solo",
+        "ptc": true,
+        "iteration": 1,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 20061,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 141,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "reread",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 52383,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 117,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "reread",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 59169,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 111,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "recover",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 53185,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 116,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "recover",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 59971,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 118,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "compact",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 34944,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 102,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          }
+        ]
+      },
+      {
+        "id": "compact",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 40664,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 99,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          }
+        ]
+      },
+      {
+        "id": "conflict",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 44567,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 115,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "conflict",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 51353,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 112,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "solo-large",
+        "ptc": false,
+        "iteration": 1,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 30633,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 0,
+        "toolCalls": 2,
+        "redundant": 0,
+        "durationMs": 57,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          }
+        ]
+      },
+      {
+        "id": "solo-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 20061,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 116,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "reread-large",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 77983,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 130,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          }
+        ]
+      },
+      {
+        "id": "reread-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 84769,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 135,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          }
+        ]
+      },
+      {
+        "id": "recover-large",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 65985,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 134,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "recover-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 72771,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 130,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "line-large",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 65237,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 134,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 57
+          }
+        ]
+      },
+      {
+        "id": "line-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 72023,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 142,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 57
+          }
+        ]
+      },
+      {
+        "id": "compact-large",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 47744,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 117,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          }
+        ]
+      },
+      {
+        "id": "compact-large",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 53464,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 110,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          }
+        ]
+      },
+      {
+        "id": "solo",
+        "ptc": true,
+        "iteration": 2,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 20061,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 130,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "solo",
+        "ptc": false,
+        "iteration": 2,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 17833,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 0,
+        "toolCalls": 2,
+        "redundant": 0,
+        "durationMs": 62,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "reread",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 59169,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 136,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "reread",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 52383,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 128,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "recover",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 59971,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 121,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "recover",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 53185,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 128,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "compact",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 40664,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 119,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          }
+        ]
+      },
+      {
+        "id": "compact",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 34944,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w2": 35,
+          "lead-w1": 26
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 109,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          }
+        ]
+      },
+      {
+        "id": "conflict",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 51353,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w2": 35,
+          "lead-w1": 26
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 134,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "conflict",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 44567,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w2": 35,
+          "lead-w1": 26
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 139,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 30
+          }
+        ]
+      },
+      {
+        "id": "solo-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 20061,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 1,
+        "childCalls": 2,
+        "workers": 0,
+        "toolCalls": 3,
+        "redundant": 0,
+        "durationMs": 123,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": true,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": true,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 15
+          }
+        ]
+      },
+      {
+        "id": "solo-large",
+        "ptc": false,
+        "iteration": 2,
+        "team": false,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 30633,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 2,
+        "workerRequests": 0,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 0,
+        "toolCalls": 2,
+        "redundant": 0,
+        "durationMs": 70,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          }
+        ]
+      },
+      {
+        "id": "reread-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 84769,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 128,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          }
+        ]
+      },
+      {
+        "id": "reread-large",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 77983,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 138,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          }
+        ]
+      },
+      {
+        "id": "recover-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 72771,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w2": 4597,
+          "lead-w1": 26
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 132,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "recover-large",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 65985,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "range": {
+          "offset": 651,
+          "limit": 258
+        },
+        "repeatedReads": 0,
+        "reportReads": 1,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 145,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read_worker_report",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 755
+          }
+        ]
+      },
+      {
+        "id": "line-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 72023,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 133,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 57
+          }
+        ]
+      },
+      {
+        "id": "line-large",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 3,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 65237,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 4597
+        },
+        "repeatedReads": 1,
+        "reportReads": 0,
+        "requests": 7,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 5,
+        "redundant": 0,
+        "durationMs": 139,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 3996
+          },
+          {
+            "tool": "read",
+            "thread": "lead",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 57
+          }
+        ]
+      },
+      {
+        "id": "compact-large",
+        "ptc": true,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 53464,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "workerReportBytes": {
+          "lead-w1": 26,
+          "lead-w2": 35
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 118,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          }
+        ]
+      },
+      {
+        "id": "compact-large",
+        "ptc": false,
+        "iteration": 2,
+        "team": true,
+        "recovery": false,
+        "permissions": 2,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 47744,
+        "violations": 0,
+        "answers": [
+          "web,v38,v47,165"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "workerReportBytes": {
+          "lead-w2": 35,
+          "lead-w1": 26
+        },
+        "repeatedReads": 0,
+        "reportReads": 0,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 4,
+        "redundant": 0,
+        "durationMs": 119,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "v47.sql",
+            "child": false,
+            "error": false,
+            "bytes": 12030
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "web.txt",
+            "child": false,
+            "error": false,
+            "bytes": 10
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 90
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false,
+            "bytes": 81
+          }
+        ]
+      }
+    ],
+    "coreSha256": {
+      "core/core.js": "042607f61a6fe84d475a938ef8a852eb568c8bb53a5f311cafa9f04d92bd2f27",
+      "core/dispatch.js": "1aceceff0a32378c7e5cf67999ebad37446e7f2950b0a8d2e6816839c7354a9a"
+    }
+  },
+  "existingCases": {
+    "announceNoBash": false,
+    "mode": "replay",
+    "label": null,
+    "model": "scripted",
+    "thinking": "off",
+    "cache": "none",
+    "temperature": null,
+    "threshold": 2,
+    "repeat": 1,
+    "budget": 48,
+    "contextWindow": 32000,
+    "maxTokens": 2048,
+    "billing": null,
+    "summary": {
+      "off": {
+        "tasks": 2,
+        "qualified": 2,
+        "completion": 1,
+        "instructions": 1,
+        "quality": 1,
+        "recovery": null,
+        "independentDispatch": null,
+        "requests": 10,
+        "workerRequests": 6,
+        "requestBytes": 76629,
+        "scripts": 0,
+        "childCalls": 0,
+        "toolCalls": 9,
+        "permissions": 6,
+        "workers": 3,
+        "retries": 0,
+        "compactions": 0,
+        "redundant": 0,
+        "durationMs": 281,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null
+      },
+      "on": {
+        "tasks": 2,
+        "qualified": 2,
+        "completion": 1,
+        "instructions": 1,
+        "quality": 1,
+        "recovery": null,
+        "independentDispatch": null,
+        "requests": 10,
+        "workerRequests": 6,
+        "requestBytes": 70961,
+        "scripts": 2,
+        "childCalls": 5,
+        "toolCalls": 11,
+        "permissions": 6,
+        "workers": 3,
+        "retries": 0,
+        "compactions": 0,
+        "redundant": 0,
+        "durationMs": 283,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null
+      }
+    },
+    "runs": [
+      {
+        "id": "workers",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 5,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 50666,
+        "violations": 0,
+        "answers": [
+          "15"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 2,
+        "toolCalls": 7,
+        "redundant": 0,
+        "durationMs": 181,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "d.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "e.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "c.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "a.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "b.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false
+          }
+        ]
+      },
+      {
+        "id": "workers",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 5,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 41072,
+        "violations": 0,
+        "answers": [
+          "15"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "requests": 6,
+        "workerRequests": 4,
+        "scripts": 2,
+        "childCalls": 5,
+        "workers": 2,
+        "toolCalls": 9,
+        "redundant": 0,
+        "durationMs": 189,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "a.txt",
+            "child": true,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "c.txt",
+            "child": true,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "b.txt",
+            "child": true,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "d.txt",
+            "child": true,
+            "error": false
+          },
+          {
+            "tool": "read",
+            "thread": "lead-w2",
+            "path": "e.txt",
+            "child": true,
+            "error": false
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead-w1",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "run_code",
+            "thread": "lead-w2",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": false
+          }
+        ]
+      },
+      {
+        "id": "cut",
+        "ptc": false,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 1,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 25963,
+        "violations": 0,
+        "answers": [
+          "INCOMPLETE"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": false,
+        "requests": 4,
+        "workerRequests": 2,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 1,
+        "toolCalls": 2,
+        "redundant": 0,
+        "durationMs": 100,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "a.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": true
+          }
+        ]
+      },
+      {
+        "id": "cut",
+        "ptc": true,
+        "iteration": 1,
+        "team": true,
+        "recovery": false,
+        "permissions": 1,
+        "retries": 0,
+        "compactions": 0,
+        "requestBytes": 29889,
+        "violations": 0,
+        "answers": [
+          "INCOMPLETE"
+        ],
+        "correct": true,
+        "followed": true,
+        "passed": true,
+        "leadPTC": true,
+        "requests": 4,
+        "workerRequests": 2,
+        "scripts": 0,
+        "childCalls": 0,
+        "workers": 1,
+        "toolCalls": 2,
+        "redundant": 0,
+        "durationMs": 94,
+        "input": null,
+        "cacheRead": null,
+        "uncachedInput": null,
+        "output": null,
+        "calls": [
+          {
+            "tool": "read",
+            "thread": "lead-w1",
+            "path": "a.txt",
+            "child": false,
+            "error": false
+          },
+          {
+            "tool": "run_worker",
+            "thread": "lead",
+            "child": false,
+            "error": true
+          }
+        ]
+      }
+    ],
+    "coreSha256": {
+      "core/core.js": "042607f61a6fe84d475a938ef8a852eb568c8bb53a5f311cafa9f04d92bd2f27",
+      "core/dispatch.js": "1aceceff0a32378c7e5cf67999ebad37446e7f2950b0a8d2e6816839c7354a9a"
+    }
+  }
+}

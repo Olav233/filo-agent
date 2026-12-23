@@ -57,6 +57,32 @@ test("releases an exec slot and skips a cancelled waiter", async () => {
   permissions.complete(third);
 });
 
+test("changing the command limit drains in order, lets running commands finish and restores the default", async () => {
+  const permissions = new Permissions({ limit: 1 });
+  const configure = commandLimit => permissions.configure({ projects: new Map(), commandLimit });
+  const signal = new AbortController().signal;
+  const commands = ["a", "b", "c"].map(id => request(id, id, "exec"));
+  const started = [];
+  const run = async command => {
+    await permissions.allow({ threadId: command.threadId }, command, null, signal, () => {});
+    started.push(command.threadId);
+  };
+  await run(commands[0]);
+  const second = run(commands[1]);
+  const third = run(commands[2]);
+  configure(2);
+  await Bun.sleep(0);
+  expect(started).toEqual(["a", "b"]);
+  configure(0);
+  permissions.complete(commands[0]);
+  await Bun.sleep(0);
+  expect(started).toEqual(["a", "b"]);
+  permissions.complete(commands[1]);
+  await Promise.all([second, third]);
+  expect(started).toEqual(["a", "b", "c"]);
+  permissions.complete(commands[2]);
+});
+
 test("cancelling a file-lock request removes the waiter without acquiring the file", async () => {
   const permissions = new Permissions();
   const path = join(tmpdir(),"synthetic-lock-target");

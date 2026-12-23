@@ -156,8 +156,6 @@ export const workspaceConfig = () => invoke("workspace_config");
 export const workspaceIndex = () => invoke("workspace_index");
 export const hubIndex = () => invoke("hub_index");
 export const linkedSkillSources = () => invoke("linked_skill_sources");
-export const webSearchSettings = () => invoke("web_search_settings");
-export const saveWebSearch = (fields) => invoke("save_web_search", fields);
 export const setLinkedSkillSource = (id, enabled) => invoke("set_linked_skill_source", { id, enabled });
 export const saveWorkspaceConfig = (config) => invoke("save_workspace_config", { config });
 export const createProject = (name, description) => invoke("create_project", { name, description });

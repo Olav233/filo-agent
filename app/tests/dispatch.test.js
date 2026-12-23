@@ -164,8 +164,8 @@ test("the sidebar sees the stage, a finished requirement stays new until its row
   expect(stages).toEqual(["分析", "执行", "验收"]);
   expect(ownEdit).toBe("执行"); // the lead's own edit, before any worker
   const req = dispatch.requirements[r.id];
-  expect(requirementStage(req)).toEqual({ label: "已回报", tone: "done" });
-  expect(hubSummary("/hub/a.jsonl")).toMatchObject({ label: "已回报", tone: "done", active: false, unread: true });
+  expect(requirementStage(req)).toEqual({ label: "已完成", tone: "done" });
+  expect(hubSummary("/hub/a.jsonl")).toMatchObject({ label: "已完成", tone: "done", active: false, unread: true });
   expect(req.unread).toBe(true);
   expect(attentionByProject().get(PROJECT.path)).toEqual({ at: req.dispatched, active: false, unread: true });
   markSeen("/hub/a.jsonl"); // its report lands in the hub conversation: opening that covers it
@@ -190,7 +190,7 @@ test("the sidebar sees the stage, a finished requirement stays new until its row
   expect(f.dispatched).toBeGreaterThanOrEqual(before);
   for (let i = 0; i < 20 && reported < 3; i++) await tick();
   expect(f.status).toBe("done");
-  expect(hubSummary("/hub/other.jsonl")).toMatchObject({ label: "已回报", unread: true });
+  expect(hubSummary("/hub/other.jsonl")).toMatchObject({ label: "已完成", unread: true });
 });
 
 test("read receipts use the lead ID and match Windows hub paths for older records", () => {
@@ -221,12 +221,12 @@ test("a hub conversation sums up what it sent", () => {
   expect(hubSummary("/hub/b.jsonl")).toEqual({ label: "分析", tone: "active", active: true, unread: false, at: 10 });
   put("h2", { status: "done", unread: true, dispatched: 30 });
   put("h3", { status: "running", phase: "review", dispatched: 20 });
-  expect(hubSummary("/hub/b.jsonl")).toEqual({ label: "1/3 已回报", tone: "active", active: true, unread: true, at: 30 });
+  expect(hubSummary("/hub/b.jsonl")).toEqual({ label: "1/3 已完成", tone: "active", active: true, unread: true, at: 30 });
   Object.assign(dispatch.requirements.h1, { status: "done" });
   Object.assign(dispatch.requirements.h3, { status: "failed" });
   expect(hubSummary("/hub/b.jsonl")).toMatchObject({ label: "失败", tone: "failed", active: false });
   Object.assign(dispatch.requirements.h3, { status: "done" });
-  expect(hubSummary("/hub/b.jsonl").label).toBe("已回报");
+  expect(hubSummary("/hub/b.jsonl").label).toBe("已完成");
   expect(hubSummary("/hub/none.jsonl")).toBeNull();
   for (const id of ["h1", "h2", "h3"]) delete dispatch.requirements[id];
 });

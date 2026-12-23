@@ -3,12 +3,19 @@ pub mod detect;
 mod diagnostics;
 #[cfg(target_os = "macos")]
 pub mod fetch;
+#[cfg(target_os = "macos")]
+mod focus;
 pub mod mcp;
 mod profile;
 pub mod settings;
 mod tools;
 mod tree;
-use chromiumoxide::{Browser, BrowserConfig};
+use chromiumoxide::{
+    Browser, BrowserConfig,
+    cdp::browser_protocol::target::{
+        ActivateTargetParams, CreateTargetParams, GetTargetsParams, TargetId,
+    },
+};
 use futures_util::StreamExt;
 use std::{
     collections::{HashMap, HashSet},
@@ -91,6 +98,9 @@ struct Session {
     snapshots: HashMap<String, tree::Snapshot>,
     next_ref: u64,
     browser: Browser,
+    profile: PathBuf,
+    headless: bool,
+    last_tab: Option<TargetId>,
     disconnected: Arc<AtomicBool>,
     owners: Owners,
 }
@@ -129,7 +139,122 @@ fn profile_locked(profile: &Path) -> bool {
     }
     profile.join("SingletonLock").symlink_metadata().is_ok()
 }
-async fn connect(paths: &Paths) -> Res<Session> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Launch {
+    Background,
+    Manual,
+    Headless,
+}
+
+fn new_tab(headless: bool) -> CreateTargetParams {
+    let mut target = CreateTargetParams::new("about:blank");
+    // Headless Shell has no tab strip and does not support this parameter.
+    target.background = (!headless).then_some(true);
+    target
+}
+
+#[cfg(target_os = "macos")]
+fn background_window() -> CreateTargetParams {
+    let mut target = new_tab(false);
+    target.new_window = Some(true);
+    target.window_state =
+        Some(chromiumoxide::cdp::browser_protocol::target::WindowState::Minimized);
+    target
+}
+
+#[cfg(target_os = "macos")]
+async fn create_background_window(browser: &Browser) -> Res<()> {
+    use chromiumoxide::cdp::browser_protocol::browser::{
+        Bounds, GetWindowForTargetParams, SetWindowBoundsParams, WindowState,
+    };
+    let target = browser
+        .execute(background_window())
+        .await
+        .map_err(err)?
+        .result;
+    let query = GetWindowForTargetParams {
+        target_id: Some(target.target_id),
+    };
+    // macOS can acknowledge creation before minimization. Opening the work
+    // tab during that transition can leave the new window in its normal state.
+    for attempt in 0..10 {
+        let window = browser.execute(query.clone()).await.map_err(err)?.result;
+        if window.bounds.window_state == Some(WindowState::Minimized) {
+            return Ok(());
+        }
+        if attempt == 1 {
+            let bounds = Bounds {
+                window_state: Some(WindowState::Minimized),
+                ..Default::default()
+            };
+            browser
+                .execute(SetWindowBoundsParams::new(window.window_id, bounds))
+                .await
+                .map_err(err)?;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Err("浏览器窗口未最小化".into())
+}
+
+#[cfg(target_os = "macos")]
+fn background_command(executable: &Path, profile: &Path) -> Res<tokio::process::Command> {
+    let bundle = executable
+        .ancestors()
+        .nth(3)
+        .filter(|path| path.extension().is_some_and(|ext| ext == "app"))
+        .ok_or("找不到浏览器应用包")?;
+    let mut data = std::ffi::OsString::from("--user-data-dir=");
+    data.push(profile);
+    let mut command = tokio::process::Command::new("/usr/bin/open");
+    command
+        .args(["-n", "-g", "-j", "-a"])
+        .arg(bundle)
+        .arg("--args")
+        .args([
+            "--no-startup-window",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-extensions",
+            "--remote-debugging-port=0",
+        ])
+        .arg(data);
+    #[cfg(test)]
+    command.args([
+        "--use-mock-keychain",
+        "--disable-background-networking",
+        "--disable-sync",
+    ]);
+    Ok(command)
+}
+
+#[cfg(target_os = "macos")]
+async fn launch_background(
+    executable: &Path,
+    profile: &Path,
+) -> Res<(Browser, chromiumoxide::Handler)> {
+    let previous = endpoint(profile);
+    let status = background_command(executable, profile)?
+        .kill_on_drop(true)
+        .status()
+        .await
+        .map_err(err)?;
+    if !status.success() {
+        return Err("无法在后台启动浏览器，请检查所选浏览器".into());
+    }
+    // LaunchServices returns before the browser has published its endpoint.
+    loop {
+        if let Some(ws) = endpoint(profile)
+            && Some(&ws) != previous.as_ref()
+            && let Ok(pair) = Browser::connect(ws).await
+        {
+            return Ok(pair);
+        }
+        tokio::time::sleep(Duration::from_millis(75)).await;
+    }
+}
+
+async fn connect(paths: &Paths, launch: Launch) -> Res<Session> {
     let data = &paths.data;
     let selected = std::fs::read_to_string(paths.config.join("browser.choice")).ok();
     let chosen = detect::choose(
@@ -137,9 +262,9 @@ async fn connect(paths: &Paths) -> Res<Session> {
         selected.as_deref().map(Path::new),
     )
     .ok_or("没有可用的浏览器，请在 设置 → 联网与电脑操作 → 浏览器操控 中下载")?;
-    connect_profile(paths.profile_path()?, chosen.path, false).await
+    connect_profile(paths.profile_path()?, chosen.path, launch).await
 }
-async fn connect_profile(profile: PathBuf, executable: PathBuf, headless: bool) -> Res<Session> {
+async fn connect_profile(profile: PathBuf, executable: PathBuf, launch: Launch) -> Res<Session> {
     std::fs::create_dir_all(&profile).map_err(err)?;
     let mut existing = None;
     if let Some(ws) = endpoint(&profile) {
@@ -148,17 +273,34 @@ async fn connect_profile(profile: PathBuf, executable: PathBuf, headless: bool) 
             .ok()
             .and_then(Result::ok);
     }
-    let (browser, mut handler) = if let Some(pair) = existing {
-        pair
-    } else {
+    let headless = launch == Launch::Headless;
+    #[cfg(target_os = "macos")]
+    let cold_background = existing.is_none() && launch == Launch::Background;
+    if existing.is_none() {
         if profile_locked(&profile) {
             return Err("浏览器配置目录被占用，请关闭残留的浏览器进程".into());
         }
+        #[cfg(target_os = "macos")]
+        if launch == Launch::Background {
+            existing = Some(
+                timeout(
+                    Duration::from_secs(30),
+                    launch_background(&executable, &profile),
+                )
+                .await
+                .map_err(|_| "后台启动浏览器超时")??,
+            );
+        }
+    }
+    let (browser, mut handler) = if let Some(pair) = existing {
+        pair
+    } else {
         let config = BrowserConfig::builder()
+            .viewport(None)
             .disable_default_args()
             .args(["no-first-run", "no-default-browser-check"])
             .chrome_executable(executable)
-            .user_data_dir(profile)
+            .user_data_dir(&profile)
             .port(0);
         let conf = if headless {
             // Only run_standalone uses this with a disposable profile. Never change
@@ -185,25 +327,45 @@ async fn connect_profile(profile: PathBuf, executable: PathBuf, headless: bool) 
         while let Some(Ok(_)) = handler.next().await {}
         ended.store(true, Ordering::Release);
     });
+    // LaunchServices can leave a visible Chrome window without activating the app.
+    // Create the first window ourselves, before any tool opens its own background tab.
+    // Never change the window state of a browser we reconnected to.
+    #[cfg(target_os = "macos")]
+    if cold_background {
+        let created = timeout(Duration::from_secs(10), create_background_window(&browser))
+            .await
+            .map_err(|_| "创建后台浏览器窗口超时".to_owned())
+            .and_then(|result| result.map_err(|e| format!("无法创建后台浏览器窗口：{e}")));
+        if let Err(error) = created {
+            let mut browser = browser;
+            let _ = timeout(Duration::from_secs(3), browser.close()).await;
+            return Err(error);
+        }
+    }
     Ok(Session {
         observed: HashSet::new(),
         monitors: HashMap::new(),
         snapshots: HashMap::new(),
         next_ref: 0,
         browser,
+        profile,
+        headless,
+        last_tab: None,
         disconnected,
         owners: Owners::default(),
     })
 }
-async fn ensure<'a>(slot: &'a mut Option<Session>, paths: &Paths) -> Res<&'a mut Session> {
+async fn ensure<'a>(
+    slot: &'a mut Option<Session>,
+    paths: &Paths,
+    launch: Launch,
+) -> Res<&'a mut Session> {
     let restarted = if let Some(s) = slot.as_mut() {
         s.disconnected.load(Ordering::Acquire)
             || s.browser.try_wait().map_err(err)?.is_some()
             || match timeout(
                 Duration::from_secs(3),
-                s.browser.execute(
-                    chromiumoxide::cdp::browser_protocol::target::GetTargetsParams::default(),
-                ),
+                s.browser.execute(GetTargetsParams::default()),
             )
             .await
             {
@@ -219,17 +381,47 @@ async fn ensure<'a>(slot: &'a mut Option<Session>, paths: &Paths) -> Res<&'a mut
     };
     if restarted || slot.is_none() {
         close_session(slot).await;
-        *slot = Some(connect(paths).await?);
+        *slot = Some(connect(paths, launch).await?);
     }
-    if restarted {
+    if restarted && launch != Launch::Manual {
         return Err("浏览器已重新启动，之前的标签页已关闭".into());
     }
     Ok(slot.as_mut().unwrap())
 }
 pub async fn start(app: &AppHandle) -> Res<()> {
-    ensure(&mut *SESSION.lock().await, &Paths::new(app)?)
+    let mut slot = SESSION.lock().await;
+    #[cfg(target_os = "macos")]
+    focus::manual_takeover();
+    let session = ensure(&mut slot, &Paths::new(app)?, Launch::Manual).await?;
+    timeout(Duration::from_secs(5), show_page(session))
         .await
-        .map(|_| ())
+        .map_err(|_| "等待浏览器显示超时")?
+}
+
+async fn show_page(session: &Session) -> Res<()> {
+    // A freshly launched browser can publish its endpoint before the first tab.
+    loop {
+        let pages = session
+            .browser
+            .execute(GetTargetsParams::default())
+            .await
+            .map_err(err)?
+            .result
+            .target_infos;
+        if let Some(target) = pages
+            .into_iter()
+            .filter(|t| t.r#type == "page")
+            .min_by_key(|t| Some(&t.target_id) != session.last_tab.as_ref())
+        {
+            session
+                .browser
+                .execute(ActivateTargetParams::new(target.target_id))
+                .await
+                .map_err(err)?;
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(75)).await;
+    }
 }
 pub async fn stop() {
     CANCEL.send_modify(|n| *n = n.wrapping_add(1));
@@ -243,7 +435,12 @@ async fn close_session(slot: &mut Option<Session>) {
         }
         let _ = timeout(Duration::from_secs(5), async {
             session.browser.close().await.ok();
-            session.browser.wait().await.ok();
+            if matches!(session.browser.wait().await, Ok(None)) {
+                // LaunchServices owns the child. Wait for Chrome to release the profile.
+                while profile_locked(&session.profile) {
+                    tokio::time::sleep(Duration::from_millis(75)).await;
+                }
+            }
         })
         .await;
     }
@@ -266,6 +463,183 @@ impl Owners {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_desktop_automation_requests_background_tabs() {
+        assert_eq!(new_tab(false).background, Some(true));
+        assert_eq!(new_tab(true).background, None);
+        assert_eq!(new_tab(false).url, "about:blank");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn launch_keeps_the_selected_bundle_and_profile_in_the_background() {
+        let exe = Path::new("/Applications/Browser Test.app/Contents/MacOS/Browser Test");
+        let profile = Path::new("/tmp/Filo profile");
+        let command = background_command(exe, profile).unwrap();
+        assert_eq!(command.as_std().get_program(), "/usr/bin/open");
+        let args: Vec<_> = command.as_std().get_args().collect();
+        assert_eq!(
+            &args[..6],
+            &[
+                "-n",
+                "-g",
+                "-j",
+                "-a",
+                "/Applications/Browser Test.app",
+                "--args"
+            ]
+        );
+        assert!(
+            args.iter()
+                .any(|a| *a == "--user-data-dir=/tmp/Filo profile")
+        );
+        assert!(args.iter().any(|a| *a == "--remote-debugging-port=0"));
+        assert!(args.iter().any(|a| *a == "--no-startup-window"));
+        assert!(background_command(Path::new("/tmp/not-an-app"), profile).is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_the_initial_automation_window_is_minimized() {
+        use chromiumoxide::cdp::browser_protocol::target::WindowState;
+        let first = background_window();
+        assert_eq!(first.background, Some(true));
+        assert_eq!(first.new_window, Some(true));
+        assert_eq!(first.window_state, Some(WindowState::Minimized));
+        assert_eq!(first.url, "about:blank");
+        for tab in [new_tab(true), new_tab(false)] {
+            assert_eq!(tab.new_window, None);
+            assert_eq!(tab.window_state, None);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requires Chrome for Testing; briefly shows the test window for manual takeover"]
+    fn macos_background_window_and_takeover() {
+        use chromiumoxide::cdp::browser_protocol::browser::{
+            GetWindowForTargetParams, WindowState,
+        };
+        use serde_json::json;
+        use std::io::{Read, Write};
+        let exe = PathBuf::from(std::env::var_os("FILO_TEST_BROWSER").unwrap());
+        assert_eq!(exe.file_name().unwrap(), "Google Chrome for Testing");
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut socket, _) = server.accept().unwrap();
+            let mut buf = [0; 4096];
+            if socket.read(&mut buf).unwrap() > 0 {
+                socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n\
+                    <!doctype html><title>Filo test</title><button>Check</button>\
+                    <label><input id='box' type='checkbox'>Default checkbox</label>\
+                    <output>Waiting</output><script>let count=0;\
+                    document.querySelector('input').addEventListener('click',e=>{\
+                    document.querySelector('output').textContent=\
+                    (e.isTrusted && e.pointerType==='mouse'?'Mouse ':'Other ')+(++count)\
+                    })</script>",
+                    )
+                    .unwrap();
+            }
+        });
+        tauri::async_runtime::block_on(async {
+            let profile = tempfile::tempdir().unwrap();
+            let mut session = connect_profile(profile.path().to_owned(), exe, Launch::Background)
+                .await
+                .unwrap();
+            let run = async {
+                focus::during(
+                    profile.path(),
+                    session.call("one", "open", &json!({"url":url})),
+                )
+                .await?;
+                let tab = session.last_tab.clone().ok_or("missing work tab")?;
+                let query = GetWindowForTargetParams {
+                    target_id: Some(tab.clone()),
+                };
+                let args = json!({"tab_id":tab.inner()});
+                let tree = session.call("one", "snapshot", &args).await?;
+                // A screenshot would paint the hidden tab and mask a dropped first click.
+                let checkbox = session.snapshots[tab.inner()]
+                    .refs
+                    .iter()
+                    .find(|(_, item)| item.label == "checkbox \"Default checkbox\"")
+                    .map(|(id, _)| *id)
+                    .ok_or("missing checkbox")?;
+                let click = json!({
+                    "tab_id":tab.inner(), "ref":checkbox, "element":"checkbox Default checkbox"
+                });
+                session.call("one", "click", &click).await?;
+                let check = |snapshot: &serde_json::Value, state: &str, events: &str| {
+                    let text = snapshot[0]["text"].as_str().unwrap_or_default();
+                    if !text.contains(state) || !text.contains(events) {
+                        return Err(format!("expected {state} and {events}, got {text}"));
+                    }
+                    Ok(())
+                };
+                check(
+                    &session.call("one", "snapshot", &args).await?,
+                    "checked=\"true\"",
+                    "Mouse 1",
+                )?;
+                session
+                    .call(
+                        "one",
+                        "locator",
+                        &json!({
+                            "tab_id":tab.inner(),"role":"checkbox","name":"Default checkbox",
+                            "action":"click","origin":url.trim_end_matches('/')
+                        }),
+                    )
+                    .await?;
+                check(
+                    &session.call("one", "snapshot", &args).await?,
+                    "checked=\"false\"",
+                    "Mouse 2",
+                )?;
+                let shot = session.call("one", "screenshot", &args).await?;
+                let state = session
+                    .browser
+                    .execute(query.clone())
+                    .await
+                    .map_err(err)?
+                    .result
+                    .bounds
+                    .window_state;
+                if state != Some(WindowState::Minimized) {
+                    return Err(format!(
+                        "expected minimized automation window, got {state:?}"
+                    ));
+                }
+                if !tree.to_string().contains("Check") || shot[1]["type"] != "image" {
+                    return Err("missing snapshot or screenshot".to_owned());
+                }
+                println!(
+                    "Background navigation, snapshot and screenshot passed. Requesting takeover."
+                );
+                focus::manual_takeover();
+                show_page(&session).await?;
+                let state = session
+                    .browser
+                    .execute(query)
+                    .await
+                    .map_err(err)?
+                    .result
+                    .bounds
+                    .window_state;
+                if state == Some(WindowState::Minimized) {
+                    return Err("manual takeover did not restore the window".to_owned());
+                }
+                Ok(())
+            }
+            .await;
+            close_session(&mut Some(session)).await;
+            run.unwrap();
+        });
+    }
+
     #[test]
     fn ownership_and_release() {
         let mut owners = Owners::default();

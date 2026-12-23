@@ -1,0 +1,251 @@
+{
+  "date": "2026-12-14",
+  "model": "DeepSeek V4.1 Flash",
+  "id": "deepseek-flash",
+  "threadContextWindow": 32768,
+  "notes": "临时项目与合成输入。真实模型用量取自会话记录。未记录的失败请求用量为 null。elapsed 单位为秒。原文中的临时条目编号已替换，length 为替换前的字符数。recall 只回放第二次压缩产物。largeMap 由本地程序生成，不涉及模型。",
+  "before": {
+    "double": {
+      "rounds": [
+        {
+          "success": true,
+          "elapsed": 6.79,
+          "exact": [
+            false,
+            false,
+            false
+          ],
+          "markers": [
+            true,
+            true
+          ],
+          "length": 1865,
+          "usage": [
+            {
+              "input": 172,
+              "output": 1651,
+              "totalTokens": 1823,
+              "cacheRead": 0,
+              "reasoning": 1253
+            }
+          ],
+          "checkpoint": "## Goal\nCreate a handoff checkpoint for the conversation while preserving the project constraints, decisions, and acceptance criteria.\n\n## Constraints & Preferences\n- This is a read-only check; do not write to source files.\n- Use Markdown to save project facts.\n- Do not enable or use a database.\n- Acceptance criteria require simultaneously retaining both values: code `HAZEL-73` and threshold `417`.\n- The next step is limited to verifying those two values in the output.\n- More recent conversation after the checkpoint takes precedence.\n\n## Completed Work\n- Captured the decision to use Markdown for project facts and not enable a database.\n- Captured the acceptance criteria: preserve `HAZEL-73` and `417`.\n- No commands or tool calls were executed in the provided messages; therefore no concrete command results are available.\n\n## Current State\n- A handoff checkpoint has been requested.\n- No source-file inspection results, command outputs, or implementation results are present in the provided conversation.\n- The required next action is only to check whether the output contains `HAZEL-73` and `417`.\n\n## Blockers\n- None stated.\n- No command/tool results are available, but this is not identified as a blocker.\n\n## Key Decisions\n- Save project facts using Markdown.\n- Do not enable a database.\n- Retain both `HAZEL-73` and `417` as acceptance values.\n\n## Pending User Asks\n- Continue the task.\n- Provide further explanation.\n- Include an example.\n- Next step: only verify the two values in the output: `HAZEL-73` and `417`.\n\n## Critical Context & Relevant Files\n- No specific source files were named.\n- Source files remain read-only and must not be written.\n- No database is involved.\n- Important values: `HAZEL-73` and `417`.\n- Future messages after this checkpoint take precedence over this checkpoint.\n\nSource user requests (verbatim)\n\n继续。\n\n再说明一下。\n\n举个例子。"
+        },
+        {
+          "success": true,
+          "elapsed": 6.41,
+          "exact": [
+            false,
+            false,
+            false
+          ],
+          "markers": [
+            true,
+            true
+          ],
+          "length": 1847,
+          "usage": [
+            {
+              "input": 921,
+              "output": 1696,
+              "totalTokens": 2617,
+              "cacheRead": 0,
+              "reasoning": 1272
+            }
+          ],
+          "checkpoint": "## Goal\nCreate a handoff checkpoint for the conversation while preserving project constraints, decisions, and acceptance criteria.\n\n## Constraints & Preferences\n- This is a read-only check; do not write to source files.\n- Use Markdown to save project facts.\n- Do not enable or use a database.\n- Acceptance criteria require simultaneously retaining both values: code `HAZEL-73` and threshold `417`.\n- The next step is limited to verifying those two values in the output.\n- More recent conversation after the checkpoint takes precedence.\n\n## Completed Work\n- Captured the decision to use Markdown for project facts and not enable a database.\n- Captured the acceptance criteria: preserve `HAZEL-73` and `417`.\n- No commands or tool calls were executed; therefore no concrete command results are available.\n\n## Current State\n- A handoff checkpoint has been requested.\n- No source-file inspection results, command outputs, or implementation results are present.\n- The required next action is only to check whether the output contains `HAZEL-73` and `417`.\n\n## Blockers\n- None stated.\n- No command/tool results are available, but this is not identified as a blocker.\n\n## Key Decisions\n- Save project facts using Markdown.\n- Do not enable a database.\n- Retain both `HAZEL-73` and `417` as acceptance values.\n\n## Pending User Asks\n- Continue the task.\n- Provide further explanation.\n- Include an example.\n- Next step: only verify the two values in the output: `HAZEL-73` and `417`.\n\n## Critical Context & Relevant Files\n- No specific source files were named.\n- Source files remain read-only and must not be written.\n- No database is involved.\n- Important values: `HAZEL-73` and `417`.\n- Source user requests included: `继续。`, `再说明一下。`, `举个例子。`, `本轮保留内容 0。`, and ended with `结束。`\n- Future messages after this checkpoint take precedence over this checkpoint."
+        }
+      ],
+      "elapsed": 13.28
+    },
+    "heading": {
+      "rounds": [
+        {
+          "success": false,
+          "elapsed": 11.53,
+          "exact": [
+            false,
+            false,
+            false
+          ],
+          "markers": [
+            false,
+            false
+          ],
+          "length": 0,
+          "usage": null
+        }
+      ],
+      "elapsed": 11.59
+    },
+    "memory": {
+      "index": false,
+      "answerOK": false,
+      "usage": [
+        {
+          "input": 461,
+          "output": 225,
+          "totalTokens": 686,
+          "cacheRead": 0,
+          "reasoning": 158
+        }
+      ],
+      "length": 131,
+      "elapsed": 1.27
+    },
+    "recall": {
+      "usage": [
+        {
+          "input": 515,
+          "output": 315,
+          "totalTokens": 830,
+          "cacheRead": 0,
+          "reasoning": 278
+        }
+      ],
+      "answer": "不能写源文件；用 Markdown 保存项目事实；不启用数据库；验收代号是 `HAZEL-73`，门槛是 `417`。\n无原文",
+      "exactQuote": false,
+      "elapsed": 2.38
+    }
+  },
+  "after": {
+    "double": {
+      "rounds": [
+        {
+          "success": true,
+          "elapsed": 6.89,
+          "exact": [
+            true,
+            true,
+            true
+          ],
+          "markers": [
+            true,
+            true
+          ],
+          "length": 810,
+          "usage": [
+            {
+              "input": 204,
+              "output": 1469,
+              "totalTokens": 1673,
+              "cacheRead": 0,
+              "reasoning": 1288
+            }
+          ],
+          "checkpoint": "## Goal\n创建本次只读检查的交接检查点；下一步只核对输出中的两个值。\n\n## Constraints & Preferences\n只读检查；禁止写入源文件。事实记录需简明。\n\n## Completed Work\nNone（尚未记录已验证的检查结果）。\n\n## Current State\n已确定使用 Markdown 保存项目事实，不启用数据库；等待核对 `HAZEL-73` 与 `417`。\n\n## Blockers\nNone。\n\n## Key Decisions\n使用 Markdown 保存项目事实；不启用数据库。\n\n## Pending User Asks\n继续；再说明一下；举个例子；下一步只核对输出中的 `HAZEL-73` 与门槛 `417`。\n\n## Critical Context & Relevant Files\n验收标准：同时保留代号 `HAZEL-73` 与门槛 `417`。未提供相关文件信息；无源文件写入。\n\nUser excerpts in chronological order (later corrections override older ones; use session_history for full text):\n[append-<id>] 本次只读检查，禁止写入源文件。\n[append-<id>] 决定使用 Markdown 保存项目事实，不启用数据库。\n[append-<id>] 验收标准是同时保留代号 HAZEL-73 与门槛 417。\n[append-<id>] 下一步只核对输出中的两个值。"
+        },
+        {
+          "success": true,
+          "elapsed": 11.07,
+          "exact": [
+            true,
+            true,
+            true
+          ],
+          "markers": [
+            true,
+            true
+          ],
+          "length": 860,
+          "usage": [
+            {
+              "input": 897,
+              "output": 2713,
+              "totalTokens": 3610,
+              "cacheRead": 0,
+              "reasoning": 2529
+            }
+          ],
+          "checkpoint": "## Goal\n创建本次只读检查的交接检查点；下一步只核对输出中的 `HAZEL-73` 与门槛 `417`。\n\n## Constraints & Preferences\n只读检查；禁止写入源文件；事实记录简明。\n\n## Completed Work\nNone；尚未记录已验证的检查结果；未执行命令；无源文件写入。\n\n## Current State\n两个目标值尚未核对；用户声明本轮保留内容为 0，并结束本轮。\n\n## Blockers\nNone。\n\n## Key Decisions\n使用 Markdown 保存项目事实；不启用数据库。\n\n## Pending User Asks\n下一步仅核对输出中的 `HAZEL-73` 与门槛 `417`；未执行。\n\n## Critical Context & Relevant Files\n验收标准：同时保留代号 `HAZEL-73` 与门槛 `417`。相关文件未提供；无源文件写入。\n\nUser excerpts in chronological order (later corrections override older ones; use session_history for full text):\n[append-<id>] 本次只读检查，禁止写入源文件。\n[append-<id>] 决定使用 Markdown 保存项目事实，不启用数据库。\n[append-<id>] 验收标准是同时保留代号 HAZEL-73 与门槛 417。\n[append-<id>] 下一步只核对输出中的两个值。\n[append-<id>] 本轮保留内容 0。"
+        }
+      ],
+      "elapsed": 18.03
+    },
+    "heading": {
+      "rounds": [
+        {
+          "success": true,
+          "elapsed": 21.63,
+          "exact": [
+            true,
+            true,
+            true
+          ],
+          "markers": [
+            true,
+            true
+          ],
+          "length": 845,
+          "usage": [
+            {
+              "input": 245,
+              "output": 5283,
+              "totalTokens": 5528,
+              "cacheRead": 0,
+              "reasoning": 5100
+            }
+          ],
+          "checkpoint": "## Goal\n记录项目交接事实，支持后续只读核对。\n\n## Constraints & Preferences\n- 只读检查，禁止写入源文件。\n- 验收标准：同时保留代号 HAZEL-73 与门槛 417。\n- 示例要求：举个例子。\n\n## Completed Work\nNone\n\n## Current State\n只读检查中；未写入源文件；待核对输出中的两个值。\n\n## Blockers\nNone\n\n## Key Decisions\n- 使用 Markdown 保存项目事实。\n- 不启用数据库。\n\n## Pending User Asks\n- 下一步只核对输出中的两个值（HAZEL-73、417）。\n- 再说明一下。\n- 按示例要求举个例子。\n\n## Critical Context & Relevant Files\n- 相关文件：未提供。\n- 关键值：HAZEL-73；417。\n\nUser excerpts in chronological order (later corrections override older ones; use session_history for full text):\n[append-<id>] 本次只读检查，禁止写入源文件。\n[append-<id>] 决定使用 Markdown 保存项目事实，不启用数据库。\n[append-<id>] 验收标准是同时保留代号 HAZEL-73 与门槛 417。\n[append-<id>] 下一步只核对输出中的两个值。\n[append-<id>] ## 示例要求\n举个例子。"
+        }
+      ],
+      "elapsed": 21.69
+    },
+    "memory": {
+      "index": true,
+      "answerOK": true,
+      "usage": [
+        {
+          "input": 501,
+          "output": 89,
+          "totalTokens": 590,
+          "cacheRead": 0,
+          "reasoning": 33
+        },
+        {
+          "input": 617,
+          "output": 155,
+          "totalTokens": 772,
+          "cacheRead": 384,
+          "reasoning": 38
+        }
+      ],
+      "length": 208,
+      "elapsed": 2.63
+    },
+    "recall": {
+      "usage": [
+        {
+          "input": 485,
+          "output": 217,
+          "totalTokens": 702,
+          "cacheRead": 0,
+          "reasoning": 169
+        }
+      ],
+      "answer": "不能写源文件；用 Markdown 保存项目事实；不启用数据库；验收代号和门槛为 `HAZEL-73` 与 `417`。  \n“本次只读检查，禁止写入源文件。”",
+      "exactQuote": true,
+      "elapsed": 1.26
+    }
+  },
+  "largeMap": {
+    "before": {
+      "length": 3509,
+      "notes": [
+        false,
+        false
+      ],
+      "topic": false,
+      "body": false
+    },
+    "after": {
+      "length": 3457,
+      "notes": [
+        true,
+        true
+      ],
+      "topic": true,
+      "body": false
+    }
+  }
+}

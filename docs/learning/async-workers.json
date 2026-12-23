@@ -1,0 +1,3225 @@
+{
+  "suite": "async-workers",
+  "announceNoBash": false,
+  "mode": "replay",
+  "label": null,
+  "model": "scripted",
+  "thinking": "off",
+  "cache": "none",
+  "temperature": null,
+  "threshold": 2,
+  "repeat": 5,
+  "budget": 48,
+  "contextWindow": 32000,
+  "maxTokens": 2048,
+  "billing": null,
+  "summary": {
+    "on": {
+      "tasks": 20,
+      "qualified": 20,
+      "completion": 1,
+      "instructions": 1,
+      "quality": 1,
+      "recovery": null,
+      "independentDispatch": null,
+      "requests": 150,
+      "workerRequests": 80,
+      "requestBytes": 1187320,
+      "scripts": 0,
+      "childCalls": 0,
+      "toolCalls": 140,
+      "permissions": 80,
+      "workers": 40,
+      "retries": 0,
+      "compactions": 0,
+      "redundant": 0,
+      "durationMs": 12425,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null
+    }
+  },
+  "runs": [
+    {
+      "id": "sync-overlap",
+      "ptc": true,
+      "iteration": 1,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 112,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 181,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 191,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 191,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 234,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 243,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 275,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 277,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 808,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 811,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 1088,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 1138,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 1149,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-overlap",
+      "ptc": true,
+      "iteration": 1,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 36,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 96,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 110,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 112,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 155,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 159,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 203,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 369,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 377,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 722,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 725,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 779,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 787,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-short",
+      "ptc": true,
+      "iteration": 1,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 38,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 103,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 117,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 117,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 161,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 165,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 206,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 210,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 210,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 211,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 259,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 308,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 317,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-short",
+      "ptc": true,
+      "iteration": 1,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 35,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 96,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 109,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 111,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 141,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 153,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 157,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 198,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 202,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 202,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 251,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 300,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 307,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-short",
+      "ptc": true,
+      "iteration": 2,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 33,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 98,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 98,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 98,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 111,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 113,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 143,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 156,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 160,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 201,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 205,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 205,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 251,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 302,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 308,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-short",
+      "ptc": true,
+      "iteration": 2,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 32,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 94,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 107,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 107,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 150,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 159,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 193,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 194,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 201,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 201,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 248,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 295,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 301,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-overlap",
+      "ptc": true,
+      "iteration": 2,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 33,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 111,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 112,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 158,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 162,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 207,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 368,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 376,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 726,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 728,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 780,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 787,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-overlap",
+      "ptc": true,
+      "iteration": 2,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 37,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 100,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 114,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 114,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 158,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 162,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 203,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 204,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 730,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 733,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 1009,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 1063,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 1071,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-overlap",
+      "ptc": true,
+      "iteration": 3,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 38,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 103,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 116,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 116,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 160,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 164,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 205,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 206,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 732,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 735,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 1011,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 1061,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 1068,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-overlap",
+      "ptc": true,
+      "iteration": 3,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 31,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 94,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 95,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 95,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 108,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 109,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 155,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 158,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 203,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 367,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 376,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 720,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 723,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 777,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 784,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-short",
+      "ptc": true,
+      "iteration": 3,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 37,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 100,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 113,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 113,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 157,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 161,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 202,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 205,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 206,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 206,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 259,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 307,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 315,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-short",
+      "ptc": true,
+      "iteration": 3,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 35,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 98,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 98,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 98,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 110,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 112,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 143,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 154,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 158,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 199,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 203,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 203,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 249,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 295,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 301,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-short",
+      "ptc": true,
+      "iteration": 4,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 30,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 93,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 93,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 93,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 105,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 107,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 138,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 149,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 153,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 194,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 198,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 198,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 246,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 295,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 301,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-short",
+      "ptc": true,
+      "iteration": 4,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 31,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 94,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 106,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 106,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 150,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 154,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 194,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 198,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 198,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 199,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 250,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 298,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 306,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-overlap",
+      "ptc": true,
+      "iteration": 4,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 33,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 96,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 96,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 96,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 108,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 111,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 153,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 157,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 202,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 368,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 377,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 720,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 722,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 773,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 780,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-overlap",
+      "ptc": true,
+      "iteration": 4,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 36,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 101,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 115,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 115,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 158,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 162,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 204,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 205,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 735,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 736,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 1010,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 1061,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 1069,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-overlap",
+      "ptc": true,
+      "iteration": 5,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 36,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 104,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 117,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 117,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 163,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 168,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 220,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 221,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 735,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 739,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 1016,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 1070,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 1079,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-overlap",
+      "ptc": true,
+      "iteration": 5,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 37,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 101,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 101,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 102,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 114,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 116,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 159,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 163,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 208,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 367,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 373,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 725,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 728,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 779,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 520,
+        "leadAnalysis": 220
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 785,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "sync-short",
+      "ptc": true,
+      "iteration": 5,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 53115,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 31,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 94,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 107,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 107,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 151,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 155,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 196,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 200,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 200,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 201,
+          "thread": "lead",
+          "event": "run_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 249,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 297,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 7,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 6,
+      "redundant": 0,
+      "durationMs": 302,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        }
+      ]
+    },
+    {
+      "id": "async-short",
+      "ptc": true,
+      "iteration": 5,
+      "team": true,
+      "recovery": false,
+      "permissions": 4,
+      "retries": 0,
+      "compactions": 0,
+      "requestBytes": 65617,
+      "violations": 0,
+      "answers": [
+        "41"
+      ],
+      "correct": true,
+      "followed": true,
+      "passed": true,
+      "timeline": [
+        {
+          "ms": 33,
+          "thread": "lead",
+          "event": "turn/started"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "run_worker"
+        },
+        {
+          "ms": 97,
+          "thread": "lead",
+          "event": "read",
+          "path": "route.txt"
+        },
+        {
+          "ms": 114,
+          "thread": "lead-w1",
+          "event": "turn/started"
+        },
+        {
+          "ms": 114,
+          "thread": "lead-w2",
+          "event": "turn/started"
+        },
+        {
+          "ms": 141,
+          "thread": "lead",
+          "event": "read",
+          "path": "subtotal.txt"
+        },
+        {
+          "ms": 158,
+          "thread": "lead-w2",
+          "event": "read",
+          "path": "b.txt",
+          "finding": "B=23"
+        },
+        {
+          "ms": 162,
+          "thread": "lead-w1",
+          "event": "read",
+          "path": "a.txt",
+          "finding": "A=11"
+        },
+        {
+          "ms": 204,
+          "thread": "lead-w2",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 208,
+          "thread": "lead-w1",
+          "event": "turn/settled"
+        },
+        {
+          "ms": 209,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "B=23"
+        },
+        {
+          "ms": 256,
+          "thread": "lead",
+          "event": "collect_worker",
+          "finding": "A=11"
+        },
+        {
+          "ms": 303,
+          "thread": "lead",
+          "event": "turn/settled"
+        }
+      ],
+      "leadPTC": true,
+      "simulatedDelayMs": {
+        "request": 30,
+        "slowWorker": 0,
+        "leadAnalysis": 0
+      },
+      "requests": 8,
+      "workerRequests": 4,
+      "scripts": 0,
+      "childCalls": 0,
+      "workers": 2,
+      "toolCalls": 8,
+      "redundant": 0,
+      "durationMs": 308,
+      "input": null,
+      "cacheRead": null,
+      "uncachedInput": null,
+      "output": null,
+      "calls": [
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "run_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "route.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead",
+          "path": "subtotal.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w2",
+          "path": "b.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "read",
+          "thread": "lead-w1",
+          "path": "a.txt",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        },
+        {
+          "tool": "collect_worker",
+          "thread": "lead",
+          "child": false,
+          "error": false
+        }
+      ]
+    }
+  ]
+}

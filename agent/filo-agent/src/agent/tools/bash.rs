@@ -95,7 +95,6 @@ impl Progress<'_> {
                 NotificationBody::ToolProgress(ToolProgress {
                     turn: run.turn.clone(),
                     tool_call_id: (*call_id).into(),
-                    parent_tool_call_id: run.parent_tool_call_id.map(str::to_owned),
                     partial: json!({"text":text}),
                 }),
             ),

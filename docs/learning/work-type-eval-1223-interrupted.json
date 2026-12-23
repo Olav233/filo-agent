@@ -1,0 +1,107 @@
+{
+  "note": "九题批次在首三题进入终态后未能返回结果。仅留存临时项目 requirements.json 的必要字段和主控会话计数，未保留会话正文或临时目录绝对路径。",
+  "live": true,
+  "results": [
+    {
+      "id": "search",
+      "requirement": "给 /api/todos 加一个搜索参数 q，按标题匹配，不区分大小写。",
+      "status": "done",
+      "created": 1797997422276,
+      "started": 1797997422283,
+      "finished": 1797997431635,
+      "workers": [],
+      "initialChanges": [
+        {
+          "path": "store.js",
+          "by": [
+            "主控"
+          ]
+        },
+        {
+          "path": "server.js",
+          "by": [
+            "主控"
+          ]
+        },
+        {
+          "path": "test/search.test.js",
+          "by": [
+            "主控"
+          ]
+        }
+      ],
+      "leadStops": {
+        "toolUse": 6,
+        "stop": 1
+      },
+      "leadTools": {
+        "update_plan": 2,
+        "read": 6,
+        "edit": 2,
+        "write": 1,
+        "bash": 1,
+        "update_project_map": 1
+      },
+      "terminalError": null,
+      "sourceSha256": "1bd1bc87888c7212a457b22f87b77a83d48629367cd05b0eddc2f677e8f3faae"
+    },
+    {
+      "id": "delete-test",
+      "requirement": "给删除待办的接口补上测试，编号不存在的情况也要测到。",
+      "status": "done",
+      "created": 1797997422269,
+      "started": 1797997422275,
+      "finished": 1797997428049,
+      "workers": [],
+      "initialChanges": [
+        {
+          "path": "test/delete.test.js",
+          "by": [
+            "主控"
+          ]
+        }
+      ],
+      "leadStops": {
+        "toolUse": 4,
+        "stop": 1
+      },
+      "leadTools": {
+        "update_plan": 2,
+        "read": 4,
+        "write": 1,
+        "bash": 1
+      },
+      "terminalError": null,
+      "sourceSha256": "6dc93e76fa87b8a529a83beac796ddc48d5a9cadc6107c23306932454d6d1598"
+    },
+    {
+      "id": "abstract",
+      "requirement": "把论文摘要压到 120 字以内，里面的数字不能改。",
+      "status": "failed",
+      "created": 1797997422263,
+      "started": 1797997422264,
+      "finished": 1797997543705,
+      "workers": [],
+      "initialChanges": [
+        {
+          "path": "paper/paper.md",
+          "by": [
+            "主控"
+          ]
+        }
+      ],
+      "leadStops": {
+        "toolUse": 80,
+        "error": 1
+      },
+      "leadTools": {
+        "update_plan": 1,
+        "read": 1,
+        "bash": 76,
+        "edit": 3
+      },
+      "terminalError": "Model endpoint returned HTTP 400",
+      "sourceSha256": "586cfc0fd36d949396bcff2258bd33b4b60e531437a9c3e1dce43c3be4fe1cbd"
+    }
+  ]
+}

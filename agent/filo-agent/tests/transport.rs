@@ -111,7 +111,6 @@ async fn cancellation_releases_waiter_and_late_reply_does_not_complete_another_c
                         HostRequest::ToolPermission(ToolPermissionParams {
                             thread_id: "t".into(),
                             tool_call_id: "example".into(),
-                            parent_tool_call_id: None,
                             tool: "edit".into(),
                             kind: ToolKind::Write,
                             input: Default::default(),
