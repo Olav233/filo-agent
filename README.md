@@ -133,7 +133,7 @@ The first build downloads the driver for computer use and verifies its checksum.
 3. To use coding agents, click **Check** in **Settings → Coding agents**, then choose models.
 4. Go back to the conversation and say what you need.
 
-The interface starts in Chinese. Switch to English in **设置 → 外观** (Settings → Appearance).
+The interface follows your system language. You can change it in **Settings → Appearance**.
 
 On macOS, the keys you enter are stored as plain text in the app's data folder, readable only by your user account. Do not share or sync that folder.
 

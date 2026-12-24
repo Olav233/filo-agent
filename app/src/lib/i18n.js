@@ -13,6 +13,9 @@ const windowsStrings = {
 };
 
 export const locale = ref("zh-CN");
+/** The interface language for what the system prefers: the first one there is, else English. */
+export const systemLocale = (languages = globalThis.navigator?.languages ?? []) =>
+  languages.map(language => /^zh\b/i.test(language) ? "zh-CN" : /^en\b/i.test(language) ? "en" : null).find(Boolean) ?? "en";
 export function tr(source, ...values) {
   if (windows && Object.hasOwn(windowsStrings, source)) source = windowsStrings[source];
   const translated = locale.value === "en" ? (Object.hasOwn(english, source) ? english[source] : source) : source;

@@ -1,13 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { shortcut, windows } from "./platform.js";
-import { locale } from "./i18n.js";
+import { locale, systemLocale } from "./i18n.js";
 import { reactive, watch } from "vue";
 
 import { MAX_TASK_WORKERS } from "./workerLimits.js";
 
 export const choices = {
-  language: [["zh-CN", "简体中文"], ["en", "English"]],
+  language: [["system", "跟随系统"], ["zh-CN", "简体中文"], ["en", "English"]],
   workerLimit: Array.from({ length: MAX_TASK_WORKERS }, (_, i) => [i + 1, String(i + 1)]),
   theme: [["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"]],
   textSize: [["small", "小"], ["normal", "标准"], ["large", "大"]],
@@ -20,7 +20,7 @@ export const choices = {
   approval: [["plan", "只读规划"], ["ask", "每步批准"], ["edits", "自动改文件"], ["full", "完全访问"]],
   hubDispatch: [["auto", "自动派发"], ["confirm", "每次确认"]],
 };
-const defaults = { language: "zh-CN", hubDispatch: "auto", workerLimit: MAX_TASK_WORKERS, theme: "system", textSize: "normal", codeSize: "normal", sendKey: "enter", transcript: "standard", steps: "fold", earlyLimit: "engine", notify: "on", approval: "full", chatGptPlanConfirmed: false };
+const defaults = { language: "system", hubDispatch: "auto", workerLimit: MAX_TASK_WORKERS, theme: "system", textSize: "normal", codeSize: "normal", sendKey: "enter", transcript: "standard", steps: "fold", earlyLimit: "engine", notify: "on", approval: "full", chatGptPlanConfirmed: false };
 const storageKey = "pi.desktop.preferences";
 let saved;
 try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
@@ -28,13 +28,6 @@ export const preferences = reactive({ ...defaults });
 if (saved?.chatGptPlanConfirmed === true) preferences.chatGptPlanConfirmed = true;
 for (const [key, options] of Object.entries(choices)) {
   if (options.some(([value]) => value === saved?.[key])) preferences[key] = saved[key];
-}
-
-if (isTauri() && getCurrentWindow().label === "preview") {
-  watch([() => preferences.language, () => preferences.notify], ([language, notify]) => {
-    invoke("preview_set_language", { language, notifications:notify === "on" })
-      .catch(error => console.warn("Could not sync native preferences", error));
-  }, { immediate: true });
 }
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -48,8 +41,8 @@ function syncCaption() {
 }
 if (nativeCaption) forcedColors.addEventListener("change", syncCaption);
 function applyAppearance() {
-  locale.value = preferences.language;
-  document.documentElement.lang = preferences.language;
+  locale.value = preferences.language === "system" ? systemLocale() : preferences.language;
+  document.documentElement.lang = locale.value;
   const theme = preferences.theme === "system" ? (systemDark.matches ? "dark" : "light") : preferences.theme;
   if (document.documentElement.dataset.theme !== theme) {
     document.documentElement.dataset.theme = theme;
@@ -59,6 +52,7 @@ function applyAppearance() {
   document.documentElement.dataset.codeSize = preferences.codeSize;
 }
 systemDark.addEventListener("change", applyAppearance);
+window.addEventListener("languagechange", applyAppearance);
 let applyingStoredPreferences = false;
 watch(preferences, () => {
   applyAppearance();
@@ -66,6 +60,14 @@ watch(preferences, () => {
   try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {}
 }, { flush: "sync" });
 applyAppearance();
+
+// After the line above, so the host hears the language in use only.
+if (isTauri() && getCurrentWindow().label === "preview") {
+  watch([locale, () => preferences.notify], ([language, notify]) => {
+    invoke("preview_set_language", { language, notifications:notify === "on" })
+      .catch(error => console.warn("Could not sync native preferences", error));
+  }, { immediate: true });
+}
 
 // A separate window monitor shares the interface language with the main window.
 window.addEventListener("storage", event => {
