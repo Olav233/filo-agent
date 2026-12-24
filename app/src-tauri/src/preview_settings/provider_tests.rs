@@ -137,7 +137,7 @@ async fn selected_context_window_survives_a_restart() -> io::Result<()> {
         300_000
     );
     assert_eq!(
-        rpc("ui/model/list", json!({})).await.unwrap()[0]["contextWindow"],
+        rpc("ui/model/list", json!({"wait":false})).await.unwrap()[0]["contextWindow"],
         500_000
     );
     rpc(
@@ -689,7 +689,7 @@ async fn role_models_route_hub_lead_and_workers_with_project_overrides() -> io::
     set_role(&settings, &core, ModelRole::Worker, None, None, None).await;
     // The default worker is the first on the list, so following the session takes an empty one.
     settings
-        .save_worker_models(None, Some(vec![]), Arc::clone(&core))
+        .save_worker_models(vec![], Arc::clone(&core))
         .await
         .unwrap();
     let inherited = dispatch_project(&core, "alpha").await;
@@ -762,26 +762,22 @@ async fn role_models_route_hub_lead_and_workers_with_project_overrides() -> io::
         .await
         .unwrap();
     set_role(&settings, &core, ModelRole::Hub, None, None, None).await;
-    // The running core accepts the list the host saves, for every project and for one.
+    // The running core accepts the list the host saves.
     let listed = |id: &str| -> Vec<WorkerModel> {
         serde_json::from_value(json!([{"model":{"provider":"primary","id":id},
             "thinking":"high","tags":["testing"],"note":"改论文正文"}]))
         .unwrap()
     };
-    for project in [None, Some("alpha")] {
+    settings
+        .save_worker_models(listed("shared"), Arc::clone(&core))
+        .await
+        .unwrap();
+    assert!(
         settings
-            .save_worker_models(project, Some(listed("shared")), Arc::clone(&core))
+            .save_worker_models(listed("not-offered"), Arc::clone(&core))
             .await
-            .unwrap();
-    }
-    for (project, id) in [(Some("missing"), "shared"), (None, "not-offered")] {
-        assert!(
-            settings
-                .save_worker_models(project, Some(listed(id)), Arc::clone(&core))
-                .await
-                .is_err()
-        );
-    }
+            .is_err()
+    );
     core.stop();
     drop(settings);
 
@@ -796,10 +792,6 @@ async fn role_models_route_hub_lead_and_workers_with_project_overrides() -> io::
     let workers = &view["modelPreferences"]["workers"];
     assert_eq!(workers[0]["thinking"], "high");
     assert_eq!(workers[0]["note"], "改论文正文");
-    assert_eq!(
-        view["modelPreferences"]["projects"]["alpha"]["workers"],
-        *workers
-    );
     assert!(view["modelPreferences"]["hub"]["model"].is_null());
     let core = CoreProcess::start(
         CorePaths {
@@ -1180,7 +1172,7 @@ async fn multiple_providers_survive_restart_and_keep_the_running_turn_on_its_rou
     let core = CoreProcess::start(paths.clone(), Arc::new(|_| {}))?;
     let rpc = |method, params| project_rpc(Arc::clone(&core), method, params);
     assert_eq!(
-        rpc("ui/model/list", json!({}))
+        rpc("ui/model/list", json!({"wait":false}))
             .await
             .unwrap()
             .as_array()
@@ -1191,6 +1183,7 @@ async fn multiple_providers_survive_restart_and_keep_the_running_turn_on_its_rou
 
     let mut second = draft(&base, "Second", "second", true);
     second["create"] = json!(true);
+    second["catalog"]["models"][0]["reasoning"] = json!(true);
     let second = settings
         .save_provider(serde_json::from_value(second)?, Arc::clone(&core))
         .await
@@ -1198,7 +1191,7 @@ async fn multiple_providers_survive_restart_and_keep_the_running_turn_on_its_rou
     let second_id = second["savedProviderId"].as_str().unwrap().to_owned();
     assert_eq!(second["providers"].as_array().unwrap().len(), 2);
     assert_eq!(second["activeProviderId"], "legacy-first");
-    let models = rpc("ui/model/list", json!({})).await.unwrap();
+    let models = rpc("ui/model/list", json!({"wait":false})).await.unwrap();
     let providers: BTreeSet<_> = models
         .as_array()
         .unwrap()
@@ -1231,6 +1224,40 @@ async fn multiple_providers_survive_restart_and_keep_the_running_turn_on_its_rou
     assert_eq!(request["params"]["kind"], "write");
     assert!(!project.join("approved.txt").exists());
 
+    // The levels of the online list reach the agent while the turn waits. Nothing else changes, not
+    // even the revision, so an open form can still be saved.
+    let levels = |models: Value| serde_json::from_value::<Vec<ModelLevels>>(models);
+    let before = settings.view().await;
+    let after = settings
+        .save_levels(
+            &second_id,
+            levels(json!([
+                {"id":"shared","levels":["high","low","turbo"],"always":true},
+                {"id":"gone","levels":["low"],"always":false}]))?,
+            Arc::clone(&core),
+        )
+        .await
+        .unwrap();
+    let mut expected = before.clone();
+    expected["providers"][1]["catalog"]["models"][0]["reasoningLevels"] = json!(["low", "high"]);
+    expected["providers"][1]["catalog"]["models"][0]["reasoningAlways"] = json!(true);
+    assert_eq!(after["providers"], expected["providers"]);
+    let listed = rpc("ui/model/list", json!({"wait":false})).await.unwrap();
+    let offered = listed.as_array().unwrap().iter();
+    let offered = offered.map(|model| (&model["provider"], &model["thinkingLevels"]));
+    assert!(
+        offered
+            .clone()
+            .any(|(id, levels)| *id == second_id && *levels == json!(["low", "high"])),
+        "{listed}"
+    );
+    assert!(
+        settings
+            .save_levels("unknown", Vec::new(), Arc::clone(&core))
+            .await
+            .is_err()
+    );
+
     let mut edit = draft(&base, "First updated", "after", true);
     edit["expectedId"] = json!(compatibility_id);
     let updated = settings
@@ -1247,7 +1274,7 @@ async fn multiple_providers_survive_restart_and_keep_the_running_turn_on_its_rou
             .is_err()
     );
     assert_eq!(
-        rpc("ui/model/list", json!({}))
+        rpc("ui/model/list", json!({"wait":false}))
             .await
             .unwrap()
             .as_array()
@@ -1306,7 +1333,7 @@ async fn multiple_providers_survive_restart_and_keep_the_running_turn_on_its_rou
     fs::remove_dir(&legacy)?;
     fs::rename(checkpoint, &legacy)?;
     assert_eq!(
-        rpc("ui/model/list", json!({}))
+        rpc("ui/model/list", json!({"wait":false}))
             .await
             .unwrap()
             .as_array()
@@ -1324,7 +1351,7 @@ async fn multiple_providers_survive_restart_and_keep_the_running_turn_on_its_rou
         .unwrap();
     assert_eq!(disabled["activeProviderId"], second_id);
     assert_eq!(
-        rpc("ui/model/list", json!({})).await.unwrap()[0]["provider"],
+        rpc("ui/model/list", json!({"wait":false})).await.unwrap()[0]["provider"],
         second_id
     );
     let client = reqwest::Client::builder()
@@ -1501,7 +1528,7 @@ async fn signing_out_one_provider_keeps_its_catalog_and_revokes_its_routes() -> 
     assert!(replace_device_key(&key, "synthetic-first", "synthetic-late").is_err());
     assert!(Purpose::Model.missing(&key));
     assert!(settings.proxy.take_custom_routes(id).is_empty());
-    let models = project_rpc(core.clone(), "ui/model/list", json!({}))
+    let models = project_rpc(core.clone(), "ui/model/list", json!({"wait":false}))
         .await
         .unwrap();
     assert_eq!(models.as_array().unwrap().len(), 1);
@@ -1735,7 +1762,7 @@ async fn chatgpt_logout_upgrade_only_prunes_signed_out_profiles_and_their_prefer
         prefs["workers"],
         json!([{"model":b,"thinking":null,"tags":["testing"],"note":""}])
     );
-    assert_eq!(prefs["projects"]["assigned"]["workers"], prefs["workers"]);
+    assert!(prefs["projects"]["assigned"].is_null());
     assert_eq!(prefs["hub"]["thinking"], "high");
     assert!(prefs["worker"].is_null());
     assert_eq!(prefs["projects"]["project"]["worker"], b);
@@ -1842,7 +1869,7 @@ async fn codex_catalog_falls_back_persists_and_refreshes_the_running_core() -> i
     assert_eq!(account["models"].as_array().unwrap().len(), 1);
     assert_eq!(account["hubModel"], "catalog-only");
     assert_eq!(account["models"][0]["vision"], true);
-    let catalog = project_rpc(core.clone(), "ui/model/list", json!({}))
+    let catalog = project_rpc(core.clone(), "ui/model/list", json!({"wait":false}))
         .await
         .unwrap();
     assert_eq!(catalog[0]["id"], "catalog-only");
@@ -1861,7 +1888,7 @@ async fn codex_catalog_falls_back_persists_and_refreshes_the_running_core() -> i
     );
     assert_eq!(
         catalog,
-        project_rpc(core.clone(), "ui/model/list", json!({}))
+        project_rpc(core.clone(), "ui/model/list", json!({"wait":false}))
             .await
             .unwrap()
     );

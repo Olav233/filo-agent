@@ -1,21 +1,14 @@
 [package]
 name = "filo-agent"
 version = "0.1.0"
-description = "Filo Agent desktop client powered by pi"
+description = "Filo Agent desktop client"
 authors = []
 edition = "2024"
-default-run = "filo-agent"
+default-run = "filo-preview"
 
 [features]
-desktop-preview = [
-    "tauri/custom-protocol",
-    "dep:globset",
-    "dep:ignore",
-    "dep:js-semver",
-    "dep:oauth2",
-    "dep:rmcp",
-    "dep:tracing",
-]
+# Serve the built frontend instead of a dev server.
+desktop-preview = ["tauri/custom-protocol"]
 
 [[bin]]
 name = "filo-preview"
@@ -43,15 +36,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-notification = "2"
-trash = "5"
 tempfile = "3"
 
 # Already in the tree through Tauri; unpacks the online model catalogue, a tenth of its full size.
 flate2 = "1"
 getrandom = "0.4"
-globset = { version = "0.4", optional = true }
-ignore = { version = "0.4", optional = true }
-js-semver = { version = "1", optional = true }
+globset = "0.4"
+ignore = "0.4"
+js-semver = "1"
 base64 = "0.22"
 ring = "0.17"
 subtle = "2"
@@ -60,11 +52,11 @@ futures-util = "0.3"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
-oauth2 = { version = "5", default-features = false, optional = true }
+oauth2 = { version = "5", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
-rmcp = { version = "3.13", default-features = false, features = ["auth", "client", "reqwest"], optional = true }
+rmcp = { version = "3.13", default-features = false, features = ["auth", "client", "reqwest"] }
 tokio = { version = "1", features = ["time", "sync", "net", "process", "io-util", "macros"] }
-tracing = { version = "0.1", default-features = false, features = ["std"], optional = true }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
@@ -84,4 +76,6 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 tauri = { version = "2", features = ["tray-icon"] }
 windows = { version = "0.62.2", features = ["Win32_Storage_EnhancedStorage", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(windows)'.dev-dependencies]
 junction = "1"

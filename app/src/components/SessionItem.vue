@@ -2,52 +2,27 @@
 import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import Icon from "./Icon.vue";
-import { state, changingSession, navigationBusy, changeArchive, renameSession, trashSession } from "../lib/store.js";
 import { handoffPreview } from "../lib/makeReal.js";
-import { dispatch, agentSession, hubSummary, isBusySession, isActiveRequirement, sameSessionFile, requirementOf, requirementStage } from "../lib/dispatch.js";
-import { core, coreArchiveSession, coreDeleteSession, coreDesktop, coreRenameSession, coreSessionActivity } from "../lib/coreDesktop.js";
+import { core, coreArchiveSession, coreDeleteSession, coreRenameSession, coreSessionActivity } from "../lib/coreDesktop.js";
 
 const props = defineProps({ s: Object, snippet: String, meta: String });
 const emit = defineEmits(["open", "changed"]);
 const label = computed(() => props.s.name || handoffPreview(props.s.preview) || tr('未命名会话'));
-const current = computed(() => coreDesktop
-  ? props.s.threadId === core.selectedId
-  : sameSessionFile(props.s.path, state.sessionFile) && props.s.cwd === state.cwd);
-// A background agent (project lead or worker) writing this session counts as running.
-const background = computed(() => !coreDesktop && isBusySession(props.s.path));
-const lead = computed(() => agentSession(props.s.id)?.worker === null);
-// A requirement the hub handed out: its stage on the tag, a blinking dot while it runs, a red one once it ends unseen.
-const requirement = computed(() => lead.value ? requirementOf({ id: props.s.id, path: props.s.path }) : null);
-// A hub conversation sums up the requirements it handed out.
-const hub = computed(() => !lead.value && !!state.hubDir && props.s.cwd === state.hubDir ? hubSummary(props.s.path) : null);
+const current = computed(() => props.s.threadId === core.selectedId);
 const activity = computed(() => coreSessionActivity.value.get(props.s.threadId));
-const running = computed(() => coreDesktop
-  ? !!activity.value?.active || !!props.s.shellBusy || ["starting", "running"].includes(props.s.status)
-  : background.value || isActiveRequirement(requirement.value) || !!hub.value?.active || (current.value && (state.streaming || !!state.shell)));
+const running = computed(() => !!activity.value?.active || !!props.s.shellBusy || ["starting", "running"].includes(props.s.status));
 // Waiting on the user: a question, card, approval or dialog in the open session, or a project lead asking.
-const waiting = computed(() => coreDesktop
-  ? !!activity.value?.waiting
-  : (current.value && !!(state.hubCards.length || state.approvals.length || state.dialogs.length)) ||
-    dispatch.requests.some(q => lead.value ? q.requirementId === requirement.value?.id
-      : hub.value && sameSessionFile(dispatch.requirements[q.requirementId]?.hubSession, props.s.path)));
-const unread = computed(() => !running.value && (coreDesktop ? !!props.s.unread : !!(requirement.value?.unread || hub.value?.unread)));
+const waiting = computed(() => !!activity.value?.waiting);
+const unread = computed(() => !running.value && (!!props.s.unread));
 // Only what needs attention carries a tag: a task that runs, or one that ended unseen.
 const stage = computed(() => {
-  if (coreDesktop) return activity.value?.stage;
-  const busy = lead.value ? isActiveRequirement(requirement.value) : !!hub.value?.active;
-  if (!busy && !unread.value) return null;
-  return lead.value ? requirementStage(requirement.value) : hub.value;
+  return activity.value?.stage;
 });
-const previewing = computed(() => !coreDesktop && state.preview?.path === props.s.path);
-const manageable = computed(() => !coreDesktop || !!props.s.sessionRef && !props.s.local);
-const operationBusy = computed(() => coreDesktop && core.sessionBusy.has(props.s.threadId));
-const renameDisabled = computed(() => coreDesktop
-  ? !manageable.value || operationBusy.value || running.value || core.openingIds.has(props.s.threadId)
-  : background.value);
-const archiveDisabled = computed(() => coreDesktop ? !manageable.value || operationBusy.value : navigationBusy.value);
-const deleteDisabled = computed(() => coreDesktop
-  ? !manageable.value || operationBusy.value || running.value || core.openingIds.has(props.s.threadId)
-  : navigationBusy.value || background.value);
+const manageable = computed(() => !!props.s.sessionRef && !props.s.local);
+const operationBusy = computed(() => core.sessionBusy.has(props.s.threadId));
+const renameDisabled = computed(() => !manageable.value || operationBusy.value || running.value || core.openingIds.has(props.s.threadId));
+const archiveDisabled = computed(() => !manageable.value || operationBusy.value);
+const deleteDisabled = computed(() => !manageable.value || operationBusy.value || running.value || core.openingIds.has(props.s.threadId));
 
 const root = ref(null), field = ref(null), moreButton = ref(null), menuPanel = ref(null);
 const menu = ref(false), confirming = ref(false), renaming = ref(false), draft = ref("");
@@ -108,18 +83,18 @@ async function startRename() {
 let saving = false;
 async function commitRename() {
   if (!renaming.value || saving) return;
-  if (coreDesktop && (props.s.threadId !== renameThreadId || core.selectedId !== renameSelectionId)) { renaming.value = false; return; }
+  if (props.s.threadId !== renameThreadId || core.selectedId !== renameSelectionId) { renaming.value = false; return; }
   const name = draft.value.trim();
   if (!name || name === props.s.name) { renaming.value = false; return; }
   saving = true;
   try {
-    const changed = coreDesktop ? await coreRenameSession(renameThreadId, name) : await renameSession(props.s, name);
+    const changed = await coreRenameSession(renameThreadId, name);
     if (changed) emit("changed");
   } finally { saving = false; renaming.value = false; }
 }
 function cancelRename(restore = false) {
   if (saving) return;
-  const same = !coreDesktop || props.s.threadId === renameThreadId && core.selectedId === renameSelectionId;
+  const same = props.s.threadId === renameThreadId && core.selectedId === renameSelectionId;
   renaming.value = false;
   if (restore && same) nextTick(() => {
     const target = moreButton.value || root.value?.querySelector("button.item");
@@ -127,21 +102,19 @@ function cancelRename(restore = false) {
   });
 }
 watch(() => core.selectedId, id => {
-  if (coreDesktop && renaming.value && id !== renameSelectionId) renaming.value = false;
+  if (renaming.value && id !== renameSelectionId) renaming.value = false;
 });
 async function archive() {
   if (archiveDisabled.value) return;
   closeMenu();
-  const changed = coreDesktop
-    ? await coreArchiveSession(props.s.threadId, true)
-    : await changeArchive({ kind: "session", path: props.s.path, cwd: props.s.cwd, name: label.value }, true);
+  const changed = await coreArchiveSession(props.s.threadId, true);
   if (changed) emit("changed");
 }
 async function trash() {
   if (deleteDisabled.value) return;
   if (!confirming.value) { confirming.value = true; return; }
   closeMenu();
-  const changed = coreDesktop ? await coreDeleteSession(props.s.threadId) : await trashSession(props.s);
+  const changed = await coreDeleteSession(props.s.threadId);
   if (changed) emit("changed");
 }
 </script>
@@ -152,14 +125,14 @@ async function trash() {
       <input ref="field" v-model="draft" class="rename" :aria-label="tr('会话名称')" maxlength="120"
         @keydown.enter.prevent="commitRename" @keydown.esc.prevent.stop="cancelRename(true)" @blur="commitRename"/>
     </div>
-    <button v-else type="button" class="item" :class="{ on: current && (coreDesktop || !state.preview), previewing }" :aria-disabled="changingSession || undefined"
+    <button v-else type="button" class="item" :class="{ on: current }"
       :title="s.cwd" @click="emit('open', s)" @contextmenu.prevent="contextMenu">
       <span class="title"><i v-if="waiting" class="ask" :title="tr('需要你的输入')" :aria-label="tr('需要你的输入')"/><i v-else-if="running" class="live" :title="tr('正在运行')" :aria-label="tr('正在运行')"/><i v-else-if="unread" class="unread" :title="tr('有新结果')" :aria-label="tr('有新结果')"/><b v-if="stage" class="tag" :class="stage.tone">{{ stage.label }}</b>{{ label }}</span>
       <span v-if="snippet" class="snippet">{{ snippet }}</span>
       <span class="time">{{ meta }}</span>
     </button>
     <button v-if="!renaming && manageable" ref="moreButton" class="icon-btn more" type="button" :aria-label="tr('会话操作：') + label" aria-haspopup="menu" :aria-expanded="menu"
-      :disabled="!coreDesktop && state.updatingArchive" @keydown.down.prevent.stop="openFromKeyboard" @keydown.up.prevent.stop="openFromKeyboard" @click="menu ? closeMenu() : openMenu($event)"><Icon name="more" :size="14"/></button>
+      :disabled="false" @keydown.down.prevent.stop="openFromKeyboard" @keydown.up.prevent.stop="openFromKeyboard" @click="menu ? closeMenu() : openMenu($event)"><Icon name="more" :size="14"/></button>
     <div v-if="menu" ref="menuPanel" class="row-menu" role="menu" :aria-label="tr('会话操作：') + label" @pointermove="hoverMenuItem">
       <button type="button" role="menuitem" :disabled="renameDisabled" @click="startRename"><Icon name="pencil" :size="13"/>{{ tr('重命名') }}</button>
       <button type="button" role="menuitem" :disabled="archiveDisabled" @click="archive"><Icon name="archive" :size="13"/>{{ tr('归档') }}</button>
@@ -173,7 +146,6 @@ async function trash() {
 .item { flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;width:100%;margin-bottom:2px;padding:7px 10px;border-radius:9px;text-align:left; }
 .item:hover { background:var(--bg-hover); }
 .item.on { background:var(--bg-active); }
-.item.previewing { background:var(--bg-active);box-shadow:inset 2px 0 0 var(--accent); }
 .title,.snippet,.time { max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 /* The title clips its overflow, so leave room for the waiting dot's ring without moving the text. */
 .title { font-size:13px;margin-left:-3px;padding-left:3px; }

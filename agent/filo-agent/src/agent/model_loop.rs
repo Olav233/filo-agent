@@ -155,9 +155,8 @@ impl ModelLoop {
             .catalog
             .get(model)
             .ok_or_else(|| io::Error::other("Model is unavailable in the provider catalog"))?;
-        entry
-            .reasoning(&model.id, thinking)
-            .map_err(io::Error::other)?;
+        // A saved level outlives the update that took it away from the model.
+        let thinking = entry.nearest(&model.id, thinking);
         if let Some(window) = params.context_window
             && (window == 0
                 || entry
@@ -214,6 +213,7 @@ impl ModelLoop {
         request.tools = self.tools.definitions(&self.model);
         request.tool_choice = (!request.tools.is_empty()).then_some(ToolChoice::Auto);
         request.cache_key = Some(cache_key.into());
+        request.session = Some(cache_key.into());
         request
     }
 
@@ -500,7 +500,8 @@ impl ModelLoop {
                                     .ok()
                                     .filter(|tokens| *tokens > 0);
                             }
-                            match entry.reasoning(&self.model.id, self.thinking) {
+                            let level = entry.nearest(&self.model.id, self.thinking);
+                            match entry.reasoning(&self.model.id, level) {
                                 Ok(reasoning) => {
                                     request.reasoning = reasoning;
                                     self.compactor.activity.requests += 1;
@@ -646,10 +647,9 @@ impl ModelLoop {
             if let Some(error) = result.error()
                 && let Some((plan, next)) = alternative.take()
             {
-                let thinking = plan
-                    .thinking
-                    .filter(|level| next.reasoning(&plan.model.id, *level).is_ok())
-                    .unwrap_or(ThinkingLevel::Off);
+                let thinking = plan.thinking.map_or(ThinkingLevel::Off, |level| {
+                    next.nearest(&plan.model.id, level)
+                });
                 self.compactor.switch_model();
                 conversation.switch_model(&plan.model, thinking).await?;
                 let primary = std::mem::replace(&mut self.model, plan.model);
@@ -768,6 +768,7 @@ impl SeedSource {
         request.tools.clone_from(&model.request.tools);
         request.tool_choice = model.request.tool_choice;
         request.cache_key.clone_from(&model.request.cache_key);
+        request.session.clone_from(&model.request.session);
         compaction::handoff(&model.entry, request, history, &path, model.window).await
     }
 }

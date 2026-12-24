@@ -57,6 +57,13 @@
         "id": {
           "type": "string"
         },
+        "input": {
+          "description": "What a message to the model may hold, such as \"text\" and \"image\".",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "maxTokens": {
           "type": "integer",
           "format": "uint64",
@@ -81,6 +88,7 @@
         "name",
         "contextWindow",
         "maxTokens",
+        "input",
         "thinkingLevels"
       ]
     },

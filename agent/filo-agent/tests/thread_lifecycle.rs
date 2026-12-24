@@ -716,6 +716,61 @@ async fn manual_shell_streams_survives_reopen_and_can_be_aborted() {
     peer.finish().await;
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_background_process_neither_holds_the_command_nor_dies_with_it() {
+    let data = tempfile::tempdir().unwrap();
+    let mut peer = Peer::with_sessions(None, &data.path().join("sessions")).await;
+    peer.send(
+        "thread/start",
+        "source",
+        json!({"threadId":"source","cwd":data.path()}),
+    )
+    .await;
+    peer.receive().await;
+    let mut run = async |id: &str, command: &str| {
+        peer.send(
+            "shell/run",
+            id,
+            json!({"threadId":"source","command":command}),
+        )
+        .await;
+        peer.until(|record| record["id"] == id).await.pop().unwrap()["result"].clone()
+    };
+
+    // The process writes to the inherited pipe after the call returned, then leaves a file.
+    let started = std::time::Instant::now();
+    let result = run(
+        "background",
+        "(sleep 1.5; echo overdue; echo survived > marker) & echo started; exit 3",
+    )
+    .await;
+    assert!(started.elapsed() < Duration::from_millis(1400));
+    assert_eq!(result["exitCode"], 3);
+    let output = result["output"].as_str().unwrap();
+    assert!(output.starts_with("started\n"));
+    assert!(output.contains("background process is still running"));
+    assert!(!output.contains("overdue"));
+    timeout(Duration::from_secs(5), async {
+        while !data.path().join("marker").exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    // One that never stops printing cannot hold the call either.
+    let result = run("chatty", "yes & echo $! > pid").await;
+    let pid = std::fs::read_to_string(data.path().join("pid")).unwrap();
+    assert_eq!(result["exitCode"], 0);
+    run("cleanup", &format!("kill {pid}")).await;
+
+    // Output still in the pipe when the shell exits is kept, and nothing is reported as running.
+    let result = run("complete", "head -c 40000 /dev/zero | tr '\\0' x").await;
+    assert_eq!(result["output"].as_str().unwrap().len(), 40000);
+    peer.finish().await;
+}
+
 #[tokio::test]
 async fn context_breakdown_uses_projected_messages_and_current_definitions() {
     let data = tempfile::tempdir().unwrap();

@@ -343,10 +343,7 @@ impl Agent {
         if params.options.settings.thinking.is_none()
             && let Some(model) = &params.options.settings.model
             && let Some(level) = conversation::thinking_from(journal)
-            && self
-                .catalog
-                .get(model)
-                .is_some_and(|entry| entry.reasoning(&model.id, level).is_ok())
+            && self.catalog.get(model).is_some()
         {
             params.options.settings.thinking = Some(level);
         }
@@ -384,7 +381,7 @@ impl Agent {
         }
         let model = options.settings.model.unwrap_or_else(echo::model);
         let echo_selected = model.provider == echo::PROVIDER && model.id == echo::MODEL;
-        let thinking = options.settings.thinking.unwrap_or(ThinkingLevel::Off);
+        let mut thinking = options.settings.thinking.unwrap_or(ThinkingLevel::Off);
         if options.repeat_failure_threshold == Some(1) {
             return Err(error(
                 -32602,
@@ -400,9 +397,7 @@ impl Agent {
                     "Model is unavailable in the current provider catalog",
                 )
             })?;
-            entry
-                .reasoning(&model.id, thinking)
-                .map_err(|failure| error(-32602, &failure.to_string()))?;
+            thinking = entry.nearest(&model.id, thinking);
             let cwd = existing_cwd(&cwd)?;
             let mut tools = Tools::new(
                 options.settings.tools,

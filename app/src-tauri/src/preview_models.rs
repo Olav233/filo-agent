@@ -90,9 +90,23 @@ fn trim(catalog: Value) -> Option<HashMap<String, Value>> {
                 .as_object()?
                 .iter()
                 .map(|(id, model)| {
+                    let options = model["reasoning_options"].as_array().into_iter().flatten();
+                    let efforts = options
+                        .clone()
+                        .find(|option| option["type"] == "effort")
+                        .map(|option| &option["values"]);
+                    // Its controls are listed, and none of them turns thinking off.
+                    let always = options.clone().next().is_some()
+                        && !options.clone().any(|option| {
+                            option["type"] == "toggle"
+                                || option["min"] == 0
+                                || option["values"]
+                                    .as_array()
+                                    .is_some_and(|values| values.iter().any(|value| value == "none"))
+                        });
                     let kept = json!({
                         "name":model["name"], "limit":model["limit"], "modalities":model["modalities"],
-                        "reasoning":model["reasoning"], "toolCall":model["tool_call"],
+                        "reasoning":model["reasoning"], "levels":efforts, "always":always, "toolCall":model["tool_call"],
                         "status":model["status"], "provider":model["provider"],
                     });
                     (id.clone(), kept)
@@ -260,7 +274,12 @@ mod tests {
                 let (status, head, body) = match path.as_str() {
                     "/catalog" => {
                         let text = json!({"demo":{"npm":"@ai-sdk/openai","key":"dropped","models":{
-                            "m":{"name":"M","limit":{"context":2000,"output":10},"tool_call":true,"cost":{"input":1}}}}});
+                            "m":{"name":"M","limit":{"context":2000,"output":10},"tool_call":true,"cost":{"input":1},
+                            "reasoning_options":[{"type":"toggle"},{"type":"effort","values":["low","max"]}]},
+                            "always":{"reasoning_options":[{"type":"effort","values":["low","max"]}]},
+                            "none":{"reasoning_options":[{"type":"effort","values":["none","max"]}]},
+                            "budget":{"reasoning_options":[{"type":"budget_tokens","min":0}]},
+                            "unknown":{"reasoning_options":[]}}}});
                         let mut zip = flate2::write::GzEncoder::new(Vec::new(), Default::default());
                         zip.write_all(text.to_string().as_bytes()).unwrap();
                         (
@@ -294,7 +313,11 @@ mod tests {
         assert_eq!(list["served"], json!(["m"]));
         assert_eq!(list["npm"], "@ai-sdk/openai");
         assert_eq!(list["models"]["m"]["toolCall"], true);
+        assert_eq!(list["models"]["m"]["levels"], json!(["low", "max"]));
         assert_eq!(list["models"]["m"]["cost"], Value::Null);
+        for id in ["m", "always", "none", "budget", "unknown"] {
+            assert_eq!(list["models"][id]["always"], id == "always", "{id}");
+        }
         // An empty list does not mean that everything is gone.
         let list = lists
             .read(&url("/catalog"), "demo", Some(&url("/empty")))

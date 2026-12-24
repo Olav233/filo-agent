@@ -1,36 +1,36 @@
 <script setup>
 import { browserHeading } from "../lib/browserHeading.js";
-import { grantLabel, tr } from "../lib/i18n.js";
+import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
-import { state, answerApproval } from "../lib/store.js";
-import { relativePath } from "../lib/attachments.js";
-import { core, coreAnswerPermission, coreDesktop, coreRequestThreadName } from "../lib/coreDesktop.js";
+import { core, coreAnswerPermission, coreExternalAgent, coreRequestThreadName } from "../lib/coreDesktop.js";
 import { lockLabel } from "../lib/coreActivity.js";
 
 const props = defineProps({ request: Object });
 const allow = ref(null);
 const r = computed(() => props.request);
-const tool = computed(() => coreDesktop ? r.value.params?.tool || "" : r.value.tool);
-const kind = computed(() => coreDesktop ? r.value.params?.kind || "" : r.value.kind);
+const tool = computed(() => r.value.params?.tool || "");
+const kind = computed(() => r.value.params?.kind || "");
 const isCommand = computed(() => ["bash", "powershell"].includes(tool.value));
 const isFile = computed(() => ["files", "file", "edit", "write", "read"].includes(kind.value));
-// scope: "outside" (changes outside this project) or "root" (deleting or moving a project folder), see desktop/scope.js.
+// scope: "outside" (changes outside this project) or "root" (deleting or moving a project folder), see core/scope.js.
 // Core may send null, a string, or { scope, targets }; its own classification wins.
-const scopeEntry = computed(() => coreDesktop ? r.value.params?.scope ?? r.value.scope : r.value.scope);
+const scopeEntry = computed(() => r.value.params?.scope ?? r.value.scope);
 const scope = computed(() => {
   const entry = scopeEntry.value;
   return (typeof entry === "string" ? entry : entry?.scope) || "";
 });
-const heading = computed(() => r.value.browser ? browserHeading(r.value.browser) : scope.value === "root" ? tr('Filo Agent 想要删除或移动项目目录')
+// Another agent does its own work. In full access Codex asks only to leave its sandbox.
+const external = computed(() => coreExternalAgent(core.threads.find(thread => thread.threadId === r.value.params?.threadId)?.model)?.name);
+const heading = computed(() => external.value && r.value.params.outside ? tr('{0} 想要越出沙箱执行', external.value) : external.value ? ownHeading.value.replace("Filo Agent", external.value) : ownHeading.value);
+const ownHeading = computed(() => r.value.browser ? browserHeading(r.value.browser) : scope.value === "root" ? tr('Filo Agent 想要删除或移动项目目录')
   : scope.value === "unresolved" ? tr('无法确认修改范围，需要批准此操作')
   : scope.value === "outside" ? (isCommand.value ? tr('Filo Agent 想要在本项目以外执行修改') : tr('Filo Agent 想要修改本项目以外的文件'))
   : isCommand.value ? tr('Filo Agent 想要执行命令') : isFile.value ? (tool.value === "write" ? tr('Filo Agent 想要写入文件') : tr('Filo Agent 想要修改文件')) : tr('Filo Agent 想要使用工具 {0}', tool.value));
 const always = computed(() => isCommand.value ? tr('本会话内命令都允许') : isFile.value ? tr('本会话内改文件都允许') : tr('本会话内都允许'));
-const options = coreDesktop ? [{ id: "allow" }, { id: "deny" }] : props.request.options;
-const ALLOW = options[0], DENY = options.at(-1), ALWAYS = options.length > 2 ? options[1] : null;
-const alwaysLabel = computed(() => scope.value ? grantLabel(ALWAYS) : always.value);
-const sessionGrant = computed(() => coreDesktop && (!r.value.waiting || r.value.waiting === "answer") &&
+const options = [{ id: "allow" }, { id: "deny" }];
+const ALLOW = options[0], DENY = options.at(-1);
+const sessionGrant = computed(() => (!r.value.waiting || r.value.waiting === "answer") &&
   ["website", "application", "files", "commands", "tool", "directories"].includes(r.value.grantScope?.kind)
   ? r.value.grantScope
   : null);
@@ -44,30 +44,26 @@ const sessionGrantLabel = computed(() => {
   }
 });
 const targets = computed(() => {
-  if (!coreDesktop) return scope.value && scope.value !== "unresolved" && (scope.value === "root" || isCommand.value) ? r.value.targets || [] : [];
   if (Array.isArray(scopeEntry.value?.targets)) return scopeEntry.value.targets;
   if (Array.isArray(r.value.params?.paths) && r.value.params.paths.length) return r.value.params.paths;
   if (isFile.value && r.value.params?.input?.path) return [r.value.params.input.path];
   return Array.isArray(r.value.targets) ? r.value.targets : [];
 });
-const threadName = computed(() => coreDesktop ? coreRequestThreadName(r.value) : "");
+const threadName = computed(() => coreRequestThreadName(r.value));
 const corePermissionCount = computed(() => core.requests.filter(request => request.method === "tool/permission").length);
 const waitingText = computed(() => ({
   "file-lock": lockLabel(r.value.lock, core.requirements, tr) || tr('等待文件锁，无需重复批准'),
   "command-limit": tr('等待命令名额，无需重复批准'),
 }[r.value.waiting] || ""));
-const blocked = computed(() => coreDesktop && (core.pendingPermissionAnswers.has(String(r.value.id)) || (r.value.waiting && r.value.waiting !== "answer")));
+const blocked = computed(() => core.pendingPermissionAnswers.has(String(r.value.id)) || (r.value.waiting && r.value.waiting !== "answer"));
 const command = computed(() => {
-  if (!coreDesktop) return r.value.command;
   const input = r.value.params?.input;
   if (typeof input === "string") return input;
   if (typeof input?.command === "string") return input.command;
   return input == null || isFile.value ? "" : JSON.stringify(input, null, 2);
 });
-const detailPath = computed(() => coreDesktop ? "" : r.value.path ? relativePath(r.value.path, state.cwd) : "");
 const localError = ref("");
 async function answer(option, remember = false) {
-  if (!coreDesktop) return answerApproval(props.request, option);
   if (blocked.value) return;
   localError.value = "";
   try { await coreAnswerPermission(props.request, option === ALLOW ? "allow" : "deny", remember); }
@@ -77,17 +73,16 @@ onMounted(() => nextTick(() => allow.value?.focus()));
 </script>
 
 <template>
-  <div class="approval-card" :class="{ danger: scope === 'root' }" role="alertdialog" :aria-label="heading" :aria-busy="coreDesktop && core.pendingPermissionAnswers.has(String(r.id))">
+  <div class="approval-card" :class="{ danger: scope === 'root' }" role="alertdialog" :aria-label="heading" :aria-busy="core.pendingPermissionAnswers.has(String(r.id))">
     <div class="head">
       <span class="icon" aria-hidden="true"><Icon :name="isCommand ? 'terminal' : isFile ? 'pencil' : 'tool'" :size="14"/></span>
       <strong>{{ heading }}</strong>
-      <span v-if="(coreDesktop ? corePermissionCount : state.approvals.length) > 1" class="more">{{ tr('还有 {0} 项', (coreDesktop ? corePermissionCount : state.approvals.length) - 1) }}</span>
+      <span v-if="corePermissionCount > 1" class="more">{{ tr('还有 {0} 项', corePermissionCount - 1) }}</span>
     </div>
-    <div v-if="coreDesktop" class="core-thread"><span>{{ tr('执行线程') }}</span><strong>{{ threadName }}</strong><span v-if="waitingText" class="waiting">{{ waitingText }}</span></div>
+    <div class="core-thread"><span>{{ tr('执行线程') }}</span><strong>{{ threadName }}</strong><span v-if="waitingText" class="waiting">{{ waitingText }}</span></div>
     <div v-if="sessionGrant?.label && sessionGrant.kind !== 'tool'" class="detail path selectable"><span v-if="sessionGrant.kind === 'directories'" class="grant-label">{{ tr('本会话授权范围') }}</span>{{ sessionGrant.label }}</div>
     <pre v-if="r.browser?.text" class="detail selectable">{{ r.browser.text }}</pre>
     <pre v-if="command" class="detail selectable">{{ command }}</pre>
-    <div v-else-if="detailPath" class="detail path selectable">{{ detailPath }}<span v-if="r.edits > 1">{{ r.edits }} {{ tr('处修改') }}</span></div>
     <ul v-if="targets.length" class="targets selectable" :aria-label="scope === 'root' ? tr('项目目录') : scope === 'outside' ? tr('本项目以外') : tr('操作路径')">
       <li v-for="t in targets" :key="t">{{ t }}</li>
     </ul>
@@ -95,7 +90,6 @@ onMounted(() => nextTick(() => allow.value?.focus()));
     <div class="actions">
       <button class="btn quiet" type="button" :disabled="blocked" @click="answer(DENY)">{{ tr('拒绝') }}</button>
       <span class="grow"/>
-      <button v-if="ALWAYS && !coreDesktop" class="btn" type="button" @click="answer(ALWAYS)">{{ alwaysLabel }}</button>
       <button v-if="sessionGrant" class="btn" type="button" :disabled="blocked" :title="sessionGrant.label" @click="answer(ALLOW, true)">{{ sessionGrantLabel }}</button>
       <button ref="allow" class="btn primary" type="button" :disabled="blocked" @click="answer(ALLOW)">{{ tr('允许') }}</button>
     </div>

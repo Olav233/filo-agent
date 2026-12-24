@@ -2,23 +2,22 @@
 import { tr } from "../lib/i18n.js";
 // File references in rendered Markdown (lib/markdown.js marks them, lib/fileRefs.js
 // resolves them): the ones that exist on disk become links. Hover shows the
-// absolute path, click opens it, right-click (or the context-menu key) offers
-// 打开 / 打开方式 / 另存为 / 复制路径 / 复制文件内容 / 在 Finder 中显示.
+// absolute path, click previews it, right-click (or the context-menu key) offers
+// 预览 / 用默认应用打开 / 打开方式 / 另存为 / 复制路径 / 复制文件内容 / 在 Finder 中显示.
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { save } from "@tauri-apps/plugin-dialog";
 import Icon from "./Icon.vue";
-import { state, toast } from "../lib/store.js";
-import { dispatch } from "../lib/dispatch.js";
-import * as pi from "../lib/pi.js";
-import { core, coreActiveProject, coreActiveThread, coreDesktop, coreInspectPaths, coreReadFileReference, coreSaveFileReference, coreToast } from "../lib/coreDesktop.js";
+import {
+  core, coreActiveProject, coreActiveThread, coreInspectPaths, coreReadFileReference, coreRunning, coreSaveFileReference, coreToast,
+} from "../lib/coreDesktop.js";
 import { OPEN_WITH, appsFor, fileKind, resolveRefs } from "../lib/fileRefs.js";
+import { forgetInlineImages, inlineImage, openFile, previewKind } from "../lib/preview.js";
 
 const menu = ref(null); // { x, y, path, dir, kind, apps }
 const sub = ref(false);
 const box = ref(null);
 
-let root = null; // workspace folder, read once
 const cache = new Map(); // `${base}|${cwd}|${path}` -> { at, hit }
 const MISS_TTL = 10000; // a file named before it exists may appear soon
 let epoch = 0; // bumped whenever what was resolved no longer belongs to the context on screen
@@ -28,23 +27,18 @@ let anchor = null; // the reference the open menu belongs to
 let request = 0; // the open request allowed to draw; a later one supersedes it
 let pending = false; // an open request is still waiting for the app list
 
-const notify = (text, kind) => (coreDesktop ? coreToast(text, kind) : toast(text, kind));
-const inspect = paths => (coreDesktop ? coreInspectPaths(paths) : pi.inspectPaths(paths));
+const notify = (text, kind) => coreToast(text, kind);
+const inspect = paths => coreInspectPaths(paths);
 
 async function context() {
-  if (coreDesktop) {
-    return {
-      // An archived project, a project lead and a worker keep the directory of their own thread.
-      cwd: coreActiveThread.value?.cwd || coreActiveProject.value?.cwd || "",
-      root: core.settings.workspaceRoot || "",
-      home: core.settings.homeDir || "",
-      projects: [...core.settings.projects.map(project => project.cwd),
-        ...core.requirements.map(requirement => requirement.project?.cwd)].filter(Boolean),
-    };
-  }
-  if (root === null) root = (await pi.workspaceConfig().catch(() => ({}))).root || "";
-  const projects = [...state.projects, ...Object.values(dispatch.requirements).map(r => r.project?.path)].filter(Boolean);
-  return { cwd: state.preview?.cwd || state.cwd || "", root, home: state.home || "", projects };
+  return {
+    // An archived project, a project lead and a worker keep the directory of their own thread.
+    cwd: coreActiveThread.value?.cwd || coreActiveProject.value?.cwd || "",
+    root: core.settings.workspaceRoot || "",
+    home: core.settings.homeDir || "",
+    projects: [...core.settings.projects.map(project => project.cwd),
+      ...core.requirements.map(requirement => requirement.project?.cwd)].filter(Boolean),
+  };
 }
 
 let timer = null;
@@ -110,10 +104,21 @@ function apply(el, hit) {
   el.title = hit.path;
   el.tabIndex = 0;
   el.setAttribute("role", "link");
+  if ("image" in el.dataset && !hit.dir) showImage(el, hit.path);
+}
+// What cannot be shown here, such as an image outside the projects, stays a link.
+function showImage(el, path) {
+  inlineImage(path).then(src => {
+    if (!el.isConnected || el.dataset.abs !== path) return;
+    const image = new Image();
+    image.alt = el.textContent;
+    image.src = src;
+    el.replaceChildren(image);
+  }, () => {});
 }
 
 const refAt = target => target?.closest?.('.file-ref[data-state="found"]');
-const open = path => openPath(path).catch(e => notify(tr('无法打开：{0}', e?.message || e), "error"));
+const open = el => openFile(el.dataset.abs, { dir: el.dataset.dir === "1", line: Number(el.dataset.line) || null });
 
 async function showMenu(el, x, y) {
   const at = epoch, ticket = ++request;
@@ -132,7 +137,7 @@ async function showMenu(el, x, y) {
   const kind = fileKind(path, dir);
   anchor = el;
   sub.value = false;
-  menu.value = { x, y, path, dir, kind, apps: appsFor(kind, installed) };
+  menu.value = { x, y, path, dir, kind, line: Number(el.dataset.line) || null, preview: !!previewKind(path, dir), apps: appsFor(kind, installed) };
   await nextTick();
   if (!live() || !menu.value) return;
   // Keep it on screen.
@@ -149,7 +154,7 @@ function onClick(e) {
   if (!el) return;
   e.preventDefault();
   e.stopPropagation();
-  open(el.dataset.abs);
+  open(el);
 }
 function onContext(e) {
   const el = refAt(e.target);
@@ -164,7 +169,7 @@ function onKey(e) {
   }
   const el = refAt(e.target);
   if (!el) return;
-  if (e.key === "Enter") { e.preventDefault(); open(el.dataset.abs); }
+  if (e.key === "Enter") { e.preventDefault(); open(el); }
   if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
     e.preventDefault();
     const r = el.getBoundingClientRect();
@@ -177,25 +182,17 @@ async function act(what, app) {
   close();
   if (!m) return;
   try {
-    if (what === "open") await openPath(m.path);
+    if (what === "preview") openFile(m.path, { line: m.line });
+    else if (what === "open") await openPath(m.path);
     else if (what === "with") await openPath(m.path, app);
     else if (what === "reveal") await revealItemInDir(m.path);
     else if (what === "path") { await navigator.clipboard.writeText(m.path); notify(tr('已复制路径')); }
     else if (what === "content") {
-      if (coreDesktop) await navigator.clipboard.writeText(await coreReadFileReference(m.path));
-      else {
-        const [f] = await pi.readTextFiles([m.path]);
-        if (f?.text == null) throw new Error(f?.error || tr('无法读取文件'));
-        await navigator.clipboard.writeText(f.text);
-      }
+      await navigator.clipboard.writeText(await coreReadFileReference(m.path));
       notify(tr('已复制文件内容'));
     } else if (what === "save") {
       // Core's host owns the save dialog; it answers false when the user cancelled it.
-      if (coreDesktop) { if (await coreSaveFileReference(m.path)) notify(tr('已另存')); }
-      else {
-        const to = await save({ defaultPath: m.path.split(/[/\\]/).pop() });
-        if (to) { await pi.copyFile(m.path, to); notify(tr('已另存')); }
-      }
+      if (await coreSaveFileReference(m.path)) notify(tr('已另存'));
     }
   } catch (e) { notify(e?.message || String(e), "error"); }
 }
@@ -203,13 +200,12 @@ async function act(what, app) {
 let observer = null;
 // A context change can leave the rendered references untouched, so it is watched as well: what
 // was resolved under the old one is dropped at once instead of at the next scan.
-const contextKey = () => coreDesktop
-  ? JSON.stringify([core.selectedId, coreActiveThread.value?.cwd, coreActiveProject.value?.cwd,
+const contextKey = () => JSON.stringify([core.selectedId, coreActiveThread.value?.cwd, coreActiveProject.value?.cwd,
     core.settings.workspaceRoot, core.settings.homeDir,
-    core.settings.projects.map(project => project.cwd), core.requirements.map(requirement => requirement.project?.cwd)])
-  : JSON.stringify([state.cwd, state.preview?.cwd, state.home, state.projects,
-    Object.values(dispatch.requirements).map(r => r.project?.path)]);
+    core.settings.projects.map(project => project.cwd), core.requirements.map(requirement => requirement.project?.cwd)]);
 watch(contextKey, () => { invalidate(); schedule(); });
+// The turn that just ended may have drawn an image again.
+watch(coreRunning, running => { if (!running) forgetInlineImages(); });
 onMounted(() => {
   observer = new MutationObserver(schedule);
   observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["hidden"] });
@@ -236,7 +232,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="menu" ref="box" class="file-menu" role="menu" :aria-label="menu.path" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @contextmenu.prevent>
-    <button type="button" role="menuitem" @click="act('open')">{{ menu.dir ? tr('打开文件夹') : tr('打开文件') }}</button>
+    <button v-if="menu.preview" type="button" role="menuitem" @click="act('preview')">{{ tr('预览') }}</button>
+    <button type="button" role="menuitem" @click="act('open')">{{ menu.dir ? tr('打开文件夹') : menu.preview ? tr('用其他应用打开') : tr('打开文件') }}</button>
     <div v-if="menu.apps.length" class="has-sub" @mouseenter="sub = true" @mouseleave="sub = false">
       <button type="button" role="menuitem" aria-haspopup="menu" :aria-expanded="sub" @click="sub = !sub" @keydown.right.prevent="sub = true">{{ tr('打开方式') }}<Icon class="chev" name="chevron" :size="11"/></button>
       <div v-if="sub" class="file-menu sub" role="menu" :aria-label="tr('打开方式')" @keydown.left.prevent="sub = false">

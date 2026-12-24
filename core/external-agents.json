@@ -1,0 +1,13 @@
+[
+  { "id": "codex-cli", "name": "Codex", "command": "codex", "login": "codex login", "site": "https://developers.openai.com/codex/cli", "aliases": [] },
+  { "id": "claude-cli", "name": "Claude Code", "command": "claude", "login": "claude", "site": "https://code.claude.com/docs", "aliases": [] },
+  { "id": "opencode-cli", "name": "OpenCode", "command": "opencode", "login": "opencode auth login", "site": "https://opencode.ai", "aliases": ["open code"] },
+  { "id": "pi-cli", "name": "pi", "command": "pi", "login": "pi", "site": "https://github.com/earendil-works/pi", "aliases": [] },
+  { "id": "omp-cli", "name": "omp", "command": "omp", "login": "omp", "site": "https://omp.sh", "aliases": ["oh my pi"] },
+  { "id": "qwen-cli", "name": "Qwen Code", "command": "qwen", "login": "qwen", "site": "https://qwenlm.github.io/qwen-code-docs", "aliases": [] },
+  { "id": "kimi-cli", "name": "Kimi Code", "command": "kimi", "login": "kimi", "site": "https://www.kimi.com/code/docs/en", "aliases": [] },
+  { "id": "minimax-cli", "name": "MiniMax Code", "command": "mcode", "login": "mcode login", "site": "https://agent.minimax.io/docs/cli/features", "aliases": ["mcode"] },
+  { "id": "qodercn-cli", "name": "Qoder CN", "command": "qoderclicn", "login": "qoderclicn login", "site": "https://docs.qoder.cn/cli", "aliases": [] },
+  { "id": "qoder-cli", "name": "Qoder", "command": "qodercli", "login": "qodercli login", "site": "https://docs.qoder.com/cli", "aliases": [] },
+  { "id": "codebuddy-cli", "name": "WorkBuddy Code", "command": "codebuddy", "login": "codebuddy", "site": "https://www.codebuddy.cn/docs/cli", "aliases": ["codebuddy", "workbuddy"] }
+]

@@ -1,169 +1,10 @@
-// Desktop helpers that work on files directly: read-only session previews,
-// session rename/trash, project file listing for @ mentions, dropped images
-// and Markdown export.
+// The files a user names with @ or attaches: listing, previewing and reading them.
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::Path;
 use std::process::Stdio;
-use std::time::{SystemTime, UNIX_EPOCH};
-
-async fn in_background<T: Send + 'static>(
-    f: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// Only session files inside pi's session directory may be renamed, trashed or previewed.
-fn session_file(path: &str) -> Result<PathBuf, String> {
-    let file = Path::new(path)
-        .canonicalize()
-        .map_err(|_| "会话文件不存在。")?;
-    let root = super::sessions::root()
-        .canonicalize()
-        .map_err(|_| "无法定位会话目录。")?;
-    if !file.starts_with(&root) || file.extension().is_none_or(|e| e != "jsonl") {
-        return Err("只能操作 pi 会话目录中的会话文件。".into());
-    }
-    Ok(file)
-}
-
-fn entries(path: &Path) -> Result<Vec<Value>, String> {
-    let file = File::open(path).map_err(|_| "无法读取会话文件。")?;
-    Ok(BufReader::new(file)
-        .lines()
-        .map_while(Result::ok)
-        .filter_map(|line| serde_json::from_str::<Value>(&line).ok())
-        .filter(|e| e["type"] != "session")
-        .collect())
-}
-
-/// Messages on the active branch (pi treats the last appended entry as the leaf).
-/// Unlike get_messages this keeps compacted history, with a divider where compaction happened.
-fn session_view(file: &Path) -> Result<Vec<Value>, String> {
-    let all = entries(file)?;
-    let by_id: HashMap<&str, &Value> = all
-        .iter()
-        .filter_map(|e| e["id"].as_str().map(|id| (id, e)))
-        .collect();
-    let mut chain = Vec::new();
-    let mut cursor = all.iter().rev().find(|e| e["id"].is_string());
-    while let Some(entry) = cursor {
-        chain.push(entry);
-        if chain.len() > all.len() {
-            break;
-        }
-        cursor = entry["parentId"]
-            .as_str()
-            .and_then(|id| by_id.get(id).copied());
-    }
-    chain.reverse();
-    let mut out = Vec::new();
-    for entry in chain {
-        match entry["type"].as_str() {
-            Some("message") if entry["message"]["role"] != "system" => out.push(entry["message"].clone()),
-            Some("compaction") => out.push(json!({ "role": "compactionSummary", "summary": entry["summary"] })),
-            Some("branch_summary") => out.push(json!({ "role": "branchSummary", "summary": entry["summary"] })),
-            Some("custom_message") => out.push(json!({ "role": "custom", "display": entry["display"], "content": entry["content"] })),
-            _ => {}
-        }
-    }
-    Ok(out)
-}
-
-/// Messages on the active branch (pi treats the last appended entry as the leaf).
-/// Unlike get_messages this keeps compacted history, with a divider where compaction happened.
-#[tauri::command]
-pub(crate) async fn read_session_view(path: String) -> Result<Vec<Value>, String> {
-    let file = session_file(&path)?;
-    in_background(move || session_view(&file)).await?
-}
-
-fn append_name(file: &Path, name: &str) -> Result<(), String> {
-    let parent = entries(file)?
-        .iter()
-        .rev()
-        .find_map(|e| e["id"].as_str().map(str::to_owned));
-    let id = uuid::Uuid::new_v4().simple().to_string()[..8].to_owned();
-    let entry = json!({ "type": "session_info", "id": id, "parentId": parent, "timestamp": iso_now(), "name": name });
-    let mut out = OpenOptions::new()
-        .append(true)
-        .open(file)
-        .map_err(|_| "无法写入会话文件。")?;
-    writeln!(out, "{entry}").map_err(|_| "无法写入会话文件。".to_owned())
-}
-
-pub(crate) fn iso_now() -> String {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    let (secs, ms) = (now.as_secs() as i64, now.subsec_millis());
-    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{ms:03}Z",
-        rem / 3600,
-        rem % 3600 / 60,
-        rem % 60
-    )
-}
-
-/// Rename a session that is not loaded in the running pi process by appending a
-/// `session_info` entry, the same record pi writes for `/name`.
-#[tauri::command]
-pub(crate) async fn rename_session(path: String, name: String) -> Result<(), String> {
-    let file = session_file(&path)?;
-    let name = name.trim().to_owned();
-    if name.is_empty() {
-        return Err("名称不能为空。".into());
-    }
-    in_background(move || append_name(&file, &name)).await?
-}
-
-/// Move a session file to the macOS Trash so it can still be recovered.
-#[tauri::command]
-pub(crate) async fn trash_session(path: String) -> Result<(), String> {
-    let file = session_file(&path)?;
-    in_background(move || move_to_trash(&[file])).await?
-}
-
-/// Move files to the system trash (recoverable), all in one go.
-pub(crate) fn move_to_trash(files: &[PathBuf]) -> Result<(), String> {
-    if files.is_empty() {
-        return Ok(());
-    }
-    let ctx = trash::TrashContext::default();
-    #[cfg(target_os = "macos")]
-    let ctx = {
-        let mut ctx = ctx;
-        use trash::macos::{DeleteMethod, TrashContextExtMacos};
-        ctx.set_delete_method(DeleteMethod::NsFileManager);
-        ctx
-    };
-    ctx.delete_all(files).map_err(|e| {
-        format!(
-            "无法移到{}：{e}",
-            if cfg!(windows) {
-                "回收站"
-            } else {
-                "废纸篓"
-            }
-        )
-    })
-}
 
 const SKIP_DIRS: &[&str] = &[
     "node_modules",
@@ -208,16 +49,6 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Project-relative file paths for @ mentions. Git projects honor .gitignore.
-#[tauri::command]
-pub(crate) async fn list_project_files(cwd: String) -> Result<Vec<String>, String> {
-    let root = PathBuf::from(&cwd);
-    if !root.is_dir() {
-        return Err(format!("项目目录不存在：{cwd}"));
-    }
-    in_background(move || list_file_paths(&root)).await
-}
-
 fn list_file_paths(root: &Path) -> Vec<String> {
     let git = crate::background_command("git")
         .args([
@@ -248,8 +79,6 @@ fn list_file_paths(root: &Path) -> Vec<String> {
     walk(root, root, &mut files);
     files
 }
-
-#[cfg(feature = "desktop-preview")]
 pub fn project_file_references(root: &Path) -> Result<Vec<String>, String> {
     use std::path::Component;
 
@@ -323,17 +152,6 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// Read an image dropped onto the window. Other file types are referenced by path instead.
-#[tauri::command]
-pub(crate) async fn read_image(path: String) -> Result<ImageData, String> {
-    in_background(move || {
-        let path = PathBuf::from(path);
-        let mime = image_mime(&path).ok_or("仅支持 PNG、JPEG、WebP 和 GIF 图片。")?;
-        read_image_data(&path, mime)
-    })
-    .await?
-}
-
 fn read_image_data(path: &Path, mime: &str) -> Result<ImageData, String> {
     let bytes = read_bounded_file(
         path,
@@ -367,22 +185,6 @@ fn path_info(path: String, metadata: Option<fs::Metadata>) -> PathInfo {
     }
 }
 
-/// Kind and size of dropped or picked paths, for attachment tiles.
-#[tauri::command]
-pub(crate) async fn inspect_paths(paths: Vec<String>) -> Result<Vec<PathInfo>, String> {
-    in_background(move || {
-        paths
-            .into_iter()
-            .map(|path| {
-                let metadata = fs::metadata(&path).ok();
-                path_info(path, metadata)
-            })
-            .collect()
-    })
-    .await
-}
-
-#[cfg(feature = "desktop-preview")]
 pub fn inspect_file_references(paths: Vec<String>) -> Value {
     let info: Vec<_> = paths
         .into_iter()
@@ -397,13 +199,6 @@ pub fn inspect_file_references(paths: Vec<String>) -> Value {
         })
         .collect();
     json!(info)
-}
-
-#[derive(Serialize)]
-pub(crate) struct TextFile {
-    path: String,
-    text: Option<String>,
-    error: Option<String>,
 }
 
 const TEXT_LIMIT: usize = 200 * 1024;
@@ -443,8 +238,6 @@ fn read_text(path: &Path) -> Result<String, String> {
     }
     String::from_utf8(bytes).map_err(|_| "不是 UTF-8 文本文件".into())
 }
-
-#[cfg(feature = "desktop-preview")]
 pub fn read_file_reference(path: &Path) -> Result<String, String> {
     if !path.is_absolute() {
         return Err("请选择有效的本机文件。".into());
@@ -452,30 +245,105 @@ pub fn read_file_reference(path: &Path) -> Result<String, String> {
     read_text(path)
 }
 
-/// Text of files attached in chat mode, where pi has no tools to read them itself.
-#[tauri::command]
-pub(crate) async fn read_text_files(paths: Vec<String>) -> Result<Vec<TextFile>, String> {
-    in_background(move || {
-        paths
-            .into_iter()
-            .map(|path| match read_text(Path::new(&path)) {
-                Ok(text) => TextFile {
-                    path,
-                    text: Some(text),
-                    error: None,
-                },
-                Err(error) => TextFile {
-                    path,
-                    text: None,
-                    error: Some(error),
-                },
-            })
-            .collect()
-    })
-    .await
+const PREVIEW_TEXT_LIMIT: usize = 1024 * 1024;
+const PREVIEW_PDF_LIMIT: usize = 50 * 1024 * 1024;
+
+/// The images a preview can show. More kinds than a model takes as an attachment.
+fn preview_image(path: &Path) -> Option<Result<Value, String>> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    let mime = match extension.as_str() {
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        _ => image_mime(path)?,
+    };
+    Some(
+        read_bounded_file(
+            path,
+            ATTACHMENT_IMAGE_LIMIT,
+            "无法读取图片。",
+            "图片超过 20 MB。",
+        )
+        .and_then(|bytes| {
+            let matches = match extension.as_str() {
+                "svg" => std::str::from_utf8(&bytes).is_ok_and(|text| text.contains("<svg")),
+                "bmp" => bytes.starts_with(b"BM"),
+                "ico" => bytes.starts_with(&[0, 0, 1, 0]),
+                _ => image_matches_mime(mime, &bytes),
+            };
+            if !matches {
+                return Err("图片内容与文件格式不符。".into());
+            }
+            Ok(json!({"kind":"image","mimeType":mime,"data":base64(&bytes)}))
+        }),
+    )
 }
 
-#[cfg(feature = "desktop-preview")]
+/// What the preview card shows of a file: an image, or the text, cut at one megabyte.
+pub fn read_file_preview(path: &Path) -> Result<Value, String> {
+    if !path.is_absolute() {
+        return Err("请选择有效的本机文件。".into());
+    }
+    if let Some(image) = preview_image(path) {
+        return image;
+    }
+    let meta = fs::metadata(path).map_err(|_| "文件不存在或无法读取。")?;
+    if !meta.is_file() {
+        return Err("只能预览文件。".into());
+    }
+    let file = File::open(path).map_err(|_| "文件不存在或无法读取。")?;
+    let mut bytes = Vec::new();
+    file.take(PREVIEW_TEXT_LIMIT as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "文件不存在或无法读取。")?;
+    let truncated = bytes.len() > PREVIEW_TEXT_LIMIT;
+    bytes.truncate(PREVIEW_TEXT_LIMIT);
+    if bytes.contains(&0) {
+        return Err("这种文件无法预览。".into());
+    }
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        // The cut can fall inside the last character.
+        Err(error) if truncated && error.utf8_error().error_len().is_none() => {
+            let end = error.utf8_error().valid_up_to();
+            let mut bytes = error.into_bytes();
+            bytes.truncate(end);
+            String::from_utf8(bytes).expect("checked above")
+        }
+        Err(_) => return Err("不是 UTF-8 文本文件。".into()),
+    };
+    Ok(json!({"kind":"text","text":text,"truncated":truncated}))
+}
+
+/// An image a message shows by itself, which only files of the user's projects may be.
+pub fn read_inline_image(path: &Path, roots: &[std::path::PathBuf]) -> Result<Value, String> {
+    let resolved = fs::canonicalize(path).map_err(|_| "无法读取图片。")?;
+    let inside = roots
+        .iter()
+        .filter_map(|root| fs::canonicalize(root).ok())
+        .any(|root| resolved.starts_with(root));
+    if !path.is_absolute() || !inside {
+        return Err("只显示项目和工作区内的图片。".into());
+    }
+    preview_image(&resolved).unwrap_or_else(|| Err("不支持的图片格式。".into()))
+}
+
+pub fn read_pdf_preview(path: &Path) -> Result<Vec<u8>, String> {
+    if !path.is_absolute() {
+        return Err("请选择有效的本机文件。".into());
+    }
+    let bytes = read_bounded_file(
+        path,
+        PREVIEW_PDF_LIMIT,
+        "文件不存在或无法读取。",
+        "PDF 超过 50 MB。",
+    )?;
+    if !bytes.starts_with(b"%PDF-") {
+        return Err("文件内容不是 PDF。".into());
+    }
+    Ok(bytes)
+}
+
 pub fn read_selected_attachment(path: &Path, inline_text: bool) -> Result<Value, String> {
     if !path.is_absolute() || path.to_str().is_none() {
         return Err("无法读取附件路径。".into());
@@ -505,40 +373,60 @@ pub fn read_selected_attachment(path: &Path, inline_text: bool) -> Result<Value,
     Ok(attachment)
 }
 
-/// 另存为 on a file reference: copy the file to where the user chose in the save dialog.
-#[tauri::command]
-pub(crate) async fn copy_file(from: String, to: String) -> Result<(), String> {
-    in_background(move || {
-        let src = PathBuf::from(&from);
-        if !src.is_file() {
-            return Err("只能另存文件。".to_string());
-        }
-        if Path::new(&to) == src.as_path() {
-            return Ok(());
-        }
-        fs::copy(&src, &to)
-            .map(|_| ())
-            .map_err(|e| format!("无法保存文件：{e}"))
-    })
-    .await?
-}
-
-/// Write an exported Markdown transcript to the path the user chose in the save dialog.
-#[tauri::command]
-pub(crate) async fn export_markdown(path: String, content: String) -> Result<(), String> {
-    let path = PathBuf::from(path);
-    if path.extension().is_none_or(|e| e != "md") {
-        return Err("请保存为 .md 文件。".into());
-    }
-    in_background(move || fs::write(&path, content).map_err(|e| format!("无法保存文件：{e}")))
-        .await?
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[cfg(feature = "desktop-preview")]
+    #[test]
+    fn previews_read_text_and_images_and_inline_images_stay_in_the_projects() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().canonicalize().unwrap();
+        let project = root.join("project");
+        fs::create_dir(&project).unwrap();
+        let png = b"\x89PNG\r\n\x1a\nrest";
+        for path in [project.join("in.png"), root.join("out.png")] {
+            fs::write(path, png).unwrap();
+        }
+        fs::write(project.join("fake.png"), "text").unwrap();
+        fs::write(project.join("icon.svg"), "<svg xmlns='x'/>").unwrap();
+        fs::write(project.join("a.txt"), "一行\n").unwrap();
+        fs::write(
+            project.join("long.txt"),
+            "字".repeat(PREVIEW_TEXT_LIMIT / 2),
+        )
+        .unwrap();
+        fs::write(project.join("data.bin"), [1, 0, 2]).unwrap();
+        fs::write(project.join("a.pdf"), "%PDF-1.7").unwrap();
+
+        let read = |name: &str| read_file_preview(&project.join(name));
+        assert_eq!(
+            read("a.txt").unwrap(),
+            json!({"kind":"text","text":"一行\n","truncated":false})
+        );
+        let long = read("long.txt").unwrap();
+        assert_eq!(long["truncated"], true);
+        assert!(long["text"].as_str().unwrap().chars().all(|c| c == '字'));
+        assert_eq!(read("in.png").unwrap()["mimeType"], "image/png");
+        assert_eq!(read("icon.svg").unwrap()["mimeType"], "image/svg+xml");
+        for name in ["fake.png", "data.bin", "missing.txt", "."] {
+            assert!(read(name).is_err(), "{name}");
+        }
+        assert!(read_file_preview(Path::new("a.txt")).is_err());
+
+        let roots = [project.clone()];
+        assert!(read_inline_image(&project.join("in.png"), &roots).is_ok());
+        assert!(read_inline_image(&root.join("out.png"), &roots).is_err());
+        assert!(read_inline_image(&project.join("../out.png"), &roots).is_err());
+        assert!(read_inline_image(&project.join("a.txt"), &roots).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("out.png"), project.join("link.png")).unwrap();
+            assert!(read_inline_image(&project.join("link.png"), &roots).is_err());
+        }
+        assert!(read_pdf_preview(&project.join("a.pdf")).is_ok());
+        assert!(read_pdf_preview(&project.join("a.txt")).is_err());
+    }
+
     #[test]
     fn project_file_references_are_relative_and_stay_inside_the_selected_folder() {
         let fixture = tempfile::tempdir().unwrap();
@@ -579,58 +467,16 @@ mod tests {
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
     }
     #[test]
-    fn previews_active_branch_and_renames() {
-        let dir = std::env::temp_dir().join(format!("pi-view-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("s.jsonl");
-        let lines = [
-            r#"{"type":"session","version":3,"id":"x","cwd":"/p"}"#,
-            r#"{"type":"message","id":"s","parentId":null,"message":{"role":"system","content":""}}"#,
-            r#"{"type":"message","id":"a","parentId":"s","message":{"role":"user","content":"one"}}"#,
-            r#"{"type":"message","id":"b","parentId":"a","message":{"role":"assistant","content":[{"type":"text","text":"r1"}]}}"#,
-            r#"{"type":"message","id":"c","parentId":"b","message":{"role":"user","content":"abandoned"}}"#,
-            r#"{"type":"compaction","id":"k","parentId":"b","summary":"sum","firstKeptEntryId":"b"}"#,
-            r#"{"type":"message","id":"e","parentId":"k","message":{"role":"user","content":"two"}}"#,
-            "not json",
-        ];
-        fs::write(&file, lines.join("\n")).unwrap();
-        let view = session_view(&file).unwrap();
-        let roles: Vec<_> = view
-            .iter()
-            .map(|m| m["role"].as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(roles, ["user", "assistant", "compactionSummary", "user"]);
-        assert_eq!(view[3]["content"], "two");
-        fs::write(&file, lines[..7].join("\n") + "\n").unwrap();
-        append_name(&file, "新名字").unwrap();
-        let last = entries(&file).unwrap().pop().unwrap();
-        assert_eq!(last["type"], "session_info");
-        assert_eq!(last["parentId"], "e");
-        assert_eq!(last["name"], "新名字");
-        assert_eq!(
-            session_view(&file).unwrap().len(),
-            4,
-            "rename keeps the branch"
-        );
-        fs::remove_dir_all(dir).unwrap();
-    }
-    #[test]
     fn reads_only_small_text_files() {
-        let dir = std::env::temp_dir().join(format!("pi-text-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("filo-text-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("a.md"), "你好\n").unwrap();
         fs::write(dir.join("b.bin"), [0u8, 1, 2]).unwrap();
-        fs::write(dir.join("c.txt"), vec![b'x'; TEXT_LIMIT as usize + 1]).unwrap();
+        fs::write(dir.join("c.txt"), vec![b'x'; TEXT_LIMIT + 1]).unwrap();
         assert_eq!(read_text(&dir.join("a.md")).unwrap(), "你好\n");
         assert!(read_text(&dir.join("b.bin")).is_err());
         assert!(read_text(&dir.join("c.txt")).is_err());
         assert!(read_text(&dir).is_err());
         fs::remove_dir_all(dir).unwrap();
-    }
-    #[test]
-    fn formats_iso_time() {
-        let t = iso_now();
-        assert_eq!(t.len(), 24);
-        assert!(t.ends_with('Z') && t.as_bytes()[10] == b'T');
     }
 }

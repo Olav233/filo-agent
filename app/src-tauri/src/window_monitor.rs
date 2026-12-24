@@ -1,4 +1,4 @@
-// The host owns a private Cua daemon. pi clients proxy to it; the preview uses
+// The host owns a private Cua daemon and the agents proxy to it. The preview uses
 // display_only captures so refreshes never replace an agent's action snapshot.
 use crate::cua_mcp::read_pick;
 use crate::{computer_use_setting, cua_driver};

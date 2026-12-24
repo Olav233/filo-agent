@@ -1,5 +1,5 @@
 import { composerDraft, mergeSelections } from "./drafts.js";
-import { splitPins, splitSkillBlock } from "../../src-tauri/desktop/pins.js";
+import { splitPins, splitSkillBlock } from "./pins.js";
 
 function visibleText(part) {
   const { skill, body } = splitSkillBlock(part.text);

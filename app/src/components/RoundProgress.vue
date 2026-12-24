@@ -21,7 +21,9 @@ const clock = setInterval(() => { now.value = Date.now(); }, 1000);
 onBeforeUnmount(() => clearInterval(clock));
 
 const status = computed(() => ({ queued: tr('排队中'), starting: tr('启动中'), running: tr('进行中') }[props.card.status]));
-const label = computed(() => [props.card.project?.name, props.card.title].filter(Boolean).join(" · "));
+// A question is being answered: it says so, and becomes a task card once the lead starts to work.
+const state = computed(() => props.card.answer && props.card.status !== "queued" ? tr('正在回答') : status.value);
+const label = computed(() => props.card.answer ? props.card.project?.name || "" : [props.card.project?.name, props.card.title].filter(Boolean).join(" · "));
 const elapsed = computed(() => props.card.status === "queued" ? "" : elapsedLabel(props.card.started, null, now.value, tr));
 const waiting = computed(() => !!requirementWait(props.card, core.requests));
 const steps = computed(() => props.card.status === "queued" ? [] : planStates(props.card));
@@ -42,9 +44,9 @@ function openSession() {
 </script>
 
 <template>
-  <div class="report progress" role="note" :aria-label="`${status} · ${label}`">
+  <div class="report progress" :class="{ answer: card.answer }" role="note" :aria-label="`${state} · ${label}`">
     <span class="dot" :class="card.status" aria-hidden="true" />
-    <span class="state">{{ status }}</span>
+    <span class="state">{{ state }}</span>
     <button class="label" type="button" :title="tr('打开项目会话')" @click="openSession">{{ label }}</button>
     <span class="elapsed">{{ elapsed }}</span>
     <button v-if="card.status === 'running' && !readonly" class="act add" type="button" :disabled="stopping" @click="addWords">{{ tr('补充') }}</button>
@@ -71,6 +73,7 @@ function openSession() {
   border:1px solid var(--line);border-radius:13px;background:var(--bg-elev);color:var(--fg-2);font-size:12.5px;
   transition:border-color .25s,background-color .25s; }
 .progress.located { border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 5%,var(--bg-elev)); }
+.progress.answer { padding-left:0;border-color:transparent;background:none; }
 .dot { width:7px;height:7px;border-radius:50%;background:var(--accent);animation:pulse 1.4s ease-in-out infinite; }
 .dot.queued { background:var(--fg-3);animation:none; }
 @keyframes pulse { 50% { opacity:.35; } }

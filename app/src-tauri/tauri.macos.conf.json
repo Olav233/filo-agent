@@ -1,7 +1,0 @@
-{
-  "bundle": {
-    "resources": {
-      ".pi-runtime/1.7.0/": "pi-runtime/"
-    }
-  }
-}

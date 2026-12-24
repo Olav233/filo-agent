@@ -82,6 +82,7 @@ pub(super) async fn recover(
         ChatMessage::User(transcript),
     ]);
     request.provider.clone_from(&model.provider);
+    request.session = conversation.cache_identity().map(str::to_owned);
     let budget = Budget::new(limits.context_limit(window), limits.max_tokens);
     request.max_tokens = Some(budget.generation(budget.summary().min(768)));
 

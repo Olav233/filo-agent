@@ -7,7 +7,10 @@ import RequirementProgress from "./RequirementProgress.vue";
 import { core, coreRequirementHubId } from "../lib/coreDesktop.js";
 import { elapsedLabel, olderProjects, projectActivityAt, requirementRows, requirementStatusLine } from "../lib/coreActivity.js";
 
-const props = defineProps({ cards: { type: Array, default: () => [] }, embedded: Boolean, reportLinks: Map });
+const all = defineProps({ cards: { type: Array, default: () => [] }, embedded: Boolean, reportLinks: Map });
+// An answered question is part of the conversation, not a requirement to keep track of.
+const props = reactive({ cards: computed(() => all.cards.filter(card => !card.answer)),
+  embedded: computed(() => all.embedded), reportLinks: computed(() => all.reportLinks) });
 const emit = defineEmits(["locate"]);
 
 const statusText = computed(() => ({ queued: tr('排队中'), starting: tr('启动中'), running: tr('进行中'), done: tr('已完成'), failed: tr('失败'), stopped: tr('已停止'), interrupted: tr('已中断') }));
@@ -166,7 +169,7 @@ function onEscape(event) {
 </script>
 
 <template>
-  <aside v-if="cards.length || embedded" ref="root" :class="{ dock: !embedded, embedded, open: expanded }" :aria-label="tr('项目需求')" @keydown.esc="onEscape">
+  <aside v-if="props.cards.length || embedded" ref="root" :class="{ dock: !embedded, embedded, open: expanded }" :aria-label="tr('项目需求')" @keydown.esc="onEscape">
     <button v-if="!expanded" class="pill" :class="pillState" type="button" :aria-label="tr('展开项目需求（{0}）', pillText)" @click="setOpen(true)">
       <span class="pill-label">{{ tr('项目需求') }}</span>
       <span class="pill-state"><span class="dot" aria-hidden="true" />{{ pillText }}</span>
@@ -217,7 +220,7 @@ function onEscape(event) {
 
 <style scoped>
 /* Floats over the top-right corner of the conversation, below the title bar. */
-.dock { --dock-radius:12px;position:absolute;top:54px;right:var(--panel-inset);z-index:5;display:flex;justify-content:flex-end;max-width:calc(100% - 32px);pointer-events:none;font-size:13px; }
+.dock { --dock-radius:12px;position:absolute;top:42px;right:var(--panel-inset);z-index:5;display:flex;justify-content:flex-end;max-width:calc(100% - 32px);pointer-events:none;font-size:13px; }
 .dock > * { pointer-events:auto; }
 .pill { display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--dock-radius);background:var(--bg-elev);box-shadow:var(--shadow);color:var(--fg-2);font-size:12.5px; }
 .pill:hover { color:var(--fg);box-shadow:var(--shadow-lift); }

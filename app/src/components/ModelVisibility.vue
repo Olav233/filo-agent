@@ -3,22 +3,21 @@ import { tr } from "../lib/i18n.js";
 import { computed, reactive, ref, watch } from "vue";
 import Icon from "./Icon.vue";
 import UiSelect from "./UiSelect.vue";
-import { state, groupModels, isModelVisible, providerLabel, setModelsVisible, visibleModels as piVisibleModels } from "../lib/store.js";
-import { core, coreDesktop, coreModelCatalog, coreModelProviderLabel } from "../lib/coreDesktop.js";
+import { groupModels, isModelVisible, setModelsVisible } from "../lib/modelVisibility.js";
+import { core, coreModelCatalog, coreModelProviderLabel } from "../lib/coreDesktop.js";
 
 const provider = ref("");
 const query = ref("");
-const models = computed(() => coreDesktop ? coreModelCatalog.value : state.models);
-const visibleModels = computed(() => coreDesktop ? models.value.filter(isModelVisible) : piVisibleModels.value);
+const models = computed(() => coreModelCatalog.value.filter(model => !model.external)); // other agents are not in that menu
+const visibleModels = computed(() => models.value.filter(isModelVisible));
 const providers = computed(() => [...new Set(models.value.map(m => m.provider))]);
-const label = id => coreDesktop ? coreModelProviderLabel(id) : providerLabel(id);
+const label = id => coreModelProviderLabel(id);
 watch(providers, ids => { if (!ids.includes(provider.value)) provider.value = ""; });
 const groups = computed(() => {
   const selected = provider.value ? models.value.filter(m => m.provider === provider.value) : models.value;
-  if (!coreDesktop) return groupModels(selected, query.value);
   const term = query.value.trim().toLowerCase();
   const matching = term ? selected.filter(model => `${model.provider}/${model.id} ${label(model.provider)} ${model.name || ""}`.toLowerCase().includes(term)) : selected;
-  return groupModels(matching, "");
+  return groupModels(matching);
 });
 const matching = computed(() => [...groups.value.values()].flat());
 const filtered = computed(() => !!(query.value.trim() || provider.value));
@@ -41,7 +40,7 @@ const allShown = computed(() => shownIn(matching.value) === matching.value.lengt
       <h4 id="visibility-heading" tabindex="-1">{{ tr('模型菜单') }}</h4>
       <span v-if="models.length" class="count">{{ tr('显示') }} <b>{{ visibleModels.length }}</b> / {{ models.length }}</span>
     </div>
-    <div v-if="!models.length" class="card placeholder">{{ coreDesktop && core.settingsLoading && !core.settingsLoaded ? tr('正在读取…') : state.running || coreDesktop ? tr('连接供应商后，可在这里选择聊天模型菜单中显示哪些模型。') : tr('等待 pi 读取可用模型…') }}</div>
+    <div v-if="!models.length" class="card placeholder">{{ core.settingsLoading && !core.settingsLoaded ? tr('正在读取…') : tr('连接供应商后，可在这里选择聊天模型菜单中显示哪些模型。') }}</div>
     <div v-else class="card">
       <div class="filters">
         <label class="search"><Icon name="search" :size="14"/><input v-model="query" type="search" :placeholder="tr('搜索模型')" :aria-label="tr('搜索可用模型')"/></label>

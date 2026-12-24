@@ -6,35 +6,34 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
 import UiSelect from "./UiSelect.vue";
 import SkillPicker from "./SkillPicker.vue";
-import { state, answerHubCard, createHubProject, capabilitiesFor, loadHubCapabilities } from "../lib/store.js";
-import { preferences, choices } from "../lib/preferences.js";
-import { dispatch } from "../lib/dispatch.js";
+import { choices } from "../lib/preferences.js";
 import { catalogFor, loadCapabilities } from "../lib/coreCapabilities.js";
-import { core, coreActiveDraftRequests, coreConfirmRequirement, coreDesktop, coreDismissRequirement, coreHubSource } from "../lib/coreDesktop.js";
+import {
+  core, coreActiveDraftRequests, coreConfirmRequirement, coreDismissRequirement, coreHubSource,
+} from "../lib/coreDesktop.js";
 
 const props = defineProps({ card: Object });
 const c = computed(() => props.card);
 const kind = computed(() => c.value.piDesktopHub);
 const isNew = computed(() => kind.value === "new_project");
 const isFollow = computed(() => kind.value === "follow_up");
-const project = ref(coreDesktop ? c.value.project?.id || c.value.project?.path || "" : c.value.project?.path || "");
+const project = ref(c.value.project?.id || c.value.project?.path || "");
 const requirement = ref(c.value.requirement || c.value.message || "");
-const workerLimit = ref(coreDesktop ? core.settings.workerLimit : preferences.workerLimit);
+const workerLimit = ref(core.settings.workerLimit);
 const name = ref(c.value.name || "");
 const description = ref(c.value.description || "");
 const submitting = ref(false);
-const busy = computed(() => submitting.value || (coreDesktop && core.pendingRequirementRequests.has(String(c.value.coreRequest?.id))));
+const busy = computed(() => submitting.value || core.pendingRequirementRequests.has(String(c.value.coreRequest?.id)));
 const error = ref("");
 const primary = ref(null);
-const source = computed(() => coreDesktop ? coreHubSource(c.value.coreRequest) : "");
+const source = computed(() => coreHubSource(c.value.coreRequest));
 onMounted(() => nextTick(() => { if (!source.value) primary.value?.focus(); }));
 
 // Skills and MCP servers the user named for the project lead; editable before the card goes out.
 const skills = ref([...(c.value.skills || [])]);
 const mcp = ref([...(c.value.mcp || [])]);
-onMounted(() => { if (coreDesktop) loadCapabilities(); else loadHubCapabilities(); });
-const leadPath = computed(() => isNew.value ? null : isFollow.value ? target.value?.project?.path || null : project.value || null);
-const available = computed(() => coreDesktop ? catalogFor(isNew.value ? null : attachmentProject.value) : capabilitiesFor(leadPath.value));
+onMounted(() => { loadCapabilities(); });
+const available = computed(() => catalogFor(isNew.value ? null : attachmentProject.value));
 const pinItems = computed(() => [
   ...skills.value.map(name => ({ kind: "skill", name, known: available.value.skills.some(s => s.name === name) })),
   ...mcp.value.map(name => ({ kind: "mcp", name, known: available.value.mcp.some(s => s.name === name && s.enabled !== false) })),
@@ -54,22 +53,20 @@ const pins = () => ({ skills: [...skills.value], mcp: [...mcp.value] });
 const files = computed(() => c.value.files || []);
 const target = computed(() => {
   if (!isFollow.value) return null;
-  if (coreDesktop) return core.requirements.find(requirement => String(requirement.id) === String(c.value.target)) || null;
-  return dispatch.requirements[c.value.target] || null;
+  return core.requirements.find(requirement => String(requirement.id) === String(c.value.target)) || null;
 });
 const chosen = computed(() => c.value.projects.find(p => p.path === project.value) || null);
 const fileName = f => f.name || String(f.path || "").replace(/\/$/, "").split("/").pop() || (f.kind === "image" ? tr('图片') : tr('附件'));
-const attachmentProject = computed(() => coreDesktop && isFollow.value ? c.value.project?.id || target.value?.project?.id || "" : project.value);
-const fileRole = f => !coreDesktop ? f.role :
-  f.requestedRole === "modify" && f.owner?.id === attachmentProject.value ? "modify" : "reference";
-const missingFile = f => f.owner?.kind === "missing" || (coreDesktop && !f.path && f.owner?.kind !== "clipboard");
+const attachmentProject = computed(() => isFollow.value ? c.value.project?.id || target.value?.project?.id || "" : project.value);
+const fileRole = f => f.requestedRole === "modify" && f.owner?.id === attachmentProject.value ? "modify" : "reference";
+const missingFile = f => f.owner?.kind === "missing" || (!f.path && f.owner?.kind !== "clipboard");
 const warningRows = computed(() => [
   ...(c.value.warnings || []),
-  ...(coreDesktop ? pinItems.value.filter(p => !p.known).map(p => p.kind === "skill"
-    ? tr('此项目没有加载技能 {0}', p.name) : tr('此项目无法使用 MCP 服务器 {0}', p.name)) : []),
-  ...(coreDesktop ? files.value.map(f => missingFile(f)
+  ...pinItems.value.filter(p => !p.known).map(p => p.kind === "skill"
+    ? tr('此项目没有加载技能 {0}', p.name) : tr('此项目无法使用 MCP 服务器 {0}', p.name)),
+  ...files.value.map(f => missingFile(f)
     ? tr('{0}：路径不存在', fileName(f))
-    : f.requestedRole === "modify" && fileRole(f) !== "modify" ? tr('{0}：修改范围不在当前项目', fileName(f)) : "").filter(Boolean) : []),
+    : f.requestedRole === "modify" && fileRole(f) !== "modify" ? tr('{0}：修改范围不在当前项目', fileName(f)) : "").filter(Boolean),
 ]);
 const owner = o => o?.kind === "project" ? (o.whole ? tr('{0}（整个项目）', o.name) : o.name) : o?.kind === "workspace" ? tr('workspace 内') : o?.kind === "external" ? tr('workspace 外') : o?.kind === "clipboard" ? tr('剪贴板') : tr('不存在');
 const confidence = computed(() => ({ medium: tr('把握一般'), low: tr('把握不足') }));
@@ -80,14 +77,14 @@ const canStart = computed(() => !busy.value && !!requirement.value.trim() &&
 const others = computed(() => {
   const candidates = [
     ...(c.value.candidates || []),
-    ...(coreDesktop ? files.value.filter(f => f.owner?.kind === "project")
-      .map(f => (c.value.projects || []).find(p => p.path === f.owner.id)).filter(Boolean) : []),
+    ...files.value.filter(f => f.owner?.kind === "project")
+      .map(f => (c.value.projects || []).find(p => p.path === f.owner.id)).filter(Boolean),
   ];
   return candidates.filter((p, i) => p.path !== project.value && candidates.findIndex(other => other.path === p.path) === i);
 });
 const heading = computed(() => c.value.steer ? tr('调整当前需求') : isFollow.value ? tr('追加到需求') : isNew.value ? tr('没有匹配的项目，新建一个？') : tr('需求卡'));
 const primaryLabel = computed(() => busy.value ? (isNew.value ? tr('正在创建…') : tr('正在启动…')) : isFollow.value ? tr('发送') : isNew.value ? tr('创建并开始') : tr('开始'));
-const moreCount = computed(() => coreDesktop ? coreActiveDraftRequests.value.length : state.hubCards.length);
+const moreCount = computed(() => coreActiveDraftRequests.value.length);
 const constraintText = computed(() => Array.isArray(c.value.constraints) ? c.value.constraints.join("\n") : c.value.constraints || "");
 
 async function act(reply, work) {
@@ -96,8 +93,7 @@ async function act(reply, work) {
   error.value = "";
   try {
     if (work) await work();
-    else if (coreDesktop) await coreDismissRequirement(props.card.coreRequest);
-    else await answerHubCard(props.card, reply);
+    else await coreDismissRequirement(props.card.coreRequest);
   }
   catch (e) { error.value = e?.message || String(e); }
   finally { submitting.value = false; }
@@ -106,28 +102,23 @@ const cancel = () => act({ action: "cancel" });
 function start() {
   if (!canStart.value) return;
   const text = requirement.value.trim();
-  if (coreDesktop) return act(null, () => coreConfirmRequirement(props.card.coreRequest, isFollow.value
+  return act(null, () => coreConfirmRequirement(props.card.coreRequest, isFollow.value
     ? { requirement:text, pins:pins() }
     : isNew.value
       ? { newProject:{ name:name.value.trim(), description:description.value.trim() }, requirement:text, pins:pins(), workerLimit:workerLimit.value }
       : { projectId:chosen.value?.id, requirement:text, pins:pins(), workerLimit:workerLimit.value }));
-  if (isFollow.value) return act({ action: "send", message: text, ...pins() });
-  if (isNew.value) return act(null, () => createHubProject(props.card, { name: name.value.trim(), description: description.value.trim(), requirement: text, workerLimit: workerLimit.value, ...pins() }));
-  return act({ action: "start", project: chosen.value, requirement: text, workerLimit: workerLimit.value, edited: text !== c.value.requirement, ...pins() });
 }
 function asNew() {
-  if (coreDesktop) return act(null, () => coreConfirmRequirement(props.card.coreRequest, {
+  return act(null, () => coreConfirmRequirement(props.card.coreRequest, {
     requirement:requirement.value.trim(), asNew:true,
   }));
-  return act({ action:"new" });
 }
 function useExisting(path) {
   const p = c.value.projects.find(x => x.path === path);
   if (!p) return;
-  if (coreDesktop) return act(null, () => coreConfirmRequirement(props.card.coreRequest, {
+  return act(null, () => coreConfirmRequirement(props.card.coreRequest, {
     projectId: p.id, requirement: requirement.value.trim(), pins:pins(), workerLimit: workerLimit.value,
   }));
-  act({ action: "start", project: p, requirement: requirement.value.trim(), workerLimit: workerLimit.value, edited: true, ...pins() });
 }
 </script>
 
@@ -162,19 +153,19 @@ function useExisting(path) {
       <label for="hub-req">{{ isFollow ? tr('补充') : tr('需求') }}</label>
       <textarea id="hub-req" v-model="requirement" rows="3" :disabled="busy" />
     </div>
-    <div v-if="coreDesktop && constraintText" class="row stack">
+    <div v-if="constraintText" class="row stack">
       <label for="hub-constraints">{{ tr('约束') }}</label>
       <textarea id="hub-constraints" :value="constraintText" rows="2" readonly />
     </div>
 
-    <div v-if="pinItems.length || (coreDesktop && pickable.length)" class="row pins">
+    <div v-if="pinItems.length || pickable.length" class="row pins">
       <label>{{ tr('技能') }}</label>
       <span v-for="p in pinItems" :key="p.kind + p.name" class="pin" :class="[p.kind, { unknown: !p.known }]"
         :title="p.known ? (p.kind === 'skill' ? tr('项目主控会加载这个技能') : tr('项目主控会使用这个 MCP 服务器')) : (p.kind === 'skill' ? tr('这个项目里没有这个技能') : tr('这个项目里没有可用的这个 MCP 服务器'))">
         <template v-if="p.kind === 'mcp'">MCP · </template>{{ p.name }}
         <button type="button" :aria-label="tr('移除 ') + p.name" :disabled="busy" @click="unpin(p)"><Icon name="x" :size="10"/></button>
       </span>
-      <SkillPicker v-if="coreDesktop && pickable.length" :items="pickable" :selected="pinItems.map(p => `${p.kind}:${p.name}`)" :disabled="busy" @toggle="togglePin"/>
+      <SkillPicker v-if="pickable.length" :items="pickable" :selected="pinItems.map(p => `${p.kind}:${p.name}`)" :disabled="busy" @toggle="togglePin"/>
     </div>
 
     <div v-if="!isFollow" class="row concurrency">

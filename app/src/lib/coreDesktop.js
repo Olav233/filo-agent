@@ -8,29 +8,24 @@ import { thinkingLabels } from "./agentModels.js";
 import { composerDraft, drafts, loadingAttachments, reusableDraft } from "./drafts.js";
 import { finishedBackgroundThread, openedThreadSummary, orderPermissions, requirementHubId, sessionActivity, retryableRound, roundTitle } from "./coreActivity.js";
 import { coreProjectReport } from "./threadNav.js";
-import { hasPins, splitPins } from "../../src-tauri/desktop/pins.js";
+import { hasPins, splitPins } from "./pins.js";
 import workerTags from "../../../core/worker-tags.json";
+import externalAgents from "../../../core/external-agents.json";
+import { nearestLevel } from "../../../core/thinking-levels.js";
+import { hasOnlineModels, outdatedLevels, serviceOf } from "./modelCatalog.js";
 
+export { externalAgents };
+/** The other agent on this computer behind a model, if it is not one of Filo's own. */
+export const coreExternalAgent = model => externalAgents.find(agent => agent.id === model?.provider) ?? null;
 export const CORE_CHAT_GPT_USAGE_URL = "https://chatgpt.com/settings/usage";
 
-// This is deliberately a small, independent mirror of the core UI protocol. It never imports
-// the Pi store and never writes requirement/session records in the webview.
-export const coreDesktop = import.meta.env.MODE === "core-desktop";
+// This is deliberately a small, independent mirror of the core UI protocol. It never writes
+// requirement/session records in the webview.
 export const hasCoreBridge = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-const MODE_KEY = "filo.coreDesktop.mode";
-// The page each mode was left on, for this window only.
-const modeSelections = new Map();
-
-function savedMode() {
-  try { return localStorage.getItem(MODE_KEY) === "chat" ? "chat" : "act"; } catch { return "act"; }
-}
 function messageError(error) { return error?.message || String(error); }
-const roleMode = thread => (thread?.role || "chat") === "chat" ? "chat" : "act";
 const normalizeThread = thread => ({ ...thread, role: thread?.role || "chat" });
-const inCurrentMode = thread => roleMode(thread) === core.mode;
 
 export const core = reactive({
-  mode: savedMode(),
   threads: [],
   requests: [],
   requirements: [],
@@ -91,6 +86,9 @@ export const core = reactive({
   // The Agent catalog read from ui/model/list; a refresh keeps the previous list on failure.
   modelCatalog: [],
   modelCatalogLoading: false,
+  // What the last check said of each other agent on this computer, by id, and the checks under way.
+  externalAgents: {},
+  externalAgentsChecking: new Set(),
   workspaceAction: null,
   projectNoteBusy: new Set(),
   pendingProjectNotes: new Set(),
@@ -101,8 +99,6 @@ export const core = reactive({
   chatGptNotice: "",
   chatGptPlanConfirmation: null,
   settings: {
-    hubDir: "",
-    chatDir: "",
     // The host user's directory and the workspace root: what a `~` reference and a bare relative
     // one are read against. Save responses need not repeat them, so they are kept from the read.
     homeDir: "",
@@ -253,11 +249,10 @@ function activeSourceProvider() {
   return core.settings.activeProviderId == null ? "" : String(core.settings.activeProviderId);
 }
 const localDraft = thread => thread?.local === true || Boolean(thread?.threadId && core.localDrafts.has(thread.threadId));
-/** The role preference a conversation shares with the settings: the hub and a new chat share the
- *  hub's, a project session (a project lead the user talks to) the lead's. Saved chats keep their
+/** The role preference a conversation shares with the settings: the hub its own, a project session (a project lead the user talks to) the lead's. Saved chats keep their
  *  own choice. */
 export function coreSharedRole(thread) {
-  if (thread?.role === "hub" || (thread?.role === "chat" && localDraft(thread))) return "hub";
+  if (thread?.role === "hub") return "hub";
   return coreProjectSession(thread) ? "lead" : null;
 }
 /** The model that role preference names; a project's own lead model wins over the role's. */
@@ -312,12 +307,14 @@ export function coreThreadModelName(thread) {
   return coreCatalogModel(ref)?.name || (sameModel(ref, thread?.model) && thread.model.name) || String(ref.id);
 }
 export function coreThreadThinking(thread) {
+  const ref = coreThreadModelRef(thread);
+  let level = thread?.thinking;
   if (followsSharedSelection(thread)) {
-    const level = coreSharedThinking(thread);
-    if (level) return level;
-    if (thread.model && !sameModel(thread.model, coreThreadModelRef(thread))) return "off";
+    const shared = coreSharedThinking(thread);
+    if (shared) return shared;
+    if (thread.model && !sameModel(thread.model, ref)) level = "off";
   }
-  return thread?.thinking || "off";
+  return coreLevelWith(ref, level || "off");
 }
 export const coreActiveThinking = computed(() => coreThreadThinking(coreActiveThread.value));
 export const coreActiveProject = computed(() => {
@@ -353,6 +350,10 @@ export const coreActiveTurnError = computed(() => core.turnErrors.get(core.selec
 // A worker belongs to its lead and stays read-only. A requirement's lead is talked to like a
 // project session (the project's "+" conversation); nothing typed there goes back to the hub.
 export const coreReadOnly = computed(() => coreActiveRole.value === "worker");
+/** The other agent whose worker thread is on screen. Such a thread looks like a terminal. */
+export const coreCliAgent = computed(() => coreReadOnly.value ? coreExternalAgent(coreThreadModelRef(coreActiveThread.value)) : null);
+/** The version of its program, once the models have been read. */
+export const coreCliVersion = computed(() => coreCliAgent.value && coreCatalogModel(coreThreadModelRef(coreActiveThread.value))?.version || "");
 export const coreLeadThread = computed(() => coreActiveRole.value === "lead");
 // The requirement a lead thread runs for.
 export const coreLeadRequirement = computed(() => coreLeadThread.value
@@ -412,6 +413,7 @@ export const coreActiveRequirements = computed(() => {
         ended:initial?.finished ?? (followUps.length ? null : requirement.finishedAt ?? null),
         workers:(requirement.workers || []).filter(worker => !worker.followUpId),
         leadModel:requirement.initialLeadModel,
+        answer:!!requirement.initialAnswer,
         changes: initialChanges,
         requirementTitle:requirement.title,
         retryable:!followUps.length && retryableRound(requirement, initial ?? requirement),
@@ -447,6 +449,7 @@ export const coreActiveRequirements = computed(() => {
         anchorItemId:follow.anchorItemId,
         reportItemId:follow.reportItemId,
         retry:follow.retry === true,
+        answer:!!follow.answer,
         cardKey:`${requirementId}:follow:${String(follow.id)}`,
         follow:true,
         compact:false,
@@ -473,8 +476,8 @@ export const coreActiveRequirements = computed(() => {
 });
 export const corePermissionRequests = computed(() => orderPermissions(core.requests));
 export const coreProjectUsable = project => !!project && project.enabled !== false && !project.missing;
-// The host can start a hub in an empty workspace. An act thread still needs a registered project.
-const canStartHub = computed(() => core.settings.dispatchReady &&
+/** Whether there is anywhere to send a requirement. Without it the hub still talks. */
+export const coreCanDispatch = computed(() => core.settings.dispatchReady &&
   (core.settings.workspaceAvailable || core.settings.projects.some(coreProjectUsable)));
 export const coreConfigurationMessage = computed(() => {
   if (coreReadOnly.value) return "";
@@ -487,29 +490,24 @@ export const coreConfigurationMessage = computed(() => {
   if (core.settingsError && !core.settingsLoaded) return "无法读取模型与项目配置，请打开设置重试。";
   if (!core.settings.provider && !coreActiveChatGptAccount.value) return "尚未配置模型供应商，请在设置中完成。";
   if (!core.settings.modelReady || !coreActiveModel.value) return core.settings.configurationIssue || "模型配置尚未完成，请检查设置。";
-  if (coreActiveRole.value === "hub") {
-    if (!canStartHub.value) return core.settings.configurationIssue || (core.settings.projects.length
-      ? tr('没有参与派活的项目，请在设置中启用。') : tr('选择工作区目录，或手动添加项目。'));
-  }
   if (coreProjectSession(coreActiveThread.value)) {
     const project = core.settings.projects.find(entry => entry.id === coreThreadProjectId(coreActiveThread.value));
     if (!project) return "项目登记已失效，请从已登记项目新建动手会话。";
     if (project.missing) return tr('项目目录不可用，请检查工作区与项目设置。');
-    if (project.enabled === false) return tr('此项目未参与派活，无法发送消息或新建动手会话。');
+    if (project.enabled === false) return tr('此项目已停用，无法发送消息或新建动手会话。');
   }
   return "";
 });
 export const coreCanCompose = computed(() => Boolean(
-  coreDesktop && hasCoreBridge && core.connection === "ready" && core.agentState !== "connecting" &&
+  hasCoreBridge && core.connection === "ready" && core.agentState !== "connecting" &&
   core.selectedId && !coreReadOnly.value && core.settings.modelReady && !!coreActiveModel.value &&
   // An archived conversation keeps its history readable, but nothing may be written to it.
   !coreActiveThread.value?.archived && !coreProjectArchived(coreActiveThread.value) &&
   !core.pendingSends.has(core.selectedId) && !core.pendingStops.has(core.selectedId) && !coreCompacting(core.selectedId) &&
-  // A message action on this conversation pauses its own writes until core answers, as pi pauses
-  // the session it is working on; every other conversation stays free to send.
+  // A message action on this conversation pauses its own writes until core answers;
+  // every other conversation stays free to send.
   !core.sessionBusy.has(core.selectedId) &&
   !sharedSaving(coreActiveThread.value) &&
-  (coreActiveRole.value !== "hub" || canStartHub.value) &&
   (!coreProjectSession(coreActiveThread.value) || core.settings.projects.some(project =>
     project.id === coreThreadProjectId(coreActiveThread.value) && coreProjectUsable(project))) &&
   (!coreLeadThread.value || !!coreLeadRequirement.value)
@@ -527,14 +525,11 @@ export function coreToast(text, kind = "info") {
 }
 
 function request(method, params = {}) {
-  if (!coreDesktop) return Promise.reject(new Error("仅在 core-desktop 模式可用。"));
   return invoke("core_preview_request", { method, params });
 }
 
 // ---------- file references ----------
-// The same host answers the pi branch's inspect/read/save helpers, so a reference in a core
-// conversation resolves exactly as it does in a pi one. Resolving reads metadata only; reading,
-// saving, opening and revealing stay the user's own click.
+// The host answers these. Resolving reads metadata only; reading, saving, opening and revealing stay the user's own click.
 export function coreInspectPaths(paths) {
   return invoke("preview_inspect_paths", { paths }).then(rows => (Array.isArray(rows) ? rows : []).map(row => ({
     path: row?.path,
@@ -553,10 +548,10 @@ export async function coreSaveFileReference(path) {
   return await invoke("preview_save_file_reference", { path }) === true;
 }
 
-/** The sidebar's search over session titles and bodies, for one mode. Only the ids and the
+/** The sidebar's search over session titles and bodies. Only the ids and the
  *  matched snippet come back; each row itself is read from the live thread list. */
-export function coreSearchSidebar(query, mode = core.mode) {
-  return request("ui/sidebar/search", { query, mode }).then(rows => (Array.isArray(rows) ? rows : [])
+export function coreSearchSidebar(query) {
+  return request("ui/sidebar/search", { query }).then(rows => (Array.isArray(rows) ? rows : [])
     .filter(row => row?.thread?.threadId)
     .map(row => ({ threadId: String(row.thread.threadId), matchedText: typeof row.matchedText === "string" ? row.matchedText : "" })));
 }
@@ -638,7 +633,7 @@ function oldMessage(item, threadId) {
     const block = toolBlock(item, common._k);
     return block ? { ...common, role: "assistant", content: [block] } : null;
   }
-  // A saved manual command reads as the same card the pi branch shows, with its !! marker and its
+  // A saved manual command reads as a command card, with its !! marker and its
   // exit code. It is the one place a command's result is shown, so it merges by its own item id.
   if (item.kind === "shell") {
     return {
@@ -735,6 +730,23 @@ export const coreMessages = computed(() => {
     }
     return view.value;
   }).filter(Boolean);
+});
+
+// Read from the items, since the hub's own cards take its tool calls out of the messages.
+const DISPATCH_TOOLS = new Set(["propose_requirement", "propose_new_project", "follow_up_requirement", "steer_requirement", "stop_requirement"]);
+/** The answers 动手 can act on: any in an older chat, and in a hub those of a turn that dispatched nothing. */
+export const coreActableAnswers = computed(() => {
+  const answers = new Set();
+  if (!["hub", "chat"].includes(coreActiveRole.value)) return answers;
+  let turn = [];
+  for (const item of stores.get(core.selectedId)?.items || []) {
+    if (item.kind === "user") turn = [];
+    else if (item.kind === "toolCall" && DISPATCH_TOOLS.has(item.tool || item.name)) {
+      for (const id of turn) answers.delete(id);
+      turn = null;
+    } else if (item.kind === "assistant" && turn) { turn.push(String(item.id)); answers.add(String(item.id)); }
+  }
+  return answers;
 });
 
 export { coreProjectReport };
@@ -1284,8 +1296,8 @@ function applySubscribeSnapshot(result, captured, epoch) {
   // Reconnect only to a selection made in this window, including an unlisted draft.
   const id = core.selectedId;
   const retained = coreActiveThread.value;
-  if (!retained || !inCurrentMode(retained)) {
-    coreNewDraft(core.mode === "chat" ? "chat" : "hub");
+  if (!retained) {
+    coreNewDraft("hub");
   } else if (!core.localDrafts.has(id)) {
     openThread(id).catch(error => {
       if (core.selectedId === id) core.errorText = messageError(error);
@@ -1589,7 +1601,7 @@ function handleCoreEvent(event) {
 }
 
 export function bootCore() {
-  if (!coreDesktop || !hasCoreBridge) return Promise.resolve();
+  if (!hasCoreBridge) return Promise.resolve();
   if (bootPromise) return bootPromise;
   disposed = false;
   bootPromise = (async () => {
@@ -1609,6 +1621,7 @@ export function bootCore() {
         }
       });
       await Promise.all([subscribeCore(), coreLoadSettings(), coreLoadComputerUse(), coreLoadModelCatalog()]);
+      void syncThinkingLevels();
     } catch (error) {
       core.connection = "error";
       core.errorText = messageError(error);
@@ -1661,12 +1674,6 @@ export async function coreOpenThread(threadId) {
   }
 }
 
-function setMode(mode) {
-  modeSelections.set(core.mode, { threadId: core.selectedId, hubId: coreRequirementHubId.value });
-  core.mode = mode;
-  try { localStorage.setItem(MODE_KEY, mode); } catch {}
-}
-
 function unfinishedThread(thread) {
   const id = thread.threadId;
   const activity = coreSessionActivity.value.get(id);
@@ -1677,32 +1684,14 @@ function unfinishedThread(thread) {
 // Closing the desktop window hides it. Switching apps or minimizing never runs this.
 function leaveIdleHistory() {
   core.currentProjectsOnly = false;
-  // The mode out of sight leaves its idle history too.
-  const other = core.mode === "chat" ? "act" : "chat";
-  const left = core.threads.find(entry => entry.threadId === modeSelections.get(other)?.threadId);
-  if (left && !left.unread && !unfinishedThread(left)) modeSelections.delete(other);
   const thread = coreActiveThread.value;
   if (!thread || thread.local || unfinishedThread(thread)) return;
-  coreNewDraft(core.mode === "chat" ? "chat" : "hub");
+  coreNewDraft("hub");
 }
 
-export function coreSwitchMode(mode) {
-  if (!coreDesktop || !["chat", "act"].includes(mode) || mode === core.mode) return;
-  setMode(mode);
-  const { threadId: id, hubId } = modeSelections.get(mode) || {};
-  const last = coreVisibleThreads.value.find(thread => thread.threadId === id && inCurrentMode(thread));
-  // Each mode returns to the page it was left on, a project session with the hub it was opened from.
-  if (last) {
-    selectThread(id, hubId);
-  } else {
-    if (mode === "act") coreRefreshWorkspace();
-    coreNewDraft(mode === "chat" ? "chat" : "hub");
-  }
-}
-
-export function coreNewDraft(role = "chat", project = null) {
+export function coreNewDraft(role = "hub", project = null) {
   const previous = core.selectedId;
-  role = ["chat", "act", "hub"].includes(role) ? role : "chat";
+  role = role === "act" ? "act" : "hub";
   const existing = reusableDraft(core.localDrafts.values(), role, project?.id, previous, draftStarting);
   if (existing) {
     if (role === "act") existing.cwd = project.cwd;
@@ -1712,7 +1701,7 @@ export function coreNewDraft(role = "chat", project = null) {
   const threadId = crypto.randomUUID();
   core.localDrafts.set(threadId, {
     threadId,
-    get name() { return role === "hub" ? tr("新中控") : tr("新对话"); },
+    get name() { return tr("新对话"); },
     role,
     projectId: role === "act" ? project?.id : undefined,
     cwd: role === "act" ? project?.cwd : undefined,
@@ -1736,40 +1725,16 @@ export function coreNewAct(project) {
   return coreNewDraft("act", project);
 }
 
-export function coreNewForMode() {
-  return core.mode === "chat" ? coreNewDraft("chat") : coreNewHub();
-}
-
 function draftName(text, limit = 28) {
   const firstLine = text.trim().split(/\r?\n/, 1)[0].trim();
   return [...firstLine].slice(0, limit).join("") || "新会话";
 }
 
-/** The model and thinking a chat or act draft hands to core with its first start. The choice goes
- *  out exactly as picked, so a catalog that changed since then is core's to validate and a
- *  rejected start keeps the draft for another pick. The hub never starts with one. */
-function draftModelPreference(draft) {
-  // A project session follows the lead preference in core, so only a chat brings a choice.
-  if ((draft?.role || "chat") !== "chat") return null;
-  // Freeze the shared choice only at first send. Subsequent edits to this chat are local.
-  const selection = coreRolePreference("hub");
-  const model = normalizeModelRef(selection?.model);
-  const thinking = selection?.thinking;
-  if (!model && !thinking) return null;
-  return {
-    ...(model ? { model } : {}),
-    ...(thinking ? { thinking } : {}),
-  };
-}
-
-/** A local draft becomes a real thread under its own id, with the model it was picked with, so no
- *  empty session is created for it and a rejected choice keeps the draft for another pick. */
+/** A local draft becomes a real thread under its own id, so no empty session is created for it. */
 async function startDraftThread(threadId, draft, name, autoTitle = false) {
-  const params = { threadId, name, role: draft.role || "chat" };
+  const params = { threadId, name, role: draft.role };
   if (params.role === "hub" && autoTitle) params.autoTitle = true;
   if (params.role === "act") params.projectId = draft.projectId;
-  const modelPreference = draftModelPreference(draft);
-  if (modelPreference) params.modelPreference = modelPreference;
   const result = await request("ui/thread/start", params);
   noteThreadEvent(threadId);
   core.localDrafts.delete(threadId);
@@ -1796,7 +1761,7 @@ async function openWritableThread(threadId) {
 async function prepareHubWorkspace() {
   const root = core.settings.workspaceRoot;
   await invokeCoreSettings("preview_settings_get");
-  if (root === core.settings.workspaceRoot && canStartHub.value &&
+  if (root === core.settings.workspaceRoot && coreCanDispatch.value &&
       core.settings.projects.some(project => coreProjectUsable(project) && !project.description)) {
     // The host bounds this wait. Keep the settings queue free for user edits and progress.
     await invoke("preview_project_notes_wait");
@@ -1834,9 +1799,6 @@ export async function coreSend(text, images = [], name = "", mode = "prompt") {
       else await invokeCoreSettings("preview_settings_get");
       if (thread.role === "act" && !core.settings.projects.some(p => p.id === thread.projectId && coreProjectUsable(p))) {
         throw new Error(tr("项目目录不可用，请检查工作区与项目设置。"));
-      }
-      if (thread.role === "hub" && !canStartHub.value) {
-        throw new Error(tr("选择工作区目录，或手动添加项目。"));
       }
     }
     if (wasLocal) {
@@ -2019,12 +1981,11 @@ export async function coreSetThreadModel(threadId, model) {
   if (coreSharedRole(thread)) return saveSharedSelection(threadId, thread, { model: ref });
   if (core.localDrafts.has(threadId)) {
     thread.model = ref;
-    if (thread.thinking && !coreLevelsFor(coreCatalogModel(ref)).includes(thread.thinking)) thread.thinking = "off";
+    thread.thinking = coreLevelWith(ref, thread.thinking);
     return true;
   }
-  const params = { threadId, model: ref };
-  if (!coreLevelsFor(coreCatalogModel(ref)).includes(thread.thinking || "")) params.thinking = "off";
-  return setSessionSelection(threadId, params);
+  // The core keeps the level, or takes the nearest one the new model has.
+  return setSessionSelection(threadId, { threadId, model: ref });
 }
 
 export async function coreSetThreadThinking(threadId, level) {
@@ -2047,7 +2008,7 @@ export async function coreSetThreadThinking(threadId, level) {
 const usageReads = new Map();
 /** `live` reads a running turn too: core answers from the agent's snapshot (followLiveUsage). */
 export async function coreLoadThreadUsage(threadId = core.selectedId, force = false, live = false) {
-  if (!coreDesktop || !threadId || deletedThreadIds.has(threadId) || core.localDrafts.has(threadId)) return null;
+  if (!threadId || deletedThreadIds.has(threadId) || core.localDrafts.has(threadId)) return null;
   const thread = core.threads.find(entry => entry.threadId === threadId);
   if (!thread) return null;
   const previous = core.usages.get(threadId);
@@ -2163,6 +2124,8 @@ function normalizeProvider(provider) {
       ...(model.deployment ? { deployment:model.deployment } : {}),
       ...(model.api ? { api:model.api } : {}),
       reasoning: model.reasoning === true,
+      ...(model.reasoningLevels?.length ? { reasoningLevels:model.reasoningLevels } : {}),
+      ...(model.reasoningAlways ? { reasoningAlways:true } : {}),
     })),
   } : {
     name: hostname || "自定义 API",
@@ -2234,6 +2197,8 @@ export const coreAgentCatalog = computed(() => core.modelCatalog.filter(model =>
 export const coreModelCatalog = coreAgentCatalog;
 export function coreModelProviderLabel(id) {
   const key = String(id ?? "");
+  const external = coreExternalAgent({ provider: key });
+  if (external) return external.name;
   const account = core.settings.chatGpt?.accounts.find(entry => entry.id === key);
   if (account) {
     const label = account.email || account.id || "ChatGPT";
@@ -2252,6 +2217,8 @@ function normalizeCatalog(list) {
       provider: String(model.provider),
       id: String(model.id),
       name: model.name || String(model.id),
+      ...(model.external && { external: true }), // another agent, only offered as a worker
+      ...(typeof model.version === "string" && { version: model.version }), // of that agent's program
       contextWindow: model.contextWindow,
       maxTokens: model.maxTokens,
       thinkingLevels: (Array.isArray(model.thinkingLevels) ? model.thinkingLevels : []).filter(level => typeof level === "string"),
@@ -2263,24 +2230,39 @@ function normalizeCatalog(list) {
 // force to read it again even when nothing in the settings changed.
 function catalogSourceSignature() {
   const providers = core.settings.providers.map(entry => [entry.id, entry.baseUrl, entry.catalog?.enabled !== false,
-    (entry.catalog?.models || []).map(model => [model.id, model.enabled !== false])]);
+    (entry.catalog?.models || []).map(model => [model.id, model.enabled !== false, model.reasoning, model.reasoningLevels, model.reasoningAlways])]);
   const accounts = (core.settings.chatGpt?.accounts || []).map(account => [account.id, account.status, account.models.map(model => [model.id, model.name, model.contextWindow, model.reasoningLevels])]);
-  return JSON.stringify([providers, accounts, core.settings.chatGpt?.activeId ?? null, core.settings.activeProviderId ?? null]);
+  return JSON.stringify([providers, accounts, listedAgents(), core.settings.chatGpt?.activeId ?? null, core.settings.activeProviderId ?? null]);
+}
+
+// The other agents whose models a worker list uses. Asking one starts its program, so the rest are
+// only asked where they can be picked (coreLoadExternalAgents).
+function listedAgents() {
+  const used = coreWorkerModels().map(entry => entry.model.provider);
+  return externalAgents.map(agent => agent.id).filter(id => used.includes(id));
 }
 
 let catalogRequest = 0;
 let catalogSignature = "";
 let catalogLoaded = false;
 export function coreLoadModelCatalog(force = false) {
-  if (!coreDesktop) return Promise.resolve(core.modelCatalog);
   const signature = catalogSourceSignature();
   if (!force && catalogLoaded && signature === catalogSignature) return Promise.resolve(core.modelCatalog);
   const id = ++catalogRequest;
   core.modelCatalogLoading = true;
-  return request("ui/model/list", {}).then(list => {
-    // A slower earlier read must not replace a newer one.
+  const own = request("ui/model/list", { wait: false });
+  // The other agents take seconds to answer the first time. Filo's own models do not wait for them.
+  const listed = listedAgents();
+  if (listed.length) void own.then(() => request("ui/model/list", { wait: listed })).then(list => {
+    if (id === catalogRequest) core.modelCatalog = normalizeCatalog(list);
+  }).catch(() => {});
+  return own.then(list => {
+    // A slower earlier read must not replace a newer one. Models of other agents that are already
+    // shown stay until they have answered.
     if (id === catalogRequest) {
-      core.modelCatalog = normalizeCatalog(list);
+      const read = normalizeCatalog(list), seen = new Set(read.map(model => model.provider));
+      core.modelCatalog = [...read, ...core.modelCatalog.filter(model => model.external && !seen.has(model.provider)
+        && ["ready", undefined].includes(core.externalAgents[model.provider]?.status))];
       catalogSignature = signature;
       catalogLoaded = true;
     }
@@ -2288,6 +2270,22 @@ export function coreLoadModelCatalog(force = false) {
   }).catch(() => core.modelCatalog).finally(() => {
     if (id === catalogRequest) core.modelCatalogLoading = false;
   });
+}
+/** Asks whether one of the other agents is installed and signed in. `refresh` really asks it again. */
+export async function coreCheckExternalAgent(id, refresh = false) {
+  if (core.externalAgentsChecking.has(id)) return;
+  core.externalAgentsChecking.add(id);
+  try {
+    const [state] = await request("ui/agent/list", { id, refresh });
+    core.externalAgents[id] = state;
+    await coreLoadModelCatalog(true);
+  } catch (error) { core.externalAgents[id] = { id, status: "failed", models: 0, detail: messageError(error) }; }
+  finally { core.externalAgentsChecking.delete(id); }
+}
+/** All of them, a few at a time because each check starts a program. */
+export async function coreLoadExternalAgents(refresh = false) {
+  const queue = externalAgents.map(agent => agent.id);
+  await Promise.all([1, 2, 3].map(async () => { while (queue.length) await coreCheckExternalAgent(queue.shift(), refresh); }));
 }
 
 // The same id under another provider is another model, so a selection is keyed by both.
@@ -2308,6 +2306,12 @@ export function coreLevelsFor(model) {
   if (!model) return [];
   const offered = new Set(model.thinkingLevels || []);
   return Object.keys(thinkingLabels).filter(level => offered.has(level));
+}
+/** The level a saved one comes down to with this model, as the core settles it. A model that is not
+ *  in the catalog right now says nothing about it. */
+export function coreLevelWith(ref, level) {
+  const model = level && coreCatalogModel(ref);
+  return model ? nearestLevel(model, level) : level || null;
 }
 
 const ROLE_FIELDS = { hub: "hubModel", lead: "leadModel", worker: "workerModel" };
@@ -2335,8 +2339,7 @@ function normalizeModelPreferences(preferences) {
     // Project overrides are keyed by the registered project id and stored as plain own properties.
     projects: Object.fromEntries(Object.entries(preferences?.projects || {}).map(([projectId, entry]) => [
       projectId,
-      { lead: normalizeModelRef(entry?.lead), worker: normalizeModelRef(entry?.worker),
-        workers: Array.isArray(entry?.workers) ? normalizeWorkers(entry.workers) : null },
+      { lead: normalizeModelRef(entry?.lead), worker: normalizeModelRef(entry?.worker) },
     ])),
   };
 }
@@ -2380,16 +2383,14 @@ export function coreRoleModelRef(role) {
   return preference ? preference.model : legacyRoleModelRef(role);
 }
 export function coreRoleModel(role) { return coreCatalogModel(coreRoleModelRef(role)); }
-export function coreRoleThinking(role) { return coreRolePreference(role)?.thinking || null; }
+export function coreRoleThinking(role) { return coreLevelWith(coreRoleModelRef(role), coreRolePreference(role)?.thinking); }
 /** A full selection for one save: the other field keeps its saved value, and a level the newly
- *  picked model does not offer is cleared. */
+ *  picked model does not offer becomes the nearest one it has. */
 export function coreRoleSelection(role, changes = {}) {
   const preference = coreRolePreference(role);
   const model = changes.model !== undefined ? changes.model : preference ? preference.model : legacyRoleModelRef(role);
-  let thinking = changes.thinking !== undefined ? changes.thinking : preference?.thinking || null;
-  const entry = coreCatalogModel(model);
-  if (entry && thinking && !coreLevelsFor(entry).includes(thinking)) thinking = null;
-  return { model: model || null, thinking: thinking || null };
+  const thinking = changes.thinking !== undefined ? changes.thinking : preference?.thinking;
+  return { model: model || null, thinking: coreLevelWith(model, thinking) };
 }
 export function coreProjectModelRef(projectId, role) {
   const projects = core.settings.modelPreferences?.projects;
@@ -2414,18 +2415,15 @@ export function coreSaveRoleModel(role, selection, projectId) {
 }
 // The models that may run worker agents, in the user's order: { model, thinking, tags, note }.
 export const maxWorkerModels = 8;
-/** What a model can be marked as good for: { id, name, when } (tr knows their texts). */
-export const coreWorkerTags = workerTags;
-/** The list a project uses, and whether it is its own. Without a project, the general one. */
-export function coreWorkerModels(projectId) {
-  const preferences = core.settings.modelPreferences;
-  const own = projectId ? preferences?.projects?.[projectId]?.workers : null;
-  return { own: !!own, list: own ?? preferences?.workers ?? [] };
-}
-/** Saves a whole list. `null` sends a project back to the general one. */
-export function coreSaveWorkerModels(workers, projectId) {
-  return invokeCoreSettings("preview_worker_models_save", { ...(projectId ? { projectId } : {}), workers });
-}
+/** What a model can be marked as good for: { id, name, when? }. The built-in ones, then each one the
+ *  user added to any of them. Such a tag is its own name, and is gone when no model has it. */
+export const coreWorkerTags = computed(() => withOwnTags(coreWorkerModels().flatMap(entry => entry.tags)));
+const builtInTags = workerTags.map(tag => ({ ...tag, get label() { return tr(tag.name); }, get hint() { return tr(tag.when); } }));
+export const withOwnTags = ids => [...builtInTags,
+  ...[...new Set(ids)].filter(id => !workerTags.some(tag => tag.id === id)).map(id => ({ id, name: id, label: id }))];
+export function coreWorkerModels() { return core.settings.modelPreferences?.workers ?? []; }
+/** Saves the whole list. */
+export function coreSaveWorkerModels(workers) { return invokeCoreSettings("preview_worker_models_save", { workers }); }
 /** How a sub-agent's row names its work. Work done while types were assigned keeps their name. */
 export function coreWorkerType(worker) {
   return worker.workName ? tr(worker.workName) : worker.kind === "modify" ? tr('修改') : tr('调研');
@@ -2515,8 +2513,6 @@ export function applyCoreSettings(result) {
   core.settings = {
     ...previous,
     // Save responses need not repeat these paths; retain the values from preview_settings_get.
-    hubDir: result?.hubDir ?? previous.hubDir ?? "",
-    chatDir: result?.chatDir ?? previous.chatDir ?? "",
     homeDir: result?.homeDir ?? previous.homeDir ?? "",
     workspaceRoot: Object.hasOwn(result, "workspaceRoot") ? result.workspaceRoot || "" : previous.workspaceRoot,
     workspaceAvailable: result.workspaceAvailable ?? previous.workspaceAvailable,
@@ -2581,7 +2577,6 @@ function invokeCoreSettings(command, args = {}) {
 }
 
 export function coreLoadSettings() {
-  if (!coreDesktop) return Promise.resolve();
   if (settingsLoadPromise) return settingsLoadPromise;
   core.settingsLoading = true;
   settingsLoadPromise = queueSettings(async () => {
@@ -2595,7 +2590,6 @@ export function coreLoadSettings() {
 // Computer Use belongs to the desktop host rather than the core session protocol. Keep only
 // its app_info fields in preview state so the existing settings and monitor UI can be shared.
 export async function coreLoadComputerUse() {
-  if (!coreDesktop) return;
   try {
     const info = await invoke("app_info");
     core.settings = {
@@ -2624,7 +2618,25 @@ export const coreOnlineModels = service => invoke("preview_provider_models", { s
 export async function coreSaveProvider(config, apiKey = "") {
   const payload = { ...config };
   if (apiKey) payload.apiKey = apiKey;
-  return invokeCoreSettings("preview_provider_save", { config: payload });
+  const saved = await invokeCoreSettings("preview_provider_save", { config: payload });
+  void syncThinkingLevels();
+  return saved;
+}
+
+/** Gives the models of the saved built-in services the thinking levels their service has now. The
+ *  rest of the list waits for the user. Offline the saved levels stay, until the next start. */
+async function syncThinkingLevels() {
+  const read = provider => ({ provider, service: serviceOf(provider) });
+  const known = core.settings.providers.map(read).filter(({ service }) => hasOnlineModels(service));
+  await Promise.all(known.map(async ({ provider: { id }, service }) => {
+    try {
+      const online = await coreOnlineModels(service);
+      const provider = core.settings.providers.find(entry => entry.id === id);
+      if (disposed || !provider || serviceOf(provider) !== service) return;
+      const models = outdatedLevels({ service, models: provider.catalog.models }, online);
+      if (models.length) await invokeCoreSettings("preview_provider_levels", { id, models });
+    } catch {}
+  }));
 }
 
 export function coreAuthorizeProvider(config, attempt) {
@@ -2692,7 +2704,7 @@ export async function coreSavePreferences(changes) {
 const hasWorkspaceFolders = () => core.settings.workspaceRoot || core.settings.projects.some(p => p.added);
 let workspaceRefresh;
 export function coreRefreshWorkspace() {
-  if (!coreDesktop || !hasCoreBridge || !hasWorkspaceFolders() || core.settingsLoading ||
+  if (!hasCoreBridge || !hasWorkspaceFolders() || core.settingsLoading ||
       core.workspaceAction || workspaceRefresh) return;
   workspaceRefresh = invokeCoreSettings("preview_settings_get")
     .catch(() => {}).finally(() => { workspaceRefresh = null; });
@@ -2856,7 +2868,7 @@ export async function coreConfirmRequirement(requestEntry, edits = {}) {
   const create = !followUp && requestEntry.draft?.newProject && edits.newProject;
   const projectId = edits.projectId ?? requestEntry.draft?.project?.id;
   const targetProject = core.settings.projects.find(project => project.id === projectId);
-  if (!followUp && !create && !coreProjectUsable(targetProject)) throw new Error(tr('此项目未参与派活，请选择其他项目。'));
+  if (!followUp && !create && !coreProjectUsable(targetProject)) throw new Error(tr('此项目已停用，请选择其他项目。'));
   core.pendingRequirementRequests.add(key);
   requestActions.set(key, "confirm");
   core.errorText = "";
@@ -3100,7 +3112,7 @@ function removeThreadState(threadId) {
     requestActions.delete(key);
   }
   core.requests = core.requests.filter(entry => entry.params?.threadId !== threadId && entry.draft?.hubThreadId !== threadId);
-  if (wasSelected) coreNewDraft(core.mode === "chat" ? "chat" : "hub");
+  if (wasSelected) coreNewDraft("hub");
 }
 
 export async function coreRenameSession(threadId, name) {
@@ -3127,7 +3139,7 @@ export async function coreArchiveSession(threadId, archived) {
     if (deletedThreadIds.has(threadId)) return false;
     applyManagedThreadResult(threadId, result);
     if (archived && core.selectedId === threadId && coreActiveThread.value?.archived) {
-      coreNewDraft(core.mode === "chat" ? "chat" : "hub");
+      coreNewDraft("hub");
     }
     return true;
   } catch (error) { return sessionOperationFailed(error); }
@@ -3151,7 +3163,7 @@ export async function coreDeleteSession(threadId) {
  *  snapshot, applied through the shared queue, and reports every thread of that project by its own
  *  update event; nothing on screen is moved from this receipt. */
 export async function coreArchiveProject(projectId, archived) {
-  if (!coreDesktop || projectId == null || typeof archived !== "boolean") return false;
+  if (projectId == null || typeof archived !== "boolean") return false;
   const key = String(projectId);
   if (core.projectArchiveBusy.has(key)) return false;
   core.projectArchiveBusy.add(key);
@@ -3169,7 +3181,6 @@ export async function coreArchiveProject(projectId, archived) {
  *  single archived sessions by their thread id. The host decides the scope and moves the logs
  *  itself; each removed thread leaves through its own ui/thread/removed event. */
 export async function coreDeleteArchived(projectIds, threadIds) {
-  if (!coreDesktop) return false;
   const count = projectIds.length + threadIds.length;
   if (!count) return false;
   let failure = null, receipt = null, unreadable = false;
@@ -3205,12 +3216,11 @@ export async function coreDeleteArchived(projectIds, threadIds) {
 
 /** Read the settings snapshot and the thread list again. */
 export function coreResync() {
-  if (!coreDesktop) return Promise.resolve();
   return Promise.all([coreLoadSettings(), subscribeCore()]).then(() => {}, () => {});
 }
 
 export async function coreReconnect() {
-  if (!coreDesktop || core.connection !== "error") return;
+  if (core.connection !== "error") return;
   core.connection = "connecting";
   core.errorText = "";
   if (bootPromise && (!unlisten || !unlistenNotes || !unlistenHidden || !unlistenCatalog)) {
@@ -3270,8 +3280,7 @@ function idleThread(thread) {
 
 /** Whether the actions of a thread's messages may be offered at all. */
 export function coreThreadWritable(threadId = core.selectedId) { return Boolean(writableThread(threadId)); }
-/** Whether they are paused right now; they stay on screen, disabled, exactly as the pi branch
- *  keeps its own buttons while pi is busy. */
+/** Whether they are paused right now; they stay on screen, disabled. */
 export function coreThreadMessageLocked(threadId = core.selectedId) { return !idleThread(writableThread(threadId)); }
 export function coreRetryPending(threadId, itemId) {
   return Boolean(threadId) && retrying.get(threadId) === String(itemId);
@@ -3335,8 +3344,6 @@ function enterThread(threadId, sourceThreadId) {
   if (core.selectedId !== sourceThreadId || deletedThreadIds.has(threadId)) return false;
   const thread = core.threads.find(entry => entry.threadId === threadId);
   if (!thread) return false;
-  const mode = roleMode(thread);
-  if (core.mode !== mode) setMode(mode);
   if (core.selectedId !== threadId) selectThread(threadId);
   return core.selectedId === threadId;
 }
@@ -3431,7 +3438,8 @@ export async function coreRetryAnswer(message) {
   } finally { core.sessionBusy.delete(source.threadId); }
 }
 
-/** Hand a chat answer over to a hub conversation of its own. Core opens that conversation and
+/** Turn an answer into a requirement card. A hub does it in its own conversation. An older chat
+ *  cannot dispatch, so its answer goes to a hub conversation of its own: core opens that conversation and
  *  sends the handoff; when the conversation was opened but the send did not finish, its draft
  *  goes into that target's composer with core's own message, ready to send again. */
 export async function coreHandoffAnswer(message) {
@@ -3439,9 +3447,13 @@ export async function coreHandoffAnswer(message) {
   const source = beginMessageAction(message);
   if (!source) return null;
   try {
-    // Only an ordinary chat hands an answer over; the hub and project conversations have their own.
-    if (source.thread.role !== "chat") return null;
+    if (!["chat", "hub"].includes(source.thread.role)) return null;
     if (hasWorkspaceFolders()) await prepareHubWorkspace();
+    if (!coreCanDispatch.value) throw new Error(tr('选择工作区目录，或手动添加项目。'));
+    if (source.thread.role === "hub") {
+      await request("ui/thread/handoff", { threadId: source.threadId, itemId: source.itemId });
+      return { threadId: source.threadId, entered: true };
+    }
     const newThreadId = crypto.randomUUID();
     const result = await request("ui/thread/handoff", { threadId: source.threadId, itemId: source.itemId, newThreadId });
     const id = String(result?.threadId || newThreadId);

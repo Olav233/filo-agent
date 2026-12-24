@@ -254,6 +254,34 @@ integration("returning to the same file versions warns, distinct revisions still
   expect(events.filter(e=>e.method==="tool/completed" && e.params.tool==="write" && !e.params.isError)).toHaveLength(7);
 },10_000);
 
+integration("project rules reach the direct session, the lead and its workers, but not the hub",async()=>{
+  const files={"AGENTS.md":"Rule marker: MAPLE-41.","CLAUDE.md":"Unused marker: BIRCH-7."};
+  const system=body=>body.messages.filter(m=>m.role==="system").map(message).join("\n");
+  const {requests}=await dispatch([tool("run_worker",{kind:"readonly",task:"Read ok.txt."}),{content:"Done."}],
+    {files,worker:[{content:"Read."}]});
+  for (const role of ["lead","worker"]) {
+    expect(system(requests[role][0])).toContain("MAPLE-41");
+    expect(system(requests[role][0])).not.toContain("BIRCH-7");
+  }
+  expect(JSON.stringify(requests.hub)).not.toContain("MAPLE-41");
+  const direct=await dispatch([{content:"Done."}],{files,direct:true});
+  expect(system(direct.requests.lead[0])).toContain("MAPLE-41");
+},20_000);
+
+integration("a model command returns past a background process and explains its time limit",async()=>{
+  const {requests,events}=await dispatch([tool("bash",{command:"sleep 3 & echo started"}),
+    tool("bash",{command:"echo begun; sleep 20",timeout:0.3}),{content:"Done."}],
+    {direct:true,settings:{approvalMode:"full"}});
+  const [background,limited]=requests.lead.at(-1).messages.filter(m=>m.role==="tool").map(message);
+  expect(background).toStartWith("started\n");
+  expect(background).toContain("background process is still running");
+  expect(limited).toStartWith("begun\n");
+  expect(limited).toContain("timed out after 0.3 s");
+  expect(events.filter(e=>e.method==="tool/completed").map(e=>e.params.isError)).toEqual([false,true]);
+  const description=requests.lead[0].tools.find(t=>t.function.name==="bash").function.parameters.properties.timeout.description;
+  expect(description).toBe("Seconds, default 300");
+},10_000);
+
 for (const direct of [true,false]) integration("worker checklist checks reads and duplicate or missing keys for " +
   (direct?"a direct":"a managed")+" lead",async()=>{
   const report="Conclusion.\nFILO_COVERAGE "+JSON.stringify([["v13","retail","ok.txt"],

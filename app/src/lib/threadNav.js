@@ -2,7 +2,7 @@ import { tr } from "./i18n.js";
 // The questions of a conversation, for the navigation rail (components/ThreadNav.vue):
 // [{ key, question, answer }] where answer is the start of the reply, as plain text.
 import { splitAttachments } from "./attachments.js";
-import { splitPins, splitSkillBlock } from "../../src-tauri/desktop/pins.js";
+import { splitPins, splitSkillBlock } from "./pins.js";
 
 const textOf = m => (typeof m.content === "string" ? m.content : (m.content || []).filter(b => b?.type === "text").map(b => b.text).join("\n"));
 

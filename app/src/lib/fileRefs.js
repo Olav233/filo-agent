@@ -22,6 +22,12 @@ export function pathOf(text) {
   return t;
 }
 
+/** The line a reference names: `a.js:42`, `a.js:42:7` or `a.js#L42`. */
+export function lineOf(text) {
+  const found = /(?:#L(\d+)(?:-L?\d+)?|[^:/\\]:(\d+)(?::\d+)?)$/.exec(String(text || "").trim());
+  return Number(found?.[1] ?? found?.[2]) || null;
+}
+
 const join = (base, rel) => (base.replace(/\/+$/, "") + "/" + rel.replace(/^\.\//, "")).replace(/\/\.\//g, "/");
 function normalize(p) {
   p = p.replaceAll("\\", "/");

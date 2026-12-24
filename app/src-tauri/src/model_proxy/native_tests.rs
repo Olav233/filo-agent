@@ -543,3 +543,23 @@ async fn project_web_routes_are_private_and_only_for_official_flash() -> io::Res
     }
     Ok(())
 }
+
+#[test]
+fn opencode_gets_a_session_and_our_name_and_no_other_service_does() {
+    let go = Url::parse("https://opencode.ai/inference/go/openai/v1/chat/completions").unwrap();
+    let headers = opencode_headers(&go, Some(HeaderValue::from_static("conversation-1")));
+    assert_eq!(headers["x-opencode-session"], "conversation-1");
+    assert!(headers[USER_AGENT].to_str().unwrap().starts_with("filo/"));
+    // A connection test belongs to no conversation, and is refused without a session all the same.
+    let first = opencode_headers(&go, None)["x-opencode-session"].clone();
+    assert!(!first.is_empty());
+    assert_ne!(first, opencode_headers(&go, None)["x-opencode-session"]);
+    for other in [
+        "https://api.deepseek.com/chat/completions",
+        "https://opencode.ai.example.com/v1/chat/completions",
+        "http://opencode.ai/inference/go/openai/v1/chat/completions",
+    ] {
+        let session = Some(HeaderValue::from_static("conversation-1"));
+        assert!(opencode_headers(&Url::parse(other).unwrap(), session).is_empty());
+    }
+}

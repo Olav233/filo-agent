@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Core } from "../core.js";
-import { delegationRule, listedModels, modelNames, namedModel, offeredModels, pickedModel, planReminder, workerModels } from "../worker-models.js";
+import { delegationRule, modelNames, namedModel, offeredModels, pickedModel, planReminder, workerModels } from "../worker-models.js";
 
 const agent = process.env.FILO_TEST_AGENT;
 const entry = (id, name = id, provider = "a") => ({ provider, id, name });
@@ -38,21 +38,18 @@ test("the list names each model once and keeps the user's order", () => {
   expect(listed.map(entry => entry.name)).toEqual(["Falcon 3", "Flash", "Flash（2）", "plain"]);
   expect(listed[0]).toMatchObject({ thinking: "high", note: "涉及数据库 时优先" });
   expect(listed[0].tags.map(tag => tag.name)).toEqual(["后端", "难活"]);
-  // A tag from a newer version is dropped, a broken entry is refused.
-  expect(workerModels([{ ...list[1], tags: ["routine", "later"] }])[0].tags).toHaveLength(1);
+  // A tag the user added is its own name, after the built-in ones. A broken entry is refused.
+  const own = workerModels([{ ...list[1], tags: ["数据库", "routine", " 数据库 ", ""] }]);
+  expect(own[0].tags.map(tag => tag.name)).toEqual(["日常改动", "数据库"]);
+  expect(delegationRule(own)).toContain("- flash：日常改动（范围明确的小功能和小修改）；数据库");
   for (const broken of [{}, [{}], [list[0], list[0]], [{ ...list[0], tags: "hard" }]]) expect(() => workerModels(broken)).toThrow("Invalid worker models");
 
-  const preferences = { workers: listed, projects: new Map([["own", { workers: [listed[1]] }], ["none", { workers: [] }], ["lead", { workers: null }]]) };
-  expect(listedModels(preferences, "x")).toHaveLength(4);
-  expect(offeredModels(preferences, "x").map(entry => entry.name)).toEqual(["Falcon 3", "Flash", "Flash（2）"]); // plain says nothing about itself
-  expect(offeredModels(preferences, "own")).toEqual([listed[1]]);
-  expect(offeredModels(preferences, "none")).toEqual([]);
-  expect(offeredModels(preferences, "lead")).toHaveLength(3);
-  expect(offeredModels(undefined, "x")).toEqual([]);
+  expect(offeredModels({ workers: listed }).map(entry => entry.name)).toEqual(["Falcon 3", "Flash", "Flash（2）"]); // plain says nothing about itself
+  expect(offeredModels(undefined)).toEqual([]);
 });
 
 test("the lead is told one rule, and picks only from the list", () => {
-  const offered = offeredModels({ workers: workerModels(list, nameOf), projects: new Map() });
+  const offered = offeredModels({ workers: workerModels(list, nameOf) });
   // One rule or the other, never both: together they told the lead to keep what it had to hand out.
   expect(delegationRule([])).toStartWith("简单任务自己做。");
   expect(delegationRule([])).toContain("勿仅因文件多");
@@ -71,7 +68,7 @@ test("the lead is told one rule, and picks only from the list", () => {
 });
 
 test("a published plan is answered with the steps no worker has yet", () => {
-  const offered = offeredModels({ workers: workerModels(list, nameOf), projects: new Map() }), falcon = list[0].model;
+  const offered = offeredModels({ workers: workerModels(list, nameOf) }), falcon = list[0].model;
   const steps = [{ title: "接口", model: "Falcon 3" }, { title: "核对接口", model: "FLASH", status: "pending" }, { title: "验收", model: "other" }];
   const remind = (steps, handed = []) => planReminder(steps, offered, handed);
   expect(remind(steps)).toBe("第 1 步（Falcon 3）、第 2 步（Flash）该由用户指定的模型来做，请用 run_worker 派出，用户要求你自己做的除外。");
@@ -184,17 +181,16 @@ test.skipIf(!agent)("each piece of work runs on the model the lead picked or the
       .toMatchObject([{ model: model("coder-3"), named: true }, { model: model("coder-2") }]);
     expect(calls).toEqual([["coder-3", "high"], ["coder-2", "high"]]);
 
-    // The project's own list replaces the general one, and a failed model shows the one that took over.
+    // A failed model shows the one that took over. A list an older host sends for one project is ignored.
     failing = "coder-3";
-    await configure({ workers, projects: { p: { workers: [{ model: model("coder-3"), tags: ["frontend"] }] } }, fallback: model("spare") });
+    await configure({ workers: [{ model: model("coder-3"), tags: ["frontend"] }], projects: { p: { workers } }, fallback: model("spare") });
     expect(await ask("Build a login page", [{ model: "coder-3" }])).toMatchObject([{ status: "done", model: model("spare"), fallback: true }]);
     expect(prompts[0]).not.toContain("Coder Two");
     failing = null;
-    // The default follows the project's own list, then a model set for the role itself, then the list.
+    // The default follows a model set for the role itself, then the list.
     const other = async preferences => { await configure(preferences); return (await ask("Build a login page", [{ model: "other" }]))[0].model.id; };
-    const own = { p: { workers: [{ model: model("coder-3"), tags: ["frontend"] }] } };
-    expect(await other({ workers, worker: { model: model("worker") }, projects: own })).toBe("coder-3");
     expect(await other({ workers, worker: { model: model("worker") } })).toBe("worker");
+    expect(await other({ workers })).toBe("coder-2");
     expect(await other({ workers, projects: { p: { worker: model("spare") } } })).toBe("spare");
 
     // A project session the user talks to follows the same list.

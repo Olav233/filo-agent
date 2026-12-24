@@ -89,7 +89,7 @@ PLIST
 
 printf '%s\n' "[2/3] Starting Vite at $dev_url…"
 cd "$app_root"
-node_modules/.bin/vite --mode core-desktop --host 127.0.0.1 --port "$port" --strictPort &
+node_modules/.bin/vite --host 127.0.0.1 --port "$port" --strictPort &
 vite=$!
 data=
 cleanup() {

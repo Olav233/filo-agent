@@ -1,6 +1,6 @@
 import { tr } from "./i18n.js";
 // Code mode sends file attachments as `@path` lines at the end of the message,
-// where pi's tools can read them. Chat mode has no tools, so text files are
+// where the agent's tools can read them. Chat mode has no tools, so text files are
 // inlined as `<file path="...">` blocks. The UI turns both back into file tiles.
 export const textOf = m => typeof m?.content === "string" ? m.content : (m?.content || []).filter(b => b?.type === "text").map(b => b.text).join("\n");
 export const imagesOf = m => Array.isArray(m?.content) ? m.content.filter(b => b?.type === "image") : [];

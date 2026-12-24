@@ -98,8 +98,36 @@ struct CustomModel {
     max_tokens: u64,
     vision: bool,
     reasoning: bool,
+    /// The efforts the online list names for this model. Empty when it names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reasoning_levels: Vec<String>,
+    /// The online list names no way to turn thinking off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    reasoning_always: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     deployment: String,
+}
+
+/// What the online list says about the thinking of one saved model.
+#[derive(Deserialize)]
+pub(crate) struct ModelLevels {
+    id: String,
+    levels: Vec<String>,
+    always: bool,
+}
+
+const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// Each listed effort becomes the Filo level of the same name (`none` is "off"). As in pi, a null
+/// "off" says that the model always thinks.
+fn level_map(efforts: &[impl AsRef<str>], always: bool) -> Value {
+    let level = |effort: &str| if effort == "none" { "off" } else { effort }.to_owned();
+    efforts
+        .iter()
+        .map(|effort| (level(effort.as_ref()), json!(effort.as_ref())))
+        .chain(always.then(|| ("off".into(), Value::Null)))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 impl CustomModel {
@@ -112,9 +140,11 @@ impl CustomModel {
         json!({
             "id":self.id,"name":label,"contextWindow":self.context_window,"maxTokens":self.max_tokens,
             "input":if self.vision { json!(["text","image"]) } else { json!(["text"]) },
-            "cost":{}, "thinkingLevelMap":if self.reasoning {
-                json!({"low":"low","medium":"medium","high":"high"})
-            } else { json!({}) },
+            "cost":{}, "thinkingLevelMap":match (self.reasoning, &self.reasoning_levels[..]) {
+                (false, _) => json!({}),
+                (true, []) => level_map(&["low", "medium", "high"], self.reasoning_always),
+                (true, efforts) => level_map(efforts, self.reasoning_always),
+            },
         })
     }
 }
@@ -138,6 +168,8 @@ impl CustomCatalog {
                 max_tokens: roles.max_tokens,
                 vision: false,
                 reasoning: false,
+                reasoning_levels: Vec::new(),
+                reasoning_always: false,
                 deployment: String::new(),
             })
             .collect();
@@ -162,6 +194,12 @@ impl CustomCatalog {
             model.id = model.id.trim().to_owned();
             model.name = model.name.trim().to_owned();
             model.deployment = model.deployment.trim().to_owned();
+            // In order and without repeats. What this version does not know cannot be offered.
+            model.reasoning_levels = EFFORTS
+                .into_iter()
+                .filter(|effort| model.reasoning_levels.iter().any(|own| own == effort))
+                .map(str::to_owned)
+                .collect();
             if model.deployment.len() > 256 || model.deployment.chars().any(char::is_control) {
                 return Err("请输入有效的部署名称。".into());
             }
@@ -368,19 +406,53 @@ pub(crate) struct WorkerModel {
 }
 
 const MAX_WORKER_MODELS: usize = 8;
+const MAX_WORKER_TAGS: usize = 16;
 
-/// `workers` is the project's own list. Without one it follows the general list.
+/// The built-in tags by id and in their order, then the ones the user added, each its own name.
+fn worker_tags(chosen: &[String]) -> Result<Vec<String>, String> {
+    let mut own: Vec<String> = Vec::new();
+    let mut known = HashSet::new();
+    for tag in chosen {
+        let name = tag.split_whitespace().collect::<Vec<_>>().join(" ");
+        if let Some(tag) = WORKER_TAGS
+            .iter()
+            .find(|tag| tag.id == name || tag.name == name)
+        {
+            known.insert(tag.id.as_str());
+        } else if name.is_empty() || name.chars().count() > 20 || name.chars().any(char::is_control)
+        {
+            return Err("标签名称为 1 至 20 个字。".into());
+        } else if !own.contains(&name) {
+            own.push(name);
+        }
+    }
+    if known.len() + own.len() > MAX_WORKER_TAGS {
+        return Err(format!("每个模型最多 {MAX_WORKER_TAGS} 个标签。"));
+    }
+    let built_in = WORKER_TAGS
+        .iter()
+        .filter(|tag| known.contains(tag.id.as_str()));
+    Ok(built_in.map(|tag| tag.id.clone()).chain(own).collect())
+}
+/// The other coding agents on this computer. The core gives their models these provider ids.
+#[derive(Deserialize)]
+struct ExternalAgent {
+    id: String,
+}
+
+static EXTERNAL_AGENTS: LazyLock<Vec<ExternalAgent>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../core/external-agents.json")).expect("valid agents")
+});
+
 #[derive(Clone, Default, Serialize)]
 struct ProjectModels {
     lead: Option<SelectedModel>,
     worker: Option<SelectedModel>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    workers: Option<Vec<WorkerModel>>,
 }
 
 impl ProjectModels {
     fn is_empty(&self) -> bool {
-        self.lead.is_none() && self.worker.is_none() && self.workers.is_none()
+        self.lead.is_none() && self.worker.is_none()
     }
 }
 
@@ -457,54 +529,23 @@ impl ModelPreferences {
         }
     }
 
-    /// Replaces a whole list. Without one, a project goes back to the general list.
-    fn set_workers(
-        &mut self,
-        project: Option<&str>,
-        workers: Option<Vec<WorkerModel>>,
-    ) -> Result<(), String> {
-        let mut workers = workers;
-        if let Some(list) = &mut workers {
-            if list.len() > MAX_WORKER_MODELS {
-                return Err(format!("最多 {MAX_WORKER_MODELS} 个模型。"));
-            }
-            for (at, entry) in list.iter_mut().enumerate() {
-                entry.note = entry.note.split_whitespace().collect::<Vec<_>>().join(" ");
-                if entry.note.chars().count() > 200 {
-                    return Err("说明最多 200 个字。".into());
-                }
-                let chosen = std::mem::take(&mut entry.tags);
-                if chosen
-                    .iter()
-                    .any(|id| !WORKER_TAGS.iter().any(|tag| tag.id == *id))
-                {
-                    return Err(format!("第 {} 个模型的标签无效。", at + 1));
-                }
-                entry.tags = WORKER_TAGS
-                    .iter()
-                    .filter(|tag| chosen.contains(&tag.id))
-                    .map(|tag| tag.id.clone())
-                    .collect();
-            }
-            if (1..list.len()).any(|at| list[..at].iter().any(|used| used.model == list[at].model))
-            {
-                return Err("这个模型已在名单里。".into());
-            }
+    /// Replaces the whole list.
+    fn set_workers(&mut self, mut list: Vec<WorkerModel>) -> Result<(), String> {
+        if list.len() > MAX_WORKER_MODELS {
+            return Err(format!("最多 {MAX_WORKER_MODELS} 个模型。"));
         }
-        match project {
-            Some(id) => {
-                self.projects.entry(id.to_owned()).or_default().workers = workers;
-                self.projects.retain(|_, project| !project.is_empty());
+        for entry in &mut list {
+            entry.note = entry.note.split_whitespace().collect::<Vec<_>>().join(" ");
+            if entry.note.chars().count() > 200 {
+                return Err("说明最多 200 个字。".into());
             }
-            None => self.workers = workers.unwrap_or_default(),
+            entry.tags = worker_tags(&entry.tags)?;
         }
+        if (1..list.len()).any(|at| list[..at].iter().any(|used| used.model == list[at].model)) {
+            return Err("这个模型已在名单里。".into());
+        }
+        self.workers = list;
         Ok(())
-    }
-
-    fn listed(&self, project: Option<&str>) -> &[WorkerModel] {
-        project
-            .and_then(|id| self.projects.get(id)?.workers.as_deref())
-            .unwrap_or(&self.workers)
     }
 }
 
@@ -552,17 +593,10 @@ impl PlanProfile {
         self.models
             .iter()
             .map(|model| {
-                // Each listed effort becomes the Filo level of the same name (`none` is "off").
-                // A model that cannot turn reasoning off still shows "off": it then sends no
-                // effort and the plan applies the model's own default.
-                let levels: serde_json::Map<String, Value> = model
-                    .reasoning_levels
-                    .iter()
-                    .map(|effort| {
-                        let level = if effort == "none" { "off" } else { effort };
-                        (level.to_owned(), Value::String(effort.clone()))
-                    })
-                    .collect();
+                // The plan lists `none` where thinking can be turned off. No list says nothing.
+                let efforts = &model.reasoning_levels;
+                let always = !efforts.is_empty() && !efforts.iter().any(|effort| effort == "none");
+                let levels = level_map(efforts, always);
                 json!({
                     "id":model.id, "name":model.name, "contextWindow":model.context_window,
                     "maxTokens":chatgpt_auth::MAX_TOKENS.min(model.context_window.saturating_sub(1)),
@@ -675,19 +709,10 @@ impl Settings {
         {
             clear(&mut role.model);
         }
-        let offered = |entry: &WorkerModel| entry.model.provider != id;
-        prefs.workers.retain(offered);
+        prefs.workers.retain(|entry| entry.model.provider != id);
         prefs.projects.retain(|_, project| {
             clear(&mut project.lead);
             clear(&mut project.worker);
-            if let Some(workers) = &mut project.workers {
-                let own = !workers.is_empty();
-                workers.retain(offered);
-                // Nothing of its own is left, so it follows the general list again.
-                if own && workers.is_empty() {
-                    project.workers = None;
-                }
-            }
             !project.is_empty()
         });
         Some(profile)
@@ -1120,7 +1145,7 @@ fn public(active: &Active) -> Value {
         "chatGpt":{"available":chatgpt_auth::AVAILABLE,"activeId":active.settings.active_chatgpt,"accounts":accounts},
         "runtimeModels":runtime_models,
         "modelReady":model_ready,
-        "dispatchReady":model_ready && (valid || available_root),
+        "dispatchReady":valid || available_root,
         "approvalMode":active.settings.approval_mode,
         "workerLimit":active.settings.worker_limit,
         "requirementLimit":active.settings.requirement_limit,
@@ -1251,6 +1276,25 @@ impl PreviewSettings {
                 .iter()
                 .any(|project| project.archived))
         .then(|| active.runtime.clone())
+    }
+
+    /// The folders whose images a message may show by itself.
+    pub(crate) async fn preview_roots(&self) -> Vec<PathBuf> {
+        let active = self.active.lock().await;
+        let workspace = &active.settings.workspace;
+        workspace
+            .available_root()
+            .map(Path::to_path_buf)
+            .into_iter()
+            .chain(
+                active
+                    .settings
+                    .projects
+                    .iter()
+                    .filter(|project| workspace.visible(project))
+                    .map(|project| project.cwd.clone()),
+            )
+            .collect()
     }
 
     pub(crate) async fn view(&self) -> Value {
@@ -1563,20 +1607,24 @@ impl PreviewSettings {
 
     pub(crate) async fn save_worker_models(
         &self,
-        project_id: Option<&str>,
-        workers: Option<Vec<WorkerModel>>,
+        workers: Vec<WorkerModel>,
         core: Arc<CoreProcess>,
     ) -> Result<Value, String> {
         let mut active = self.active.lock().await;
-        let mut next = active.model_change(project_id, &RoleModel::default())?;
+        let mut next = active.settings.clone();
         // One already listed may be unavailable for now. It must not block editing the others.
-        let listed = next.model_preferences.listed(project_id);
-        for entry in workers.iter().flatten() {
-            if !listed.iter().any(|used| used.model == entry.model) {
+        let listed = &next.model_preferences.workers;
+        for entry in &workers {
+            // Another agent is not a provider here: the core finds it on this computer.
+            if !EXTERNAL_AGENTS
+                .iter()
+                .any(|agent| agent.id == entry.model.provider)
+                && !listed.iter().any(|used| used.model == entry.model)
+            {
                 entry.model.validate(&active.runtime)?;
             }
         }
-        next.model_preferences.set_workers(project_id, workers)?;
+        next.model_preferences.set_workers(workers)?;
         self.commit(&mut active, next, core).await
     }
 
@@ -1751,6 +1799,47 @@ impl PreviewSettings {
         core: Arc<CoreProcess>,
     ) -> Result<Value, String> {
         self.save_authorized_provider(draft, core, None).await
+    }
+
+    /// The revision stays: no address, key or choice of the user changes, so an open form can still
+    /// be saved.
+    pub(crate) async fn save_levels(
+        &self,
+        id: &str,
+        models: Vec<ModelLevels>,
+        core: Arc<CoreProcess>,
+    ) -> Result<Value, String> {
+        let mut active = self.active.lock().await;
+        let mut next = active.settings.clone();
+        let stale = "配置已改变，请刷新后重试。";
+        let provider = next
+            .providers
+            .iter_mut()
+            .find(|provider| provider.id == id)
+            .ok_or(stale)?;
+        let catalog = provider.catalog.as_mut().ok_or(stale)?;
+        for levels in models {
+            if let Some(model) = catalog
+                .models
+                .iter_mut()
+                .find(|model| model.id == levels.id)
+            {
+                model.reasoning_levels = levels.levels;
+                model.reasoning_always = levels.always;
+            }
+        }
+        catalog.validate()?;
+        // As with any save, a running turn stays on its route and the next one takes the new route.
+        let route = new_model_route();
+        provider.route = route.clone();
+        if let Some(input) = provider.input()? {
+            self.proxy.add(input).map_err(|error| error.to_string())?;
+        }
+        let result = self.commit(&mut active, next, core).await;
+        if result.is_err() {
+            self.proxy.remove(&route);
+        }
+        result
     }
 
     async fn save_authorized_provider(
@@ -2786,17 +2875,13 @@ mod tests {
     }
 
     #[test]
-    fn worker_models_keep_their_order_and_a_project_can_have_its_own() {
+    fn worker_models_keep_their_order() {
         let mut prefs = ModelPreferences::default();
         let list = vec![
             worker("plan", &["hard", "backend"], " 涉及数据库\n时优先 "),
             worker("api", &[], ""),
         ];
-        prefs.set_workers(None, Some(list)).unwrap();
-        prefs
-            .set_workers(Some("alpha"), Some(vec![worker("api", &["routine"], "")]))
-            .unwrap();
-        prefs.set_workers(Some("beta"), Some(vec![])).unwrap();
+        prefs.set_workers(list).unwrap();
         let saved = serde_json::to_value(&prefs).unwrap();
         assert_eq!(
             saved["workers"][0],
@@ -2805,27 +2890,28 @@ mod tests {
         );
         assert_eq!(saved["workers"][1]["model"]["provider"], "api");
 
-        // Read back as saved, an emptied list of a project included.
+        // Read back as saved.
         let mut prefs: ModelPreferences = serde_json::from_value(saved.clone()).unwrap();
         assert_eq!(serde_json::to_value(&prefs).unwrap(), saved);
-        assert_eq!(prefs.listed(Some("alpha")).len(), 1);
-        assert!(prefs.listed(Some("beta")).is_empty());
-        assert_eq!(prefs.listed(Some("gamma")).len(), 2);
 
         for broken in [
             vec![worker("api", &[], ""), worker("api", &["hard"], "")],
-            vec![worker("api", &["later"], "")],
+            vec![worker("api", &[" "], "")],
+            vec![worker("api", &[&"长".repeat(21)], "")],
             vec![worker("api", &[], &"长".repeat(201))],
             (0..=MAX_WORKER_MODELS)
                 .map(|n| worker(&n.to_string(), &[], ""))
                 .collect(),
         ] {
-            assert!(prefs.set_workers(None, Some(broken)).is_err());
+            assert!(prefs.set_workers(broken).is_err());
         }
         assert_eq!(prefs.workers.len(), 2);
-        prefs.set_workers(Some("alpha"), None).unwrap();
-        prefs.set_workers(Some("beta"), None).unwrap();
-        assert!(prefs.projects.is_empty());
+        // Added tags follow the built-in ones, which can also be written by name.
+        let tags = ["数据库", "hard", " 数据库 ", "后端", "UI  细节"].map(String::from);
+        assert_eq!(
+            worker_tags(&tags).unwrap(),
+            ["backend", "hard", "数据库", "UI 细节"]
+        );
     }
 
     #[test]
@@ -2865,7 +2951,27 @@ mod tests {
         let record = &catalog.models[1];
         assert_eq!(record.for_agent()["name"], "Lead display");
         assert_eq!(record.for_agent()["input"], json!(["text", "image"]));
-        assert_eq!(record.for_agent()["thinkingLevelMap"]["high"], "high");
+        assert_eq!(
+            record.for_agent()["thinkingLevelMap"],
+            json!({"low":"low","medium":"medium","high":"high"})
+        );
+        // The levels of the online list replace the usual three.
+        catalog.models[1].reasoning_levels = ["max", "none", "low", "low", "turbo"]
+            .map(str::to_owned)
+            .into();
+        catalog.validate().unwrap();
+        assert_eq!(
+            catalog.models[1].for_agent()["thinkingLevelMap"],
+            json!({"off":"none","low":"low","max":"max"})
+        );
+        catalog.models[1].reasoning_levels = vec!["low".into()];
+        catalog.models[1].reasoning_always = true;
+        assert_eq!(
+            catalog.models[1].for_agent()["thinkingLevelMap"],
+            json!({"off":null,"low":"low"})
+        );
+        catalog.models[1].reasoning = false;
+        assert_eq!(catalog.models[1].for_agent()["thinkingLevelMap"], json!({}));
     }
 
     #[test]
@@ -3084,7 +3190,7 @@ mod tests {
         let catalog = profile.model_catalog();
         assert_eq!(
             catalog[0]["thinkingLevelMap"],
-            json!({"low":"low","high":"high","max":"max"})
+            json!({"off":null,"low":"low","high":"high","max":"max"})
         );
         assert_eq!(
             catalog[1]["thinkingLevelMap"],

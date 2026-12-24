@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appsFor, candidates, fileKind, pathOf, resolveRefs } from "../src/lib/fileRefs.js";
+import { appsFor, candidates, fileKind, lineOf, pathOf, resolveRefs } from "../src/lib/fileRefs.js";
 import { renderMarkdown } from "../src/lib/markdown.js";
 
 test("paths in model text are recognised, code and prose are not", () => {
@@ -51,4 +51,13 @@ test("打开方式 lists installed apps that fit the file", () => {
   expect(appsFor(fileKind("a.png", false), installed).map(a => a.name)).toEqual(["Google Chrome", "Preview"]);
   expect(appsFor(fileKind("src", true), installed).map(a => a.name)).toEqual(["Visual Studio Code"]);
   expect(fileKind("x.zip", false)).toBe("binary");
+});
+
+test("a reference keeps the line it names, and a local picture is marked for the host to check", async () => {
+  for (const [text, line] of [["src/api.js:42", 42], ["src/api.js:42:7", 42], ["a.js#L12-L20", 12], ["src/api.js", null], ["C:\\Project\\a.md:3", 3], ["C:/x", null]]) expect(lineOf(text)).toBe(line);
+  const { renderMarkdown } = await import("../src/lib/markdown.js");
+  expect(renderMarkdown("`src/api.js:42`")).toContain('data-file="src/api.js" data-line="42"');
+  expect(renderMarkdown("![流程](images/a%20b.png)")).toContain('data-file="images/a b.png" data-image>流程<');
+  expect(renderMarkdown("![x](https://x.dev/a.png)")).not.toContain("<img");
+  expect(renderMarkdown('![x](a"onerror=1.png)')).not.toContain("<img");
 });

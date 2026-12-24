@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { desktopStream } from "./desktop-stream.js";
 import { Core } from "./core.js";
+import { ALL_AGENTS } from "./external-agents.js";
 import { RpcError, RpcPeer } from "./rpc.js";
 
 const [binary, dataDir, sessionsDir, browserBinary] = process.argv.slice(2);
@@ -33,6 +34,7 @@ const core = new Core({
   binary, dataDir, sessionsDir,
   browser: browserBinary && { binary: browserBinary },
   computer,
+  agents: ALL_AGENTS,
   emit: desktop.emit,
 });
 

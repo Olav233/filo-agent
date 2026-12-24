@@ -33,7 +33,9 @@ use http_body_util::{BodyExt, Full, Limited, StreamBody, combinators::UnsyncBoxB
 use hyper::{
     Method, Request, Response, StatusCode,
     body::{Bytes, Frame, Incoming},
-    header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue, RETRY_AFTER},
+    header::{
+        ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, RETRY_AFTER, USER_AGENT,
+    },
     server::conn::http1,
     service::service_fn,
 };
@@ -576,6 +578,7 @@ impl ModelProxy {
                     "application/json"
                 },
             )?
+            .headers(opencode_headers(&route.target, None))
             .timeout(Duration::from_secs(20));
         let (request, access) = route.authorize(&self.state.client, request).await?;
         let mut reply = request.send().await.map_err(|error| {
@@ -686,6 +689,26 @@ fn copilot_endpoint(target: &Url) -> bool {
                     | "api.enterprise.githubcopilot.com"
             )
         )
+}
+
+/// OpenCode refuses a request without a session, and asks each client to name itself. A session is
+/// one conversation; a request outside any, such as a connection test, gets one of its own.
+fn opencode_headers(target: &Url, session: Option<HeaderValue>) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    if target.scheme() == "https"
+        && target.port().is_none()
+        && target.host_str() == Some("opencode.ai")
+    {
+        let session = session.unwrap_or_else(|| {
+            HeaderValue::from_str(&uuid::Uuid::new_v4().to_string()).expect("a UUID is ASCII")
+        });
+        headers.insert("x-opencode-session", session);
+        headers.insert(
+            USER_AGENT,
+            HeaderValue::from_static(concat!("filo/", env!("CARGO_PKG_VERSION"))),
+        );
+    }
+    headers
 }
 
 fn copilot_request(
@@ -871,6 +894,7 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
         .headers()
         .get("x-filo-turn")
         .is_some_and(|h| h == "1");
+    let session = request.headers().get("x-filo-session").cloned();
     let authenticated = request
         .headers()
         .get(AUTHORIZATION)
@@ -932,7 +956,7 @@ async fn route(state: Arc<State>, request: Request<Incoming>) -> Response<Body> 
     };
     let request_body = body.clone();
     let mut upstream = match route.upstream_request(&state.client, body, "text/event-stream") {
-        Ok(request) => request,
+        Ok(request) => request.headers(opencode_headers(&route.target, session)),
         Err(reason) => return failure(StatusCode::BAD_REQUEST, reason),
     };
     if let Some(access) = &plan_access {
@@ -1511,7 +1535,7 @@ mod tests {
         };
         until("ui/core/status");
         let call = |method: &str, params| bridge.request(method.into(), params).unwrap();
-        let initial = call("ui/model/list", json!({}));
+        let initial = call("ui/model/list", json!({"wait":false}));
         assert_eq!(initial[0]["id"], "scripted");
         assert!(!initial.to_string().contains("fixture-key"));
         call(

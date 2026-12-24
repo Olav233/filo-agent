@@ -30,7 +30,7 @@ for (const [key, options] of Object.entries(choices)) {
   if (options.some(([value]) => value === saved?.[key])) preferences[key] = saved[key];
 }
 
-if (import.meta.env?.MODE === "core-desktop" && isTauri() && getCurrentWindow().label === "preview") {
+if (isTauri() && getCurrentWindow().label === "preview") {
   watch([() => preferences.language, () => preferences.notify], ([language, notify]) => {
     invoke("preview_set_language", { language, notifications:notify === "on" })
       .catch(error => console.warn("Could not sync native preferences", error));

@@ -96,6 +96,9 @@ pub struct CompletionsRequest {
     pub temperature: Option<f32>,
     pub provider: String,
     pub cache_key: Option<String>,
+    /// The conversation this request belongs to. Only the desktop proxy sees it, and passes it on to
+    /// services that route by conversation. It never becomes part of the request body.
+    pub session: Option<String>,
     pub reasoning: Option<Reasoning>,
 }
 
@@ -111,6 +114,7 @@ impl CompletionsRequest {
             temperature: None,
             provider: String::new(),
             cache_key: None,
+            session: None,
             reasoning: None,
         }
     }
@@ -354,11 +358,18 @@ impl CompletionsClient {
         };
         let mut headers = endpoint.headers.clone();
         headers.remove("x-filo-turn");
-        if turn
-            && endpoint.url.host_str() == Some("127.0.0.1")
+        headers.remove("x-filo-session");
+        if endpoint.url.host_str() == Some("127.0.0.1")
             && endpoint.url.path().starts_with("/providers/")
         {
-            headers.insert("x-filo-turn", HeaderValue::from_static("1"));
+            if turn {
+                headers.insert("x-filo-turn", HeaderValue::from_static("1"));
+            }
+            if let Some(session) = request.session.as_deref().filter(|id| !id.is_empty())
+                && let Ok(session) = HeaderValue::from_str(session)
+            {
+                headers.insert("x-filo-session", session);
+            }
         }
         let response = self
             .client
@@ -376,7 +387,7 @@ impl CompletionsClient {
                 .get(RETRY_AFTER)
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| retry_after(value, SystemTime::now()));
-            // Error text can contain user data and is never returned to the caller.
+            // Error text can contain user data and is never returned to the caller, only its code.
             let mut stream = response.bytes_stream();
             let mut bytes = Vec::new();
             while let Some(Ok(chunk)) = stream.next().await {
@@ -385,18 +396,17 @@ impl CompletionsClient {
                 }
                 bytes.extend_from_slice(&chunk);
             }
-            let error = serde_json::from_slice::<Value>(&bytes)
-                .ok()
-                .and_then(|value| {
-                    ModelError::from_provider(
-                        value.get("error").unwrap_or(&value),
-                        Some(status.as_u16()),
-                    )
-                });
-            return Err(error.unwrap_or(ModelError::Http {
-                status: status.as_u16(),
-                retry_after_seconds,
-            }));
+            let payload = serde_json::from_slice::<Value>(&bytes).unwrap_or_default();
+            let payload = payload.get("error").unwrap_or(&payload);
+            return Err(
+                ModelError::from_provider(payload, Some(status.as_u16())).unwrap_or_else(|| {
+                    ModelError::Http {
+                        status: status.as_u16(),
+                        retry_after_seconds,
+                        code: ModelError::code(payload),
+                    }
+                }),
+            );
         }
         if let Some(content_type) = response.headers().get(CONTENT_TYPE)
             && content_type.to_str().is_ok_and(|value| {

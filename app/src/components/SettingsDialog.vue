@@ -3,34 +3,31 @@ import { windows } from "../lib/platform.js";
 import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { preferences, choices } from "../lib/preferences.js";
-import { state, toast, isChat, isHub } from "../lib/store.js";
 import { browser, setBrowserEnabled } from "../lib/browserSettings.js";
 import CompressionSetting from "./CompressionSetting.vue";
 import TokenActivity from "./TokenActivity.vue";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { hubIndex, requestComputerUseScreen, openWindowMonitor, requestComputerUseAccessibility, saveComputerUse } from "../lib/pi.js";
+import { requestComputerUseScreen, openWindowMonitor, requestComputerUseAccessibility, saveComputerUse } from "../lib/computerUse.js";
 import Icon from "./Icon.vue";
 import { vSegment } from "../lib/segment.js";
 import ModelVisibility from "./ModelVisibility.vue";
 import ModelProviders from "./ModelProviders.vue";
 import WorkspaceSettings from "./WorkspaceSettings.vue";
 import AgentModelSettings from "./AgentModelSettings.vue";
+import ExternalAgents from "./ExternalAgents.vue";
 import WorkerModels from "./WorkerModels.vue";
 import LinkedSkills from "./LinkedSkills.vue";
 import BrowserSettings from "./BrowserSettings.vue";
 import McpServers from "./McpServers.vue";
 import { coreCommands } from "../lib/coreCapabilities.js";
-import { core, coreActiveThread, coreDesktop, coreLoadComputerUse, coreLoadSettings, coreSavePreferences, coreToast } from "../lib/coreDesktop.js";
+import {
+  core, coreActiveThread, coreLoadComputerUse, coreLoadSettings, coreSavePreferences, coreToast,
+} from "../lib/coreDesktop.js";
 
 // Settings fill the window in place of the workspace: a dialog would cover the title bar
 // and stop the window from being dragged. The top strips stay drag regions.
 const props = defineProps({ initialSection: { type: String, default: "appearance" } });
 const emit = defineEmits(["close"]);
-// Commands by mode. 对话 (and 中控) start pi without skills or prompt templates, so only extension
-// commands work there. In a 动手 project session the running pi lists exactly what it loaded;
-// elsewhere the 动手 list adds the user-level skills from the hub index to the extension commands.
-const skillsElsewhere = computed(() => isChat.value || isHub.value);
-const actSkills = ref([]);
 const sections = computed(() => [
   { id: "appearance", name: tr('外观'), icon: "appearance", group: "general", rows: [
     { id: "language", title: tr('界面语言'), keywords: tr('语言 中文 英文 英语 language English') },
@@ -47,31 +44,34 @@ const sections = computed(() => [
   { id: "usage", name: tr('使用统计'), icon: "usage", group: "general", rows: [
     { id: "tokenActivity", keywords: 'Token ' + tr('activity 统计 用量 热力图 活动 日历 峰值 连续') },
   ] },
-  { id: "models", name: tr('模型与供应商'), icon: "model", group: "models", rows: [
-    { id: "providers", title: tr('供应商'), keywords: tr('pi 内置 第三方 账号 登录 认证 OAuth 浏览器 设备码 密钥 环境变量 API Key 自定义模型 服务商 模型列表 Base URL 接口 OpenAI Codex Anthropic Copilot DeepSeek Qwen') },
+  { id: "models", name: tr('模型供应商'), icon: "model", group: "connect", rows: [
+    { id: "providers", title: tr('供应商'), keywords: tr('内置 第三方 账号 登录 认证 OAuth 浏览器 设备码 密钥 环境变量 API Key 自定义模型 服务商 模型列表 Base URL 接口 OpenAI Codex Anthropic Copilot DeepSeek Qwen') },
     { id: "visibility", title: tr('模型菜单'), keywords: tr('模型显示 选择器 菜单 展示 隐藏 筛选 供应商 可用模型') },
-    { id: "agentModels", title: tr('各角色的默认模型'), keywords: tr('中控 项目主控 执行 agent 子代理 子 agent 后台 模型 思考 推理 等级') },
-    ...(coreDesktop ? [{ id: "workerModels", title: tr('执行 Agent 可用模型'), help: tr('符合标签或说明的工作由项目主控派给对应模型，其他派出的工作用排在第一的模型。'), keywords: tr('标签 前端 后端 测试 写作 调研 难活 日常 分工 子代理 模型') }] : []),
-    // The new desktop leaves compaction to the engine and the context card's button (2026-12-19).
-    ...(coreDesktop ? [] : [{ id: "limit", title: tr('桌面提前压缩'), help: tr('达到所选窗口占比后，在本轮结束时尝试压缩。选「自动」时由 pi 决定时机。'), keywords: tr('自动压缩 阈值 比例 缓冲 token') }]),
   ] },
-  { id: "hub", name: tr('中控与派发'), icon: "hub", group: "act", rows: [
-    { id: "hubDispatch", title: tr('派发需求'), help: tr('自动派发时，中控有把握、附件也对得上的需求直接交给项目，追问直接交给原需求；把握不足或要新建项目时仍会先让你确认。'), keywords: tr('中控 派发 确认 自动 需求卡 追问 新需求 旧需求') },
-    { id: "approval", title: tr('批准模式'), help: coreDesktop ? (core.settings.approvalMode === 'full' ? tr('直接执行命令和修改文件，包括项目外的文件') : tr('用于动手会话、项目主控和修改型执行 Agent。切换后从下一次工具调用起生效。')) : preferences.approval === 'full' ? tr('沿用 pi 默认行为，Filo 不再弹工具批准卡，包括项目外文件操作') : tr('用于动手模式。pi 本身不会在执行前询问。选择「只读规划」「每步批准」或「自动改文件」后，桌面端会在相应操作前暂停，等你批准。'), keywords: tr('权限 批准 确认 只读 计划 plan 安全 命令 自动') },
-    { id: "workerLimit", title: tr('单次任务的子 agent 并发上限'), help: tr('新需求使用此默认值，可在开始前单独调整。'), keywords: tr('子代理 并行 同时 数量 排队') },
+  { id: "agents", name: tr('编码 agent'), icon: "terminal", group: "connect", rows: [
+    { id: "externalAgents", help: tr('派给它们的活使用你在各家的账号和额度。'), keywords: 'Codex Claude Code OpenCode pi omp Qwen Kimi MiniMax ' + tr('外部 执行 agent 安装 登录 检测') },
+  ] },
+  // Who does the work with which model, in the order a requirement passes them, then the rules.
+  { id: "hub", name: tr('分工与派发'), icon: "hub", group: "act", rows: [
+    { id: "hubModel", role: "hub", part: tr('模型'), title: tr('中控'), help: tr('接收你的需求，交给合适的项目'), keywords: tr('默认模型 思考 推理 等级') },
+    { id: "leadModel", role: "lead", part: tr('模型'), title: tr('项目主控'), help: tr('处理项目里的对话，把需求拆开派给执行 agent'), keywords: tr('默认模型 思考 推理 等级') },
+    { id: "workerModels", part: tr('模型'), title: tr('执行 agent'), help: tr('完成派来的工作，每项按标签或说明选模型'), keywords: tr('标签 前端 后端 测试 写作 调研 难活 日常 分工 子代理 模型') },
+    { id: "fallbackModel", role: "fallback", part: tr('模型'), title: tr('兜底模型'), help: tr('以上模型不可用时使用'), keywords: tr('默认模型 思考 推理 等级') },
+    { id: "hubDispatch", part: tr('规则'), title: tr('派发需求'), help: tr('自动派发时，没把握或要新建项目的需求仍会先问你。'), keywords: tr('中控 派发 确认 自动 需求卡 追问 新需求 旧需求') },
+    { id: "workerLimit", part: tr('规则'), title: tr('每个需求同时运行的执行 agent'), help: tr('需求开始前可以单独调整。'), keywords: tr('子代理 并行 同时 数量 排队') },
+    { id: "approval", part: tr('规则'), title: tr('批准模式'), help: (core.settings.approvalMode === 'full' ? tr('直接执行命令和修改文件，包括项目外的文件') : tr('用于动手会话、项目主控和修改型执行 Agent。切换后从下一次工具调用起生效。')), keywords: tr('权限 批准 确认 只读 计划 plan 安全 命令 自动') },
   ] },
   { id: "workspace", name: tr('工作区与项目'), icon: "folder", group: "act", rows: [
     { id: "workspace", keywords: tr('workspace 与项目 工作区目录 项目列表 说明 别名 参与分派 排除 添加 注册 清理 项目主控 执行 agent') },
   ] },
   { id: "abilities", name: tr('浏览器与电脑操作'), icon: "globe", group: "abilities", rows: [
     { id: "browser", title: tr('浏览器操控'), help: tr('动手会话、项目主控和执行 agent 可以操作一个独立的浏览器，用来打开和检查网页。它不读取你日常浏览器的数据。网页内容和截图会发送给所选模型。'), keywords: tr('浏览器 网页 验证 登录 下载 Chrome Edge Brave Chromium browser CDP') },
-    { id: "computerUse", title: "Computer Use", help: tr('动手模式的会话和项目主控可以在后台查看并操作你指定的应用。窗口内容和截图会发送给所选模型。'), keywords: tr('电脑操作 Computer Use Cua Driver 截图 鼠标 键盘 桌面 辅助功能 屏幕录制 权限 窗口预览') },
+    { id: "computerUse", title: "Computer Use", help: tr('项目会话和项目主控可以在后台查看并操作你指定的应用。窗口内容和截图会发送给所选模型。'), keywords: tr('电脑操作 Computer Use Cua Driver 截图 鼠标 键盘 桌面 辅助功能 屏幕录制 权限 窗口预览') },
   ] },
   { id: "commands", name: tr('命令与技能'), icon: "tool", group: "abilities", rows: [
     { id: "linkedSkills", title: tr('引入其他工具的技能'), help: tr('项目会话、项目主控和执行 agent 会加载所选工具的技能，重名的只引入一次。每个技能的说明都会写进系统提示词，引入越多，占用的上下文越多。对之后启动的会话生效。'), keywords: tr('Codex Claude Code 技能 skill 导入 引入 软链接 来源 去重 上下文') },
-    ...(coreDesktop ? [{ id: "mcp", title: tr('MCP 服务器'), keywords: "MCP OAuth stdio HTTP " + tr('连接 授权 工具') }] : []),
-    { id: "chatCommands", title: tr('对话模式可用技能'), keywords: tr('技能 skill 扩展 插件 提示模板 斜杠 命令') },
-    { id: "actCommands", title: tr('动手模式可用技能'), keywords: tr('技能 skill 扩展 插件 提示模板 斜杠 命令') },
+    ...[{ id: "mcp", title: tr('MCP 服务器'), keywords: "MCP OAuth stdio HTTP " + tr('连接 授权 工具') }],
+    { id: "actCommands", title: tr('可用技能'), keywords: tr('技能 skill 扩展 插件 提示模板 斜杠 命令') },
   ] },
 ]);
 const savingComputerUse = ref(false);
@@ -95,8 +95,8 @@ async function savePreference(id, save) {
   finally { preferenceSaving.value = ""; }
 }
 const missingPermissions = ref([]);
-const computerUse = computed(() => coreDesktop ? core.settings : state);
-const notify = (text, kind = "info") => coreDesktop ? coreToast(text, kind) : toast(text, kind);
+const computerUse = computed(() => core.settings);
+const notify = (text, kind = "info") => coreToast(text, kind);
 // Both grants, each with its state. Shown once a check ran or while it is on.
 // macOS asks for two grants; Windows has none to show, so its card holds only the window preview.
 const permissionRows = computed(() => windows ? [] : [
@@ -120,7 +120,7 @@ async function changeComputerUse(enabled) {
 }
 // Rows whose switch sits at the right of the title; their details span the row below it.
 const SWITCH_IDS = { browser: "browser-switch", computerUse: "computer-use-switch" };
-if (coreDesktop) watch([() => browser.settings?.enabled, () => computerUse.value.computerUseEnabled], (next, old) => {
+watch([() => browser.settings?.enabled, () => computerUse.value.computerUseEnabled], (next, old) => {
   const thread = coreActiveThread.value;
   if (thread?.role === "act" && !thread.local && next.some((on, i) => on && old[i] === false)) {
     notify(tr("新启用的电脑或浏览器操作可在新项目会话中使用。"));
@@ -140,18 +140,14 @@ const main = ref(null);
 const searchInput = ref(null);
 // Section ids from before the regroup, still used by callers (the context panel opens "context").
 const MOVED = { "model-visibility": "models", context: "models", computer: "abilities" };
-const groupNames = computed(() => ({ general: tr('通用'), models: tr('模型'), act: tr('动手'), abilities: tr('能力') }));
+const groupNames = computed(() => ({ general: tr('通用'), connect: tr('接入'), act: tr('动手'), abilities: tr('能力') }));
 const section = ref(MOVED[props.initialSection] || props.initialSection);
 const search = ref("");
 const term = computed(() => search.value.trim().toLowerCase());
 const matches = text => text.toLowerCase().includes(term.value);
 const commandLabel = c => "/" + c.name;
 const commandTypes = computed(() => ({ extension: tr('扩展'), prompt: tr('提示模板'), skill: tr('技能') }));
-const extensionCommands = computed(() => state.commands.filter(c => c.source === "extension"));
-const modeCommands = computed(() => coreDesktop ? { chatCommands: [], actCommands: coreCommands.value } : ({
-  chatCommands: extensionCommands.value,
-  actCommands: skillsElsewhere.value ? [...extensionCommands.value, ...actSkills.value] : state.commands,
-}));
+const modeCommands = computed(() => ({ actCommands: coreCommands.value }));
 /** A command row's list, narrowed by the search unless the search matches the row itself. */
 function visibleCommands(id) {
   const group = sections.value.find(s => s.id === "commands");
@@ -163,7 +159,7 @@ function visibleCommands(id) {
 const shown = computed(() => {
   if (!term.value) return sections.value.filter(s => s.id === section.value);
   return sections.value.map(s => ({ ...s, rows: s.rows.filter(r =>
-    matches([groupNames.value[s.group], s.name, r.title, r.keywords, r.help, ...(choices[r.id] || []).map(([, label]) => tr(label))].join(" ")) ||
+    matches([groupNames.value[s.group], s.name, r.part, r.title, r.keywords, r.help, ...(choices[r.id] || []).map(([, label]) => tr(label))].join(" ")) ||
     (r.id in modeCommands.value && visibleCommands(r.id).length > 0)) })).filter(s => s.rows.length);
 });
 
@@ -174,10 +170,7 @@ function onUnfocusedKey(e) {
 onBeforeUnmount(() => document.removeEventListener("keydown", onUnfocusedKey));
 onMounted(() => {
   document.addEventListener("keydown", onUnfocusedKey);
-  if (coreDesktop) coreLoadComputerUse();
-  if (!coreDesktop && skillsElsewhere.value) hubIndex()
-    .then(index => { actSkills.value = (index?.user?.skills || []).map(k => ({ name: "skill:" + k.name, description: k.description, source: "skill" })); })
-    .catch(() => {});
+  coreLoadComputerUse();
   if (props.initialSection === "model-visibility") main.value.querySelector("#visibility-heading")?.focus();
   else searchInput.value?.focus();
   // The context panel's link lands on the compression row, now at the end of 模型.
@@ -195,6 +188,13 @@ function selectSection(id) {
   search.value = "";
   section.value = id;
   nextTick(() => main.value?.scrollTo(0, 0));
+}
+async function openWorkerModels() {
+  selectSection("hub");
+  await nextTick();
+  const row = document.getElementById("setting-workerModels")?.closest(".row");
+  row?.scrollIntoView({ block: "center" });
+  row?.querySelector(".picker button")?.focus({ preventScroll: true });
 }
 async function copyCommand(c) {
   try { await navigator.clipboard.writeText(commandLabel(c)); notify(tr('命令已复制')); }
@@ -215,23 +215,25 @@ async function copyCommand(c) {
           </button>
         </template>
       </nav>
-      <div class="pane">
+      <div class="pane surface">
       <div v-if="!windows" class="drag" data-tauri-drag-region></div>
       <div ref="main" class="settings-content"><div class="inner">
-        <div v-if="coreDesktop && core.settingsLoading && !core.settingsLoaded" class="settings-load" role="status">{{ tr('正在读取…') }}</div>
-        <div v-if="coreDesktop && core.settingsError" class="settings-load error" role="alert"><span>{{ core.settingsError }}</span><button class="btn" type="button" @click="coreLoadSettings">{{ tr('重试') }}</button></div>
+        <div v-if="core.settingsLoading && !core.settingsLoaded" class="settings-load" role="status">{{ tr('正在读取…') }}</div>
+        <div v-if="core.settingsError" class="settings-load error" role="alert"><span>{{ core.settingsError }}</span><button class="btn" type="button" @click="coreLoadSettings">{{ tr('重试') }}</button></div>
         <div v-if="term" class="results-title" role="status">{{ shown.length ? tr('搜索结果') : tr('没有匹配的设置或命令') }}</div>
         <section v-for="s in shown" :key="s.id">
           <div class="section-heading">
             <h3>{{ s.name }}</h3>
           </div>
-          <div v-for="r in s.rows" :key="r.id" class="row" :class="{ stacked: ['tokenActivity','chatCommands','actCommands','linkedSkills','mcp','providers','visibility','workspace','agentModels','workerModels'].includes(r.id), toggled: r.id in SWITCH_IDS, group: ['providers','visibility'].includes(r.id) }">
-            <div v-if="r.title && !['providers','visibility'].includes(r.id)" class="row-text">
-              <h4 :id="'setting-' + r.id"><label v-if="r.id in SWITCH_IDS" :for="SWITCH_IDS[r.id]">{{ r.title }}</label><template v-else>{{ r.title }}</template></h4>
+          <template v-for="(r, i) in s.rows" :key="r.id">
+          <h4 v-if="r.part && r.part !== s.rows[i - 1]?.part" class="part">{{ r.part }}</h4>
+          <div class="row" :class="{ picks: r.role, stacked: ['tokenActivity','actCommands','linkedSkills','mcp','providers','visibility','workspace','workerModels','externalAgents'].includes(r.id), toggled: r.id in SWITCH_IDS, group: ['providers','visibility'].includes(r.id) }">
+            <div v-if="(r.title || r.help) && !['providers','visibility','workerModels'].includes(r.id)" class="row-text">
+              <component :is="r.part ? 'h5' : 'h4'" v-if="r.title" :id="'setting-' + r.id"><label v-if="r.id in SWITCH_IDS" :for="SWITCH_IDS[r.id]">{{ r.title }}</label><template v-else>{{ r.title }}</template></component>
               <p v-if="r.help">{{ r.help }}</p>
               <p v-else-if="r.id === 'sendKey'">{{ preferences.sendKey === 'command' ? tr('Enter 换行，⌘ Enter 发送。') : tr('Shift Enter 换行。') }}</p>
             </div>
-            <template v-if="coreDesktop && ['approval','workerLimit','hubDispatch'].includes(r.id)">
+            <template v-if="['approval','workerLimit','hubDispatch'].includes(r.id)">
               <div v-segment class="options" role="group" :aria-labelledby="'setting-' + r.id" :aria-busy="preferenceSaving === r.id">
                 <label v-for="[value, label] in choices[r.id]" :key="value"><input type="radio" :name="r.id" :value="value" :checked="core.settings[CORE_PREFERENCE_FIELD[r.id]] === value" :disabled="!!preferenceSaving" @change="saveCorePreference(r.id, value, $event)"/><span>{{ tr(label) }}</span></label>
               </div>
@@ -283,8 +285,9 @@ async function copyCommand(c) {
             <ModelVisibility v-else-if="r.id === 'visibility'"/>
             <template v-else-if="r.id === 'providers'"><ModelProviders/></template>
             <WorkspaceSettings v-else-if="r.id === 'workspace'"/>
-            <AgentModelSettings v-else-if="r.id === 'agentModels'"/>
-            <WorkerModels v-else-if="r.id === 'workerModels'"/>
+            <AgentModelSettings v-else-if="r.role" :role="r.role"/>
+            <WorkerModels v-else-if="r.id === 'workerModels'"><h5 :id="'setting-' + r.id">{{ r.title }}</h5><p>{{ r.help }}</p></WorkerModels>
+            <ExternalAgents v-else-if="r.id === 'externalAgents'" @pick="openWorkerModels"/>
             <LinkedSkills v-else-if="r.id === 'linkedSkills'"/>
             <McpServers v-else-if="r.id === 'mcp'"/>
             <CompressionSetting v-else-if="r.id === 'limit'"/>
@@ -297,6 +300,7 @@ async function copyCommand(c) {
               </div>
             </div>
           </div>
+          </template>
         </section>
       </div></div>
       </div>
@@ -336,9 +340,9 @@ async function copyCommand(c) {
 .cu-foot { display:flex; align-items:center; gap:12px; padding:10px 12px; border-top:1px solid var(--line); background:var(--bg-elev); font-size:12px; line-height:1.5; color:var(--fg-2); }
 .cu-foot span { flex:1; min-width:0; }
 @media (prefers-reduced-motion: reduce) { .spin { animation:none; } }
-.settings-page { position:absolute; inset:0; z-index:40; display:grid; grid-template-columns:max(var(--sidebar-width, 220px), 210px) minmax(0,1fr); color:var(--fg); background:var(--bg); }
+.settings-page { position:absolute; inset:0; z-index:40; display:grid; grid-template-columns:max(var(--sidebar-width, 220px), 210px) minmax(0,1fr); color:var(--fg); background:var(--bg-side); }
 .drag { flex:none; height:46px; }
-nav { display:flex; flex-direction:column; min-height:0; overflow-y:auto; padding:0 10px 14px; background:var(--bg-side); border-right:1px solid var(--line); }
+nav { display:flex; flex-direction:column; min-height:0; overflow-y:auto; padding:0 10px 14px; }
 .back { display:flex; align-items:center; gap:8px; width:100%; margin-bottom:10px; padding:7px 10px; border-radius:8px; font-size:13px; color:var(--fg-2); text-align:left; }
 .back:hover { background:var(--bg-hover); color:var(--fg); }
 .back:focus-visible { outline:2px solid var(--focus-ring); outline-offset:-2px; }
@@ -350,9 +354,9 @@ nav { display:flex; flex-direction:column; min-height:0; overflow-y:auto; paddin
 .nav-item { flex:none; display:flex; align-items:center; gap:9px; width:100%; padding:8px 10px; border-radius:8px; font-size:13px; text-align:left; color:var(--fg-2); }
 .nav-item:hover { background:var(--bg-hover); }
 .nav-item[aria-current] { background:var(--bg-active); color:var(--fg); font-weight:600; }
-/* Raised over the category list, like the conversation over the sidebar. */
-.pane { position:relative; z-index:1; display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--bg); box-shadow:var(--main-raise); }
-.pane > .drag { position:relative; z-index:1; }
+/* The same card as the conversation. */
+.pane { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+.pane > .drag { height:34px; }
 .settings-content { flex:1; min-height:0; overflow:auto; padding:4px 40px 48px; }
 .inner { max-width:880px; margin:0 auto; }
 h3 { font-size:24px; line-height:1.3; margin-bottom:10px; font-weight:650; }
@@ -360,7 +364,12 @@ section + section { margin-top:25px; }
 .results-title { font-size:12px; color:var(--fg-2); margin-bottom:16px; }
 .row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:center; padding:17px 0; border-bottom:1px solid var(--line); }
 .row-text { min-width:0; }
-h4 { font-size:13.5px; font-weight:550; }
+h4, h5 { font-size:13.5px; font-weight:550; }
+.part { margin:28px 0 0; font-size:16px; font-weight:650; }
+.section-heading + .part { margin-top:14px; }
+h5 { margin:0; }
+h5 + p { margin:4px 0 0; }
+.row.picks { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); }
 p { color:var(--fg-2); font-size:12px; line-height:1.55; margin-top:4px; }
 .row.stacked { grid-template-columns:minmax(0,1fr); gap:9px; }
 .row.group { padding:14px 0 10px; border-bottom:0; }
@@ -380,5 +389,5 @@ small { color:var(--fg-2); }
 code { font:12px var(--mono); user-select:text; }
 small { font-size:11px; padding-left:6px; }
 .command button { flex:none; height:25px; font-size:12px; }
-@media(max-width:780px) { .settings-page { grid-template-columns:170px minmax(0,1fr); } .settings-content { padding:4px 18px 32px; } .row { gap:10px; } }
+@media(max-width:780px) { .row.picks { grid-template-columns:minmax(0,1fr); } .settings-page { grid-template-columns:170px minmax(0,1fr); } .settings-content { padding:4px 18px 32px; } .row { gap:10px; } }
 </style>

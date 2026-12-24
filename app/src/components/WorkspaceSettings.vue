@@ -5,37 +5,25 @@ import { tr } from "../lib/i18n.js";
 // are registered in <workspace>/.filo/workspace.json (hub.rs) once they have a
 // description; until then they are listed as 未注册, with a 注册 button. Opening this page aligns
 // that file with the folders.
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import Icon from "./Icon.vue";
-import { state, toast, addProjectFolder, alignWorkspace, regenerateNote, showWorkspaceProjects, forgetProjects, registerProjects, noteWorkspaceRoot } from "../lib/store.js";
-import { forgetProject, saveProjectNote, saveWorkspaceConfig, setProjectEnabled, workspaceConfig } from "../lib/pi.js";
 import NewProjects from "./NewProjects.vue";
-import WorkerModels from "./WorkerModels.vue";
-import { agentModels } from "../lib/agentModels.js";
 import {
-  core, coreAddProject, coreApplyProjects, coreChooseWorkspace, coreClearMissingProjects, coreDesktop,
-  coreLoadSettings, coreProjectNoteBusy, coreRegenerateNote, coreRemoveProject,
-  coreSaveProjectNote, coreSetProjectEnabled, coreToast, coreWorkerModels,
+  core, coreAddProject, coreApplyProjects, coreChooseWorkspace, coreClearMissingProjects, coreLoadSettings,
+  coreProjectNoteBusy, coreRegenerateNote, coreRemoveProject, coreSaveProjectNote, coreSetProjectEnabled, coreToast,
 } from "../lib/coreDesktop.js";
 
-const config = ref(null);
 const projects = ref([]);
 const saving = ref(false);
 const loadError = ref("");
 function shortPath(p) {
-  const home = coreDesktop ? core.settings.homeDir : state.home;
+  const home = core.settings.homeDir;
   return home && (p === home || p.startsWith(home + "/") || p.startsWith(home + "\\")) ? "~" + p.slice(home.length) : p;
 }
 
-async function load(force) {
-  projects.value = await alignWorkspace({ force });
-  config.value = await workspaceConfig();
-  noteWorkspaceRoot(config.value.root);
-}
 onMounted(() => {
-  if (coreDesktop) coreLoadSettings();
-  else load(true).catch(e => { loadError.value = e?.message || String(e); });
+  coreLoadSettings();
 });
 
 const workspaceBusy = computed(() => saving.value || !!core.workspaceAction);
@@ -81,8 +69,6 @@ async function saveCoreNote(project, field) {
 const noteFields = ["description", "aliases"];
 const failedFields = project => noteFields.filter(field => notes[project.id]?.[field]?.error);
 
-const openWork = reactive(new Set());
-const toggleWork = id => { if (!openWork.delete(id)) openWork.add(id); };
 const coreProjectEnabled = project => project.enabled !== false;
 async function setCoreIncluded(project, event) {
   const enabled = event.target.checked;
@@ -108,64 +94,10 @@ const coreProjectMatches = project => {
 };
 const coreShownProjects = computed(() => corePresent.value.filter(coreProjectMatches));
 
-// Notes the app writes (lib/projectNotes.js) show up here.
-if (!coreDesktop) watch(() => state.workspaceVersion, () => load(true).catch(() => {}));
 
-/** Run a change that returns the new project list. */
-async function apply(change) {
-  saving.value = true;
-  try {
-    projects.value = await change();
-    showWorkspaceProjects(projects.value);
-    config.value = await workspaceConfig();
-    noteWorkspaceRoot(config.value.root);
-    return true;
-  } catch (e) { toast(e?.message || String(e), "error"); return false; }
-  finally { saving.value = false; }
-}
-const save = next => apply(() => saveWorkspaceConfig(next));
 
-async function pick(defaultPath) {
-  const dir = await open({ directory: true, defaultPath: defaultPath || undefined }).catch(e => { toast(String(e), "error"); return null; });
-  return typeof dir === "string" ? dir : null;
-}
-async function chooseRoot() {
-  const dir = await pick(config.value.root || state.home);
-  if (dir) save({ ...config.value, root: dir });
-}
-async function addProject() {
-  const dir = await pick(config.value.root || state.home);
-  if (!dir) return;
-  try { await addProjectFolder(dir); }
-  catch (e) { toast(e?.message || String(e), "error"); }
-}
-const removeAdded = p => save({ ...config.value, added: config.value.added.filter(x => x !== p.path) });
-const setIncluded = (p, on) => apply(() => setProjectEnabled(p.path, on));
-const forget = async p => { if (await apply(() => forgetProject(p.path))) forgetProjects([p.path]); };
-async function forgetAll() {
-  const done = [];
-  await apply(async () => {
-    let list = projects.value;
-    for (const p of missing.value) { list = await forgetProject(p.path); done.push(p.path); }
-    return list;
-  });
-  forgetProjects(done);
-}
 
-function saveNote(p, field, value) {
-  const next = field === "aliases" ? value.split(/[,，、]/).map(a => a.trim()).filter(Boolean) : value.trim();
-  if (JSON.stringify(p[field]) === JSON.stringify(next)) return;
-  const note = { description: p.description, aliases: p.aliases, [field]: next };
-  apply(async () => {
-    await saveProjectNote(p.path, note.description, note.aliases, "manual", true);
-    return alignWorkspace({ force: true });
-  });
-}
-const present = computed(() => projects.value.filter(p => !p.missing));
 const missing = computed(() => projects.value.filter(p => p.missing));
-const included = computed(() => present.value.filter(p => p.registered && !p.excluded).length);
-const describing = p => state.describing.includes(p.path);
-const roleModel = (p, role) => agentModels.projects[p.path]?.[role] || "";
 
 // The list is a table: one line per project; a row opens to its note and aliases.
 const openRows = ref(new Set());
@@ -178,32 +110,24 @@ function toggleRow(p) {
 }
 const query = ref("");
 const FILTER_FROM = 7; // the filter shows once the list is long enough to need it
-const shown = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  if (!q) return present.value;
-  return present.value.filter(p => [p.name, p.path, p.description, ...p.aliases].some(t => t?.toLowerCase().includes(q)));
-});
-const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
 
 </script>
 
 <template>
   <div class="workspace">
-    <template v-if="coreDesktop">
       <div class="root">
         <Icon name="folder" :size="15"/><span class="root-label">{{ tr('工作区目录') }}</span>
         <span class="path selectable" :class="{ unset: !core.settings.workspaceRoot }" :title="core.settings.workspaceRoot">{{ shortPath(core.settings.workspaceRoot) || tr('未设置') }}</span>
         <span v-if="core.settings.workspaceRoot && !core.settings.workspaceAvailable" class="error">{{ tr('目录不可用') }}</span>
         <button class="btn" type="button" :disabled="workspaceBusy" @click="workspaceChange(coreChooseWorkspace)">{{ core.settings.workspaceRoot ? tr('更改') : tr('选择目录') }}</button>
       </div>
-      <div class="root"><Icon name="hub" :size="15"/><span class="root-label">{{ tr('中控目录') }}</span><span class="path selectable" :title="core.settings.hubDir">{{ core.settings.hubDir || tr('未设置') }}</span></div>
-      <div class="root"><Icon name="chat" :size="15"/><span class="root-label">{{ tr('对话目录') }}</span><span class="path selectable" :title="core.settings.chatDir">{{ core.settings.chatDir || tr('未设置') }}</span></div>
       <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
       <div class="list-head">
         <span>{{ tr('项目') }} {{ coreIncluded }}<template v-if="coreIncluded !== corePresent.length"> / {{ corePresent.length }}</template></span>
         <label v-if="corePresent.length >= FILTER_FROM || query" class="filter"><Icon name="search" :size="13"/><input v-model="query" type="search" :placeholder="tr('筛选项目')" :aria-label="tr('筛选项目')"/></label>
         <button class="btn" type="button" :disabled="workspaceBusy" @click="workspaceChange(coreAddProject)"><Icon name="folder-plus" :size="14"/>{{ core.workspaceAction?.command === 'preview_project_pick' ? tr('正在读取…') : tr('添加项目') }}</button>
       </div>
+      <p v-if="corePresent.length" class="hint">{{ tr('取消勾选即停用项目：不再接收派活，也不能发消息，已有对话仍可查看。') }}</p>
       <NewProjects class="registration" expanded />
       <section v-if="coreMissing.length" class="missing" role="status">
         <div class="missing-head">
@@ -222,8 +146,8 @@ const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
       <div v-if="corePresent.length" class="table core-table" role="list" :aria-label="tr('项目')">
         <div v-for="project in coreShownProjects" :key="project.id" class="item" :class="{ off: !coreProjectEnabled(project), open: isOpen(project) }" role="listitem">
           <div class="row core-project-row" @click="toggleRow(project)">
-            <input class="check" type="checkbox" :checked="coreProjectEnabled(project)" :disabled="workspaceBusy" :aria-label="tr('{0} 参与派活', project.name)" :title="coreProjectEnabled(project) ? tr('参与派活') : tr('不参与派活')" @click.stop @change="setCoreIncluded(project, $event)" />
-            <span class="name" :title="project.cwd"><span class="project-label"><strong>{{ project.name }}</strong><span v-if="project.added" class="tag">{{ tr('外部') }}</span></span><span class="path selectable">{{ shortPath(project.cwd) }}</span></span>
+            <input class="check" type="checkbox" :checked="coreProjectEnabled(project)" :disabled="workspaceBusy" :aria-label="tr('启用 {0}', project.name)" :title="coreProjectEnabled(project) ? tr('停用项目') : tr('启用项目')" @click.stop @change="setCoreIncluded(project, $event)" />
+            <span class="name" :title="project.cwd"><span class="project-label"><strong>{{ project.name }}</strong><span v-if="project.added" class="tag">{{ tr('外部') }}</span><span v-if="!coreProjectEnabled(project)" class="tag">{{ tr('已停用') }}</span></span><span class="path selectable">{{ shortPath(project.cwd) }}</span></span>
             <span class="desc" :class="{ placeholder: !coreProjectSummary(project) }" :title="coreProjectSummary(project)">{{ coreProjectNoteBusy(project.id) ? tr('正在生成…') : coreProjectSummary(project) || tr('暂无说明') }}</span>
             <button class="btn sm quiet" type="button" :disabled="workspaceBusy" :aria-label="project.added ? tr('从列表移除 {0}', project.name) : tr('取消登记 {0}', project.name)" @click.stop="removeCoreProject(project)">{{ project.added ? tr('从列表移除') : tr('取消登记') }}</button>
             <button class="icon-btn chev-btn" type="button" :aria-expanded="isOpen(project)" :aria-label="tr('{0} 的详情', project.name)" @click.stop="toggleRow(project)"><Icon class="chev" name="chevron" :size="12"/></button>
@@ -245,10 +169,6 @@ const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
               {{ field === 'aliases' ? tr('别名') : tr('说明') }} · {{ notes[project.id][field].error }}
               <button class="btn sm" type="button" @click="saveCoreNote(project, field)">{{ tr('重试') }}</button>
             </p>
-            <button class="work-toggle" type="button" :aria-expanded="openWork.has(project.id)" @click="toggleWork(project.id)">
-              {{ tr('可用模型') }}<span v-if="coreWorkerModels(project.id).own" class="tag">{{ tr('单独设置') }}</span><Icon class="chev" name="chevron" :size="11"/>
-            </button>
-            <WorkerModels v-if="openWork.has(project.id)" :project-id="project.id" />
           </div>
         </div>
         <p v-if="query.trim() && !coreShownProjects.length" class="no-match">{{ tr('没有匹配的项目') }}</p>
@@ -260,67 +180,6 @@ const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
           <button class="btn sm" type="button" :disabled="workspaceBusy" :aria-label="tr('注册 {0}', p.name)" @click="workspaceChange(() => coreApplyProjects([p.cwd], 'register'))">{{ tr('注册') }}</button>
         </div>
       </details>
-    </template>
-    <p v-if="!coreDesktop && loadError" class="error" role="alert">{{ loadError }}</p>
-    <template v-else-if="!coreDesktop && config">
-      <div class="root">
-        <Icon name="folder" :size="15"/>
-        <span class="path selectable" :class="{ unset: !config.root }">{{ config.root ? shortPath(config.root) : tr('未设置') }}</span>
-        <button class="btn" type="button" :disabled="saving" @click="chooseRoot">{{ config.root ? tr('更改') : tr('选择目录') }}</button>
-      </div>
-
-      <div class="list-head">
-        <span>{{ tr('项目') }} {{ included }}<template v-if="included !== present.length"> / {{ present.length }}</template></span>
-        <label v-if="present.length >= FILTER_FROM" class="filter"><Icon name="search" :size="13"/><input v-model="query" type="search" :placeholder="tr('筛选项目')" :aria-label="tr('筛选项目')"/></label>
-        <button class="btn" type="button" :disabled="saving" @click="addProject"><Icon name="folder-plus" :size="14"/>{{ tr('添加项目') }}</button>
-      </div>
-      <NewProjects class="registration" />
-      <p v-if="!present.length" class="empty">{{ config.root ? tr('这个目录下还没有文件夹，可以手动添加项目。') : tr('选择工作区目录，或手动添加项目。') }}</p>
-
-      <section v-if="missing.length" class="missing" role="status">
-        <div class="missing-head">
-          <span>{{ missing.length }} {{ tr('个已登记的项目找不到文件夹') }}</span>
-          <button v-if="missing.length > 1" class="btn" type="button" :disabled="saving" @click="forgetAll">{{ tr('全部清理') }}</button>
-        </div>
-        <ul>
-          <li v-for="p in missing" :key="p.path">
-            <strong>{{ p.name }}</strong>
-            <span class="path selectable" :title="p.path">{{ shortPath(p.path) }}</span>
-            <button class="btn" type="button" :disabled="saving" :aria-label="tr('清理 {0} 的登记', p.name)" @click="forget(p)">{{ tr('清理') }}</button>
-          </li>
-        </ul>
-      </section>
-
-      <div v-if="present.length" class="table" role="list" :aria-label="tr('项目')">
-        <div class="thead" aria-hidden="true"><span>{{ tr('分派') }}</span><span>{{ tr('项目') }}</span><span>{{ tr('说明') }}</span><span></span><span></span></div>
-        <p v-if="!shown.length" class="no-match">{{ tr('没有匹配的项目') }}</p>
-        <div v-for="p in shown" :key="p.path" class="item" :class="{ off: p.excluded, open: isOpen(p) }" role="listitem">
-          <div class="row" @click="toggleRow(p)">
-            <input class="check" type="checkbox" :checked="p.registered && !p.excluded" :disabled="saving || !p.registered" :aria-label="tr('{0} 参与分派', p.name)" :title="!p.registered ? tr('注册后才能参与分派') : p.excluded ? tr('不参与分派') : tr('参与分派')"
-              @click.stop @change="setIncluded(p, $event.target.checked)" />
-            <span class="name" :title="p.path"><strong>{{ p.name }}</strong><span v-if="p.added" class="tag">{{ tr('外部') }}</span></span>
-            <span class="desc" :class="{ placeholder: !p.description }" :title="p.description || ''">{{ describing(p) ? tr('正在生成…') : p.description || p.summary || tr('暂无说明') }}</span>
-            <span class="status">
-              <button v-if="!p.registered" class="btn primary sm" type="button" :disabled="describing(p)" @click.stop="registerProjects([p.path])">{{ describing(p) ? tr('正在注册…') : tr('注册') }}</button>
-              <span v-else-if="customModels(p)" class="tag" :title="tr('为这个项目单独设置了模型')">{{ tr('自定模型') }}</span>
-            </span>
-            <button class="icon-btn chev-btn" type="button" :aria-expanded="isOpen(p)" :aria-label="tr('{0} 的详情', p.name)" @click.stop="toggleRow(p)"><Icon class="chev" name="chevron" :size="12"/></button>
-          </div>
-          <div v-if="isOpen(p)" class="detail">
-            <div class="meta"><span class="path selectable" :title="p.path">{{ shortPath(p.path) }}</span>
-              <span v-if="p.source === 'generated' && p.description" class="tag">{{ tr('自动生成') }}</span>
-              <span class="meta-actions">
-                <button v-if="p.registered" class="btn sm" type="button" :disabled="describing(p)" @click="regenerateNote(p)"><Icon name="refresh" :size="12" :class="{ spin: describing(p) }"/>{{ tr('重新生成说明') }}</button>
-                <button v-if="p.added" class="btn sm quiet" type="button" :disabled="saving" @click="removeAdded(p)">{{ tr('从列表移除') }}</button>
-              </span></div>
-            <label class="field-row"><span>{{ tr('说明') }}</span>
-              <textarea :value="p.description" rows="2" :placeholder="describing(p) ? tr('正在生成…') : p.summary || tr('说明')" maxlength="500" :aria-label="tr('{0} 的说明', p.name)" @change="saveNote(p, 'description', $event.target.value)"></textarea></label>
-            <label class="field-row"><span>{{ tr('别名') }}</span>
-              <input :value="p.aliases.join('，')" :placeholder="tr('用逗号分隔')" :aria-label="tr('{0} 的别名', p.name)" @change="saveNote(p, 'aliases', $event.target.value)" /></label>
-          </div>
-        </div>
-      </div>
-    </template>
   </div>
 </template>
 
@@ -335,12 +194,13 @@ const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
 .ignored summary { cursor:pointer; }
 .ignored .meta { padding:5px 0 0 12px; }
 .table.core-table { --cols:28px minmax(110px,1fr) minmax(0,2.2fr) auto 26px; }
-.core-project-row { min-height:48px; }
+.row.core-project-row { min-height:48px;padding-block:6px; }
 .core-project-row .name { display:grid;grid-template-columns:minmax(0,1fr);gap:2px; }
 .project-label { display:flex;align-items:center;gap:6px;min-width:0; }
 .core-project-row .path { display:block;font-size:11.5px; }
 .btn { display:inline-flex;align-items:center;gap:5px;height:26px;font-size:12px; }
 .list-head { display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--fg-2); }
+.hint { margin:-6px 0 0;color:var(--fg-3);font-size:12px;line-height:1.55; }
 .empty, .error { font-size:12px;color:var(--fg-2);margin:0; }
 .error { color:var(--err); }
 /* Project table: five columns shared by the header and every row. */
@@ -355,7 +215,8 @@ const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
   transition:background-color .15s, border-color .15s; }
 .check:hover:not(:disabled) { border-color:color-mix(in srgb, var(--fg) 40%, transparent); }
 .check:checked { border-color:var(--switch-on);background:var(--switch-on); }
-.check:checked::after { content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid var(--bg-elev);border-width:0 1.8px 1.8px 0;transform:rotate(45deg); }
+/* Turned, the mark hangs below its box by a third of its width, so `top` lifts it to the middle. */
+.check:checked::after { content:"";position:absolute;left:4px;top:.25px;box-sizing:border-box;width:5px;height:9px;border:solid var(--bg-elev);border-width:0 1.75px 1.75px 0;transform:rotate(45deg); }
 .check:disabled { opacity:.45; }
 .check:focus-visible { outline:2px solid var(--focus-ring);outline-offset:2px; }
 .row:hover { background:var(--bg-hover); }
@@ -370,6 +231,7 @@ const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
 .chev { color:var(--fg-3);transition:transform .15s; }
 .item.open .chev { transform:rotate(90deg); }
 .item.off .name, .item.off .desc { opacity:.5; }
+.detail .tag { padding:0;background:none; }
 .detail { display:grid;gap:8px;padding:8px 12px 12px 48px;background:var(--bg-soft);border-top:1px solid var(--line); }
 .meta { display:flex;align-items:center;gap:8px;min-width:0;min-height:24px; }
 .meta-actions { display:flex;gap:6px;margin-left:auto;flex:none; }
@@ -378,10 +240,6 @@ const customModels = p => !!(roleModel(p, "lead") || roleModel(p, "worker"));
 .field-row textarea, .field-row input { min-width:0;width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg-elev);color:var(--fg);font:inherit;font-size:12.5px;line-height:1.5;resize:vertical;user-select:text; }
 .field-row textarea:focus, .field-row input:focus { outline:0;border-color:var(--focus-line); }
 .btn.quiet:hover { color:var(--err); }
-.work-toggle { justify-self:start;display:inline-flex;align-items:center;gap:6px;height:24px;font-size:12px;color:var(--fg-2); }
-.work-toggle:hover { color:var(--fg); }
-.item.open .work-toggle .chev { transform:none; }
-.item.open .work-toggle[aria-expanded="true"] .chev { transform:rotate(90deg); }
 .no-match { margin:0;padding:12px;font-size:12px;color:var(--fg-3); }
 .filter { display:flex;align-items:center;gap:6px;margin-left:auto;margin-right:8px;padding:0 8px;height:26px;border:1px solid var(--line);border-radius:7px;background:var(--bg-elev);color:var(--fg-3); }
 .filter input { width:140px;border:0;outline:0;background:transparent;font:inherit;font-size:12px;color:var(--fg);user-select:text; }

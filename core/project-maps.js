@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 import { RpcError } from "./rpc.js";
 import { compactNotice, formatNotes, markStale, NOTES_BUDGET, NOTES_FILE, NOTES_TARGET, notesSize,
-  parseNotes, renderProjectMap, SECTION_LIMIT, SECTIONS, SKIP } from "../app/src-tauri/desktop/project-map.js";
+  parseNotes, renderProjectMap, SECTION_LIMIT, SECTIONS, SKIP } from "./project-map-format.js";
 
 const LIMIT = 64 * 1024;
 const RECENT = "最近任务";
@@ -15,7 +15,7 @@ const git = promisify(execFile);
 const date = new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit" });
 const invalid = message => new RpcError(-32602, message);
 const unavailable = message => new RpcError(-32001, message);
-const within = (root, path) => {
+export const within = (root, path) => {
   const name = relative(root, path);
   return name !== ".." && !name.startsWith(".." + sep) && !isAbsolute(name);
 };
@@ -39,7 +39,7 @@ async function checkedDirectory(cwd) {
   }
 }
 
-async function boundedText(file, limit = LIMIT) {
+export async function boundedText(file, limit = LIMIT) {
   const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const info = await handle.stat();
@@ -233,7 +233,7 @@ export class ProjectMaps {
       stale: section => {
         const diff = changed.get(section.commit);
         const paths = diff == null ? null : new Set((diff + (fresh ?? "")).split("\0").filter(Boolean));
-        return markStale(section.body, "", cwd, paths);
+        return markStale(section.body, cwd, paths);
       },
     });
   }

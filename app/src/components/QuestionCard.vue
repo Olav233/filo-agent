@@ -4,9 +4,8 @@ import { tr } from "../lib/i18n.js";
 // or several (checkboxes). Recommended options start selected, so the likely answer is one key away.
 // The last choice, 「其他」, takes a written answer; 跳过 lets the hub go on with its best reading.
 import { computed, nextTick, onMounted, ref } from "vue";
-import { state, answerHubCard } from "../lib/store.js";
 import { windows } from "../lib/platform.js";
-import { core, coreActiveDraftRequests, coreAnswerQuestion, coreDesktop, coreHubSource } from "../lib/coreDesktop.js";
+import { core, coreActiveDraftRequests, coreAnswerQuestion, coreHubSource } from "../lib/coreDesktop.js";
 
 const props = defineProps({ card: Object });
 const options = computed(() => props.card.options || []);
@@ -23,13 +22,13 @@ const labels = () => [...chosen.value].filter(i => i !== OTHER).sort((a, b) => a
 // Core keeps the card on screen until it reports the request removed, so it stays locked from the
 // first answer until then; a failure unlocks it with the choice and the written note untouched.
 const coreRequest = computed(() => props.card.coreRequest || null);
-const locked = computed(() => busy.value || (coreDesktop && core.pendingQuestionAnswers.has(String(coreRequest.value?.id))));
-const moreCount = computed(() => coreDesktop ? coreActiveDraftRequests.value.length : state.hubCards.length);
+const locked = computed(() => busy.value || core.pendingQuestionAnswers.has(String(coreRequest.value?.id)));
+const moreCount = computed(() => coreActiveDraftRequests.value.length);
 // With checkboxes an empty 「其他」 is just left out; on its own it needs text.
 const canSubmit = computed(() => !locked.value && (labels().length > 0 || (otherOn.value && !!note.value.trim())));
 
 const boxes = () => [...(root.value?.querySelectorAll(".choice > input") || [])];
-const source = computed(() => coreDesktop ? coreHubSource(coreRequest.value) : "");
+const source = computed(() => coreHubSource(coreRequest.value));
 onMounted(() => nextTick(() => {
   if (!source.value) (boxes().find(b => b.checked) || boxes()[0])?.focus();
 }));
@@ -46,8 +45,7 @@ async function act(reply) {
   busy.value = true;
   error.value = "";
   try {
-    if (coreDesktop) await coreAnswerQuestion(coreRequest.value, reply);
-    else await answerHubCard(props.card, reply);
+    await coreAnswerQuestion(coreRequest.value, reply);
   }
   catch (e) { error.value = e?.message || String(e); busy.value = false; }
 }
@@ -117,7 +115,7 @@ function onKey(e) {
 .choice > input[type=radio]:checked { border:5px solid var(--switch-on); }
 .choice > input[type=checkbox] { border-radius:5px; }
 .choice > input[type=checkbox]:checked { border-color:var(--switch-on);background:var(--switch-on); }
-.choice > input[type=checkbox]:checked::after { content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid var(--bg-elev);border-width:0 1.8px 1.8px 0;transform:rotate(45deg); }
+.choice > input[type=checkbox]:checked::after { content:"";position:absolute;left:4px;top:.25px;box-sizing:border-box;width:5px;height:9px;border:solid var(--bg-elev);border-width:0 1.75px 1.75px 0;transform:rotate(45deg); }
 .choice > input:focus-visible { outline:2px solid var(--focus-ring);outline-offset:2px; }
 .text { display:grid;gap:2px;min-width:0;flex:1; }
 .label { font-size:13.5px;color:var(--fg); }

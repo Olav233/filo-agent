@@ -2,8 +2,8 @@
 :root {
   --bg: #fcfcfb;
   --bg-side: #f3f2f0;
-  /* The conversation sits above the sidebar: a soft shadow falls left onto it. */
-  --main-raise: -1px 0 0 rgba(0, 0, 0, 0.05), -10px 0 28px -12px rgba(0, 0, 0, 0.2);
+  /* The window is one surface; the conversation, a file and the settings are cards on it. */
+  --surface-gap: 6px;
   --bg-elev: #ffffff;
   --bg-soft: #f1f0ee;
   --bg-hover: rgba(0, 0, 0, 0.04);
@@ -45,7 +45,6 @@
 :root[data-theme="dark"] {
   --bg: #1e1e1d;
   --bg-side: #171716;
-  --main-raise: -1px 0 0 rgba(0, 0, 0, 0.4), -12px 0 30px -12px rgba(0, 0, 0, 0.65);
   --bg-elev: #282827;
   --bg-soft: #2c2c2a;
   --bg-hover: rgba(255, 255, 255, 0.05);
@@ -88,7 +87,7 @@ body,
 }
 
 body {
-  background: var(--bg);
+  background: var(--bg-side);
   color: var(--fg);
   font: 14px/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
@@ -96,6 +95,10 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* A card on the window. What stands left of it already keeps its distance. */
+.surface { margin: var(--surface-gap) var(--surface-gap) var(--surface-gap) 0; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); box-shadow: 0 1px 3px rgb(0 0 0 / 4%); }
+.surface.alone { margin-left: var(--surface-gap); }
 
 .selectable,
 .selectable * {
@@ -342,6 +345,7 @@ button {
   max-width: 100%;
   border-radius: 8px;
 }
+.md .file-ref[data-image] img { display: block; max-height: 320px; cursor: zoom-in; }
 
 .code {
   border-radius: var(--radius);
@@ -375,6 +379,13 @@ pre {
   font: var(--output-code-size, 12.5px)/1.55 var(--mono);
   tab-size: 4;
 }
+
+/* A worker of another agent's CLI: Filo's own colours, all in one font. */
+.terminal { font-family: var(--mono); }
+.terminal .thread { font-size: 13px; line-height: 1.6; }
+:root[data-text-size="small"] .terminal .thread { font-size: 12px; }
+:root[data-text-size="large"] .terminal .thread { font-size: 15px; }
+.terminal .md :is(h1, h2, h3, h4) { font-size: inherit; }
 
 /* highlight.js, tuned to the palette */
 .hljs-comment,

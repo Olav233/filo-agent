@@ -1,19 +1,19 @@
 <script setup>
 import { tr } from "../lib/i18n.js";
 import { computed, ref } from "vue";
-import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Icon from "./Icon.vue";
-import { state, toast } from "../lib/store.js";
-import { core, coreDesktop, coreToast } from "../lib/coreDesktop.js";
+import { core, coreToast } from "../lib/coreDesktop.js";
+import { openFile } from "../lib/preview.js";
 
 const props = defineProps({ files: { type: Array, required: true }, cwd: String, collapsed: Boolean });
 const open = ref(!props.collapsed && props.files.length <= 3);
 const totals = computed(() => props.files.some(f => f.add == null || f.del == null) ? null : props.files.reduce((t, f) => ({ add: t.add + f.add, del: t.del + f.del }), { add: 0, del: 0 }));
-const home = () => (coreDesktop ? core.settings.homeDir || "" : state.home || "");
+const home = () => core.settings.homeDir || "";
 const short = path => {
   const winPath = /^(?:[a-z]:[/\\]|\\\\)/i.test(path);
   if (winPath) path = path.replaceAll("\\", "/");
-  const dir = props.cwd || state.cwd;
+  const dir = props.cwd;
   const base = winPath ? dir?.replaceAll('\\', '/') : dir;
   if (base && path.startsWith(base + "/")) return path.slice(base.length + 1);
   const user = home().replaceAll("\\", "/");
@@ -22,7 +22,7 @@ const short = path => {
 };
 const split = path => { const p = short(path); const i = p.lastIndexOf("/"); return { dir: i >= 0 ? p.slice(0, i + 1) : "", name: p.slice(i + 1) }; };
 async function run(fn, path) {
-  try { await fn(path); } catch (e) { (coreDesktop ? coreToast : toast)(tr('无法打开：{0}', e?.message || e), "error"); }
+  try { await fn(path); } catch (e) { coreToast(tr('无法打开：{0}', e?.message || e), "error"); }
 }
 </script>
 
@@ -37,7 +37,7 @@ async function run(fn, path) {
     </button>
     <ul v-if="open">
       <li v-for="f in files" :key="f.path">
-        <button class="file" type="button" :title="tr('打开 ') + f.path" @click="run(openPath, f.path)">
+        <button class="file" type="button" :title="tr('打开 ') + f.path" @click="openFile(f.path)">
           <span class="dir">{{ split(f.path).dir }}</span><span class="name">{{ split(f.path).name }}</span>
         </button>
         <span v-if="f.add != null && f.del != null" class="stat"><b class="add">+{{ f.add }}</b> <b class="del">−{{ f.del }}</b></span>

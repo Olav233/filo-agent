@@ -1,6 +1,6 @@
 <script>
 import { shallowRef } from "vue";
-import { core, coreDesktop } from "../lib/coreDesktop.js";
+import { core } from "../lib/coreDesktop.js";
 import { invoke } from "@tauri-apps/api/core";
 const history = shallowRef(null);
 const failed = shallowRef(false);
@@ -49,11 +49,9 @@ function update() {
   }
   refresh();
 }
-if (coreDesktop) {
-  watch(() => [core.activityRevision, core.connection], () => {
-    if (core.connection === "ready") update();
-  });
-}
+watch(() => [core.activityRevision, core.connection], () => {
+  if (core.connection === "ready") update();
+});
 onMounted(() => {
   update();
   window.addEventListener("focus", update);

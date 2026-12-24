@@ -28,9 +28,20 @@ function fitTurns(turns, budget) {
   return budget;
 }
 
-export function ideaHandoff(items, selected, cwd) {
+const chosen = (items, selected) => {
   const at = items.findIndex(item => item.id === selected && item.kind === "assistant");
-  if (at < 0 || typeof items[at].text !== "string" || !items[at].text.trim() || items[at].stopReason === "error") return null;
+  return at < 0 || typeof items[at].text !== "string" || !items[at].text.trim() || items[at].stopReason === "error" ? -1 : at;
+};
+
+/** The same request inside the hub conversation the answer stands in, which already has the rest. */
+export function ideaInPlace(items, selected) {
+  const at = chosen(items, selected);
+  return at < 0 ? null : [{ type: "text", text: IDEA_HEAD + "\n\n选中实现的回答：\n" + excerpt(items[at].text.trim(), 14_000) }];
+}
+
+export function ideaHandoff(items, selected, cwd) {
+  const at = chosen(items, selected);
+  if (at < 0) return null;
   const paths = new Set();
   const pictures = [];
   const turns = [];

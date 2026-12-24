@@ -5,44 +5,48 @@ import { preferences } from "../lib/preferences.js";
 import { keepTool } from "../lib/steps.js";
 import ThinkingBlock from "./ThinkingBlock.vue";
 import ToolCard from "./ToolCard.vue";
-import RequirementProgress from "./RequirementProgress.vue";
+import CliTool from "./CliTool.vue";
 import RoundProgress from "./RoundProgress.vue";
 import WorkSplit from "./WorkSplit.vue";
 import MessageActions from "./MessageActions.vue";
 import ChangeSummary from "./ChangeSummary.vue";
 import { renderMarkdown } from "../lib/markdown.js";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { openFile as previewFile, openImage, openOutside } from "../lib/preview.js";
+import { ideaAnswer, isIdeaHandoff } from "../lib/makeReal.js";
 import Icon from "./Icon.vue";
-import { isChat, latestRequirementCard, makeItReal, state, toast, toolResults } from "../lib/store.js";
-import { dispatch } from "../lib/dispatch.js";
 import { absolutePath, fileKind, splitAttachments } from "../lib/attachments.js";
-import { splitPins, splitSkillBlock } from "../../src-tauri/desktop/pins.js";
-import { core, coreActiveRequirements, coreDesktop, coreOpenRelatedThread, coreFileChanges, coreProjectReport, coreRetryRequirement, coreToggleSuggestion, coreToast } from "../lib/coreDesktop.js";
+import { splitPins, splitSkillBlock } from "../lib/pins.js";
+import {
+  core, coreActiveRequirements, coreCliAgent, coreOpenRelatedThread, coreFileChanges, coreProjectReport, coreRetryRequirement,
+  coreToggleSuggestion,
+} from "../lib/coreDesktop.js";
 import { coreReportReply, reportPage, splitNextSteps } from "../lib/threadNav.js";
 import { planPosition, planStates, retryableRound } from "../lib/coreActivity.js";
 
 // fold: "steps" hides thinking and tool calls (a finished turn's answer), "all" also hides the
 // notes between them (lib/steps.js); hub cards and errors always show.
-const props = defineProps({ msg: Object, located: Boolean, finding: Boolean, showActions: Boolean, settled: Boolean, readonly: Boolean, retryable: Boolean, locked: Boolean, chat: Boolean, fold: { type: String, default: "" }, cwd: { type: String, default: "" } });
+const props = defineProps({ msg: Object, located: Boolean, finding: Boolean, showActions: Boolean, settled: Boolean, readonly: Boolean, retryable: Boolean, locked: Boolean, actable: Boolean, fold: { type: String, default: "" }, cwd: { type: String, default: "" } });
 const emit = defineEmits(["fork", "edit", "retry", "real", "quote"]);
 
 const blocks = computed(() => typeof props.msg.content === "string" ? [{ type: "text", text: props.msg.content }] : props.msg.content || []);
 const rawText = computed(() => blocks.value.filter(b => b?.type === "text").map(b => b.text).join("\n"));
 // A reply core has filed here: its quote is shown above the words the user typed.
-const reportReply = computed(() => coreDesktop && props.msg.role === "user" ? coreReportReply(rawText.value) : null);
+const reportReply = computed(() => props.msg.role === "user" ? coreReportReply(rawText.value) : null);
 // It was handed to a round already running, whose card has since moved on to a later message.
 const joined = computed(() => {
   const row = reportReply.value && core.requirements.find(row => String(row.id) === reportReply.value.id);
   return !!row?.joinedItemIds?.includes(props.msg.itemId) &&
     ![row, ...(row.followUps ?? [])].some(round => round.anchorItemId === props.msg.itemId);
 });
-const messageText = computed(() => reportReply.value?.body ?? rawText.value);
+// 动手 on an answer in this conversation: the words for the model stay out, the answer is quoted.
+const idea = computed(() => isIdeaHandoff(props.msg) ? ideaAnswer(rawText.value) : "");
+const messageText = computed(() => idea.value ? tr('动手') : reportReply.value?.body ?? rawText.value);
 
 const userImages = computed(() => blocks.value.filter(b => b?.type === "image"));
 // Files attached from the composer travel as trailing @path lines; show them as tiles.
 const userParts = computed(() => props.msg.role === "user" ? splitAttachments(messageText.value) : { body: messageText.value, paths: [] });
 // Skills and MCP servers named for a project lead: leading /skill: and /mcp: tokens (hub), or the
-// skill text pi expanded from such a token (the lead's own session). Show them as chips.
+// skill text it was expanded to from such a token (the lead's own session). Show them as chips.
 const userNamed = computed(() => {
   if (props.msg.role !== "user") return { body: userParts.value.body, items: [] };
   const expanded = splitSkillBlock(userParts.value.body);
@@ -55,9 +59,9 @@ const userNamed = computed(() => {
 });
 const userText = computed(() => userNamed.value.body);
 const userFiles = computed(() => userParts.value.paths.map(p => ({ path: p, ...fileKind(p, p.endsWith("/")) })));
-const cwd = computed(() => props.cwd || state.preview?.cwd || state.cwd);
+const cwd = computed(() => props.cwd || "");
 function openFile(path) {
-  openPath(absolutePath(path, cwd.value)).catch(e => (coreDesktop ? coreToast : toast)(tr('无法打开：{0}', e?.message || e), "error"));
+  previewFile(absolutePath(path, cwd.value), { dir: path.endsWith("/") });
 }
 
 const userMath = computed(() => {
@@ -66,22 +70,12 @@ const userMath = computed(() => {
   return html.includes("<math ") ? html : "";
 });
 const answer = computed(() => messageText.value || (props.msg.stopReason === "error" ? props.msg.errorMessage : ""));
-// Reports the app sends to the hub when a project lead finishes (see lib/dispatch.js).
-// A confirmed hub card (requirement or new project) becomes the requirement's progress card.
-// A follow-up the user confirmed (追加到需求) gets one too, so its progress shows where it was sent.
-function dispatched(call) {
-  if (!["propose_requirement", "propose_new_project", "follow_up_requirement"].includes(call.name)) return null;
-  let reply = null;
-  try { reply = JSON.parse(toolResults.value[call.id]?.details?.reply || "null"); } catch {}
-  if (call.name === "follow_up_requirement") return reply?.id && reply.action === "sent" ? { ...reply, requirement: call.arguments?.message || "", follow: true } : null;
-  return reply?.id && ["start","create","failed"].includes(reply.action) ? reply : null;
-}
 // Paths in a report are relative to that requirement's project (see FileRefs.vue).
 // The report core records in this hub thread as a user item (coreDesktop.js) names its own
 // requirement: linked to this hub, or to the hub a follow-up came from, it says which project the
 // relative paths belong to. A report whose requirement is not known here stays the user's text.
 const coreReport = computed(() => {
-  if (!coreDesktop || props.msg.role !== "user") return null;
+  if (props.msg.role !== "user") return null;
   const found = coreProjectReport(userText.value);
   if (!found) return null;
   const requirement = core.requirements.find(entry => String(entry.id) === found.id);
@@ -91,9 +85,7 @@ const coreReport = computed(() => {
     (Array.isArray(requirement.followUps) ? requirement.followUps : []).some(follow => String(follow.hubThreadId) === here);
   return linked ? { body: found.body, base: requirement.project?.cwd || null, requirement } : null;
 });
-const reportBase = computed(() => coreReport.value?.base
-  ?? dispatch.requirements[/^\[项目回报\] ?需求 ([a-z0-9]+)/.exec(userText.value || "")?.[1]]?.project?.path
-  ?? null);
+const reportBase = computed(() => coreReport.value?.base ?? null);
 // The requirement id in it is for the hub model; the reader sees the title.
 const report = computed(() => coreReport.value?.body
   ?? (props.msg.role === "user" && /^\[项目回报\]/.test(userText.value || "")
@@ -105,7 +97,8 @@ const reportParts = computed(() => {
   if (!text || !coreReport.value) return { label: "", body: text };
   const [first, ...rest] = text.split(/\r?\n/);
   const body = rest.join("\n").replace(/\n*本次修改的文件（\d+ 个）：\n(?:- .*(?:\n|$))*/, "\n").trim();
-  return { label: first.trim(), body };
+  // The question itself stands right above its answer, so only the project is named.
+  return { label: reportRound.value?.answer ? coreReport.value.requirement.project?.name || first.trim() : first.trim(), body };
 });
 // The round this report answers: the requirement's first, or one of its follow-ups.
 const reportRound = computed(() => {
@@ -116,7 +109,7 @@ const reportRound = computed(() => {
   if (!follow && (round ? !round.endsWith(":initial") : requirement.initialResult?.reportItemId !== itemId)) return null;
   const changes = follow ? follow.changedFiles : requirement.initialChanges ?? (followUps.length ? null : requirement.changedFiles);
   return { requirement, followUps, entry: follow ?? requirement.initialResult ?? requirement, changes: coreFileChanges(changes) ?? [],
-    leadModel: follow ? follow.leadModel : requirement.initialLeadModel };
+    leadModel: follow ? follow.leadModel : requirement.initialLeadModel, answer: !!(follow ? follow.answer : requirement.initialAnswer) };
 });
 // The card of a round that is still running (lib/rounds.js).
 const progress = computed(() => props.msg.round && !report.value ? coreActiveRequirements.value.find(card => card.cardKey === props.msg.round) : null);
@@ -165,11 +158,11 @@ function openReportSource() {
 </script>
 
 <template>
-  <div v-if="report" class="report selectable" :class="{ located }" role="note" :aria-label="tr('项目回报')" :data-base="reportBase">
-    <div class="report-head"><Icon name="hub" :size="13"/><span :class="{ bad: outcome }">{{ outcome || tr('项目回报') }}</span><template v-if="reportParts.label"><span aria-hidden="true">·</span><button v-if="coreReport?.requirement?.leadThreadId" class="report-source link" type="button" :title="tr('打开项目会话')" @click="openReportSource">{{ reportParts.label }}</button><span v-else class="report-source">{{ reportParts.label }}</span></template>
+  <div v-if="report" class="report selectable" :class="{ located, answer: reportRound?.answer }" role="note" :aria-label="reportRound?.answer ? tr('回答') : tr('项目回报')" :data-base="reportBase">
+    <div class="report-head"><Icon name="hub" :size="13"/><span v-if="outcome || !reportRound?.answer" :class="{ bad: outcome }">{{ outcome || tr('项目回报') }}</span><template v-if="reportParts.label"><span v-if="outcome || !reportRound?.answer" aria-hidden="true">·</span><button v-if="coreReport?.requirement?.leadThreadId" class="report-source link" type="button" :title="tr('打开项目会话')" @click="openReportSource">{{ reportParts.label }}</button><span v-else class="report-source">{{ reportParts.label }}</span></template>
       <span v-if="reportRound?.changes.length" class="report-open">
-        <button v-if="resultPage" type="button" :title="resultPage.path" @click="openFile(resultPage.path)"><Icon name="globe" :size="13"/>{{ tr('打开 ') }}{{ fileName(resultPage.path) }}</button>
-        <button v-if="reportBase" type="button" :title="reportBase" @click="openFile(reportBase)"><Icon name="folder" :size="13"/>{{ tr('打开文件夹') }}</button>
+        <button v-if="resultPage" type="button" :title="resultPage.path" @click="openOutside(resultPage.path)"><Icon name="globe" :size="13"/>{{ tr('打开 ') }}{{ fileName(resultPage.path) }}</button>
+        <button v-if="reportBase" type="button" :title="reportBase" @click="openOutside(reportBase)"><Icon name="folder" :size="13"/>{{ tr('打开文件夹') }}</button>
       </span></div>
     <div class="md" v-html="renderMarkdown(reportView.body)" />
     <p v-if="stoppedAt" class="stopped-at">{{ stoppedAt }}</p>
@@ -196,11 +189,12 @@ function openReportSource() {
 
   <RoundProgress v-else-if="progress" :card="progress" :readonly="readonly" :class="{ located }" @quote="$emit('quote')" />
 
-  <div v-else-if="msg.role === 'user' && !msg.round" class="user">
+  <div v-else-if="msg.role === 'user' && !msg.round" class="user" :class="{ cli: coreCliAgent }">
     <div v-if="userImages.length || userMath || userText" class="bubble selectable">
       <div v-if="reportReply" class="quoted" :title="reportReply.quote"><Icon name="reply" :size="12"/><span>{{ reportReply.label }}</span></div>
+      <div v-if="idea" class="quoted"><Icon name="reply" :size="12"/><span>{{ idea }}</span></div>
       <div v-if="userImages.length" class="imgs">
-        <img v-for="(im, i) in userImages" :key="i" :src="`data:${im.mimeType};base64,${im.data}`" alt="" />
+        <button v-for="(im, i) in userImages" :key="i" type="button" :aria-label="tr('放大图片')" @click="openImage(im)"><img :src="`data:${im.mimeType};base64,${im.data}`" alt="" /></button>
       </div>
       <div v-if="userMath" class="md" v-html="userMath" />
       <div v-else-if="userText" class="text">{{ userText }}</div>
@@ -217,17 +211,17 @@ function openReportSource() {
       </button>
     </div>
     <div v-if="joined" class="joined">{{ tr('已转给进行中的任务') }}</div>
-    <MessageActions v-if="messageText || userImages.length" question :text="messageText" :images="userImages" :edit="!readonly && !reportReply" :locked="locked" @edit="$emit('edit', msg)" />
+    <MessageActions v-if="!idea && (messageText || userImages.length)" question :text="messageText" :images="userImages" :edit="!readonly && !reportReply" :locked="locked" @edit="$emit('edit', msg)" />
   </div>
 
-  <div v-else-if="msg.role === 'assistant'" class="assistant">
+  <div v-else-if="msg.role === 'assistant'" class="assistant" :class="{ cli: coreCliAgent }">
     <template v-for="(b, i) in blocks" :key="i">
       <ThinkingBlock v-if="b?.type === 'thinking' && b.thinking && (!fold || finding)"
         :hidden="!!fold" :text="b.thinking" :finding="finding"
         :streaming="!settled && (!msg.stopReason || msg.stopReason === 'pending')" />
       <div v-else-if="b?.type === 'text' && b.text && (fold !== 'all' || finding)" :hidden="fold === 'all'" class="md selectable" v-html="renderMarkdown(b.text)" />
-      <template v-else-if="fold && b?.type === 'toolCall' && !keepTool(b, b.coreResult || toolResults[b.id], preferences.transcript === 'compact')" />
-      <RequirementProgress v-else-if="b && b.type === 'toolCall' && dispatched(b)" :id="dispatched(b).id" :project="dispatched(b).project" :requirement="dispatched(b).requirement" :follow="!!dispatched(b).follow" :compact="latestRequirementCard[dispatched(b).id] !== undefined && latestRequirementCard[dispatched(b).id] !== b.id" />
+      <template v-else-if="fold && b?.type === 'toolCall' && !keepTool(b, b.coreResult, preferences.transcript === 'compact')" />
+      <CliTool v-else-if="b?.type === 'toolCall' && coreCliAgent" :call="b" :settled="settled" :core-result="b.coreResult" :cwd="cwd" />
       <ToolCard v-else-if="b && b.type === 'toolCall'" :call="b" :settled="settled" :core-result="b.coreResult" />
     </template>
     <div v-if="msg.stopReason === 'error'" class="error selectable">{{ msg.errorMessage || tr('请求失败') }}</div>
@@ -236,7 +230,7 @@ function openReportSource() {
     <slot />
     <!-- A failed answer with nothing to show still keeps its retry. -->
     <MessageActions v-if="showActions && fold !== 'all' && (answer || retryable)" :text="answer" :branch="!readonly && !!answer" :retry="retryable" :locked="locked"
-      :real="(coreDesktop ? chat : isChat) && !readonly && msg.stopReason !== 'error'" @fork="$emit('fork', msg)" @retry="$emit('retry', msg)" @real="coreDesktop ? $emit('real', msg) : makeItReal(msg)" />
+      :real="actable && !readonly && msg.stopReason !== 'error'" @fork="$emit('fork', msg)" @retry="$emit('retry', msg)" @real="$emit('real', msg)" />
   </div>
 
   <div v-else-if="msg.role === 'bashExecution'" class="assistant">
@@ -258,6 +252,9 @@ function openReportSource() {
   transition:border-color .25s, background-color .25s; }
 .report.located { border-color:color-mix(in srgb,var(--accent) 55%,var(--line));
   background:color-mix(in srgb,var(--accent) 5%,var(--bg-elev)); }
+/* The answer to a question reads like any other reply. */
+.report.answer { padding:0;border-color:transparent;background:none;box-shadow:none; }
+.report.answer.located { background:color-mix(in srgb,var(--accent) 5%,transparent); }
 .report-head { display:flex;align-items:center;gap:6px;color:var(--fg-3);font-size:12px; }
 .report-head > span { flex:none; }
 .stopped-at { margin:6px 0 0;color:var(--fg-2);font-size:12.5px; }
@@ -324,6 +321,7 @@ function openReportSource() {
   gap: 6px;
   margin: 2px 0 6px;
 }
+.imgs button { display:block;cursor:zoom-in; }
 .imgs img {
   max-height: 160px;
   max-width: 240px;
@@ -349,6 +347,15 @@ function openReportSource() {
   color: var(--fg-3);
   margin: 4px 0;
 }
+/* As a terminal has it: a prompt mark before what was asked, a dot before what was said. */
+.user.cli { align-items:stretch; margin:18px 0; }
+.user.cli .bubble { position:relative; max-width:none; padding:8px 12px 8px calc(12px + 2ch); border-radius:4px; }
+.user.cli .bubble::before { content:"›"; position:absolute; left:12px; font-weight:700; }
+.user.cli :is(.sent-pins, .sent-files) { justify-content:flex-start; max-width:none; }
+.assistant.cli { margin:10px 0; }
+.assistant.cli > .md { position:relative; margin:10px 0; padding-left:2ch; }
+.assistant.cli > .md::before { content:"•"; position:absolute; left:0; top:0; color:var(--fg-3); }
+.assistant.cli > .error { padding:0; background:none; font-size:inherit; }
 .shell {
   border: 1px solid var(--line);
   border-radius: var(--radius);

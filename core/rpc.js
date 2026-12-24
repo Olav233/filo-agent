@@ -1,4 +1,25 @@
-import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
+
+/** One call per line of JSON. Unlike node:readline it splits at "\n" only: U+2028 and U+2029 are
+ *  legal inside JSON strings, and a message cut there would be lost. */
+export function readLines(stream, onLine, onClose) {
+  const decoder = new StringDecoder("utf8");
+  let rest = [], open = true;
+  const close = () => { if (open) { open = false; stream.off("data", data); onClose?.(); } };
+  const data = chunk => {
+    const parts = decoder.write(chunk).split("\n");
+    while (open && parts.length > 1) {
+      rest.push(parts.shift());
+      const line = rest.join("");
+      rest = [];
+      onLine(line);
+    }
+    if (parts[0]) rest.push(parts[0]);
+  };
+  stream.on("data", data);
+  for (const event of ["end", "close", "error"]) stream.on(event, close);
+  return { close };
+}
 
 export class RpcError extends Error {
   constructor(code, message) {
@@ -11,17 +32,16 @@ export class RpcPeer {
   #next = 0;
   #pending = new Map();
   #closed = false;
-  #readline;
+  #lines;
 
-  constructor(input, output, { onRequest, onEvent, onClose } = {}) {
+  // `bare`: the other side leaves out the "jsonrpc" field, as Codex does.
+  constructor(input, output, { onRequest, onEvent, onClose, bare = false } = {}) {
+    this.bare = bare;
     this.output = output;
     this.onRequest = onRequest;
     this.onEvent = onEvent;
     this.onClose = onClose;
-    this.#readline = createInterface({ input, crlfDelay: Infinity });
-    this.#readline.on("line", line => this.#receive(line));
-    this.#readline.on("close", () => this.close());
-    input.on("error", () => this.close());
+    this.#lines = readLines(input, line => this.#receive(line), () => this.close());
     output.on("error", () => this.close());
   }
 
@@ -50,7 +70,7 @@ export class RpcPeer {
   #receive(line) {
     let message;
     try { message = JSON.parse(line); } catch { return; }
-    if (message?.jsonrpc !== "2.0") return;
+    if (message?.jsonrpc !== "2.0" && !(this.bare && message && typeof message === "object")) return;
     const { id, method, params, result, error } = message;
     try {
       if (typeof method === "string") {
@@ -81,7 +101,7 @@ export class RpcPeer {
       reject(new RpcError(-32001, "RPC connection closed"));
     }
     this.#pending.clear();
-    this.#readline.close();
+    this.#lines.close();
     this.onClose?.();
   }
 }

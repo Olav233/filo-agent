@@ -7,10 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "build:export-viewer": "bun scripts/export-viewer/build.mjs",
-    "build:windows": "bun scripts/tauri.js build",
-    "build:macos": "bun scripts/build-macos.js",
-    "preview": "vite preview",
-    "tauri": "bun scripts/tauri.js"
+    "build:windows": "bun scripts/build-preview-windows.mjs",
+    "build:macos": "sh scripts/build-preview-macos.sh --original-ui",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -20,6 +19,7 @@
     "highlight.js": "^11.12.0",
     "katex": "0.19.1",
     "marked": "^18.4.0",
+    "pdfjs-dist": "6.5.438",
     "vue": "^3.5.13"
   },
   "devDependencies": {

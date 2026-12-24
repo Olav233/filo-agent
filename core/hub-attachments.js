@@ -1,4 +1,4 @@
-import { realpath, stat } from "node:fs/promises";
+import { open, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, relative, sep } from "node:path";
 
 const ATTACHMENT = /^@(?:"([^"]+)"|(\S+))$/;
@@ -106,6 +106,35 @@ export function attachmentNotes(files) {
     const name = file.kind === "image" ? `图片 ${file.name}` : file.path;
     return `- ${name} · ${ownerLabel(file.owner)}`;
   }).join("\n");
+}
+
+// What the hub may read of the files attached to one message, all of them together.
+const TEXT_BUDGET = 48_000;
+
+/** The hub has no file tools, so the text of an attached file travels with the message. */
+export async function attachmentTexts(files) {
+  const parts = [];
+  let budget = TEXT_BUDGET;
+  for (const file of files) {
+    if (file.kind !== "file" || !file.resolvedPath || file.owner.dir) continue;
+    if (budget <= 0) { parts.push(`${file.path}：未附正文，附件总长已达上限。`); continue; }
+    const handle = await open(file.resolvedPath, "r").catch(() => null);
+    if (!handle) continue;
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) continue;
+      const { bytesRead, buffer } = await handle.read(Buffer.alloc(Math.min(info.size, budget)), 0, undefined, 0);
+      const bytes = buffer.subarray(0, bytesRead), cut = bytesRead < info.size;
+      if (bytes.includes(0)) continue;
+      let text;
+      // A cut can fall inside a character, which only the streaming decoder lets pass.
+      try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: cut }); } catch { continue; }
+      budget -= bytesRead;
+      parts.push(`<file path="${file.path}">\n${text}\n</file>${cut ? "\n（文件较长，只附了开头。）" : ""}`);
+    } catch { /* An unreadable file keeps its path in the message. */ }
+    finally { await handle.close(); }
+  }
+  return parts.length ? "附件正文\n" + parts.join("\n\n") : "";
 }
 
 export function handoffMessage(requirement, project, files) {

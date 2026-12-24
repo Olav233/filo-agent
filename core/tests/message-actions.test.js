@@ -406,3 +406,72 @@ test.skipIf(!agent)("ordinary project messages default to steering in the active
     await rm(root, { recursive: true, force: true });
   }
 }, 15000);
+
+test.skipIf(!agent)("a hub answers without a project, sees what is attached, and acts on an answer in place", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-hub-chat-")));
+  const project = join(root, "project");
+  await mkdir(project);
+  const requests = [];
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const { messages } = await request.json();
+    requests.push(messages);
+    const last = messages.at(-1), content = messageText(last) ?? "";
+    if (last.role === "tool" || !/^(实现我选中的这条回答。|Ship it)/.test(content)) return response({ content: "Two columns read best." });
+    return response({ tool_calls: [{ index: 0, id: "proposal-" + requests.length, type: "function", function: { name: "propose_requirement",
+      arguments: JSON.stringify({ project: "project", requirement: "Use two columns", confidence: "high",
+        userMessageIds: [content.match(/filo-user:[0-9a-f]{24}/)?.[0]] }) } }] });
+  } });
+  const model = { provider: "fixture", id: "model" };
+  const configure = (projects, input = ["text", "image"]) => core.call("host/runtime/configure", {
+    dispatch: { hub: { cwd: root, model }, leadModel: model, workerModel: model, hubDispatch: "auto", approvalMode: "full", projects },
+    providers: [{ id: "fixture", api: "openai-completions", baseUrl: server.url.toString(), token: "loopback", headers: {},
+      models: [{ id: "model", name: "Fixture", contextWindow: 64000, maxTokens: 1024, input, cost: {}, thinkingLevelMap: {} }] }],
+  });
+  const core = new Core({ binary: agent, dataDir: join(root, "core"), sessionsDir: join(root, "sessions") });
+  const threadId = "hub", call = (method, params = {}) => core.call(method, params);
+  const settled = () => waitFor(() => call("ui/thread/open", { threadId }), view => view.status === "done", "the hub");
+  const send = input => call("ui/turn/start", { threadId, input, context: { sections: {} } });
+  const asked = () => requests.at(-1).findLast(message => message.role === "user");
+  const cards = async () => (await call("ui/subscribe")).requests.filter(request => request.draft);
+  try {
+    await core.start();
+    await configure([]);
+    await call("ui/thread/start", { threadId, role: "hub" });
+    const notes = join(root, "notes.md"), long = join(root, "long.txt"), binary = join(root, "data.bin");
+    await Promise.all([writeFile(notes, "The table has nine columns."), writeFile(long, "字".repeat(20_000)), writeFile(binary, Buffer.from([1, 0, 2]))]);
+    const photo = image("table.png");
+    await send([text(`How should this table look?\n\n@${notes}\n@${binary}\n@${long}`), photo]);
+    const first = await settled();
+    expect(asked().content).toContainEqual({ type: "image_url", image_url: { url: `data:image/png;base64,${photo.data}` } });
+    expect(messageText(asked())).toContain("The table has nine columns.");
+    expect(messageText(asked())).toContain("只附了开头");
+    expect(messageText(asked())).not.toContain("\ufffd");
+    expect(JSON.stringify(requests.at(-1))).toContain("只能对话");
+    // What was read for the model is not part of what the user said.
+    expect(first.items.find(item => item.kind === "user").input[0].text).not.toContain("nine columns");
+
+    // A model that reads no images keeps them for display only.
+    await configure([{ id: "project", name: "Project", cwd: project }], ["text"]);
+    await send([text("And this one?"), image("other.png")]);
+    const second = await settled();
+    expect(second.items.findLast(item => item.kind === "user").input[1].displayOnly).toBe(true);
+    expect(second.items.findLast(item => item.kind === "assistant").stopReason).not.toBe("error");
+
+    // 动手 asks for the card here, and it waits although requirements go out on their own.
+    const answer = second.items.findLast(item => item.kind === "assistant");
+    await call("ui/thread/handoff", { threadId, itemId: answer.id });
+    const [card] = await waitFor(cards, found => found.length, "the card");
+    expect(card.draft).toMatchObject({ hubThreadId: threadId, requirement: "Use two columns" });
+    expect(messageText(asked())).toContain("选中实现的回答：\nTwo columns read best.");
+    await call("ui/requirement/dismiss", { requestId: card.id });
+    await settled();
+    // The next thing the user says is an ordinary request again.
+    await send([text("Ship it")]);
+    await waitFor(() => call("ui/subscribe"), state => state.requirements.length === 1, "the automatic dispatch");
+    expect(await cards()).toEqual([]);
+  } finally {
+    await core.stop();
+    server.stop(true);
+    await rm(root, { recursive: true, force: true });
+  }
+}, 20_000);

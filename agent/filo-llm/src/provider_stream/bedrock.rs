@@ -84,6 +84,7 @@ fn event_type(mut data: &[u8]) -> Result<&str, ModelError> {
             Some("throttlingException") => ModelError::Http {
                 status: 429,
                 retry_after_seconds: None,
+                code: None,
             },
             Some("serviceUnavailableException" | "internalServerException") => {
                 ModelError::ProviderOverloaded

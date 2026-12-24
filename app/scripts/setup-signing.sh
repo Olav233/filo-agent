@@ -69,4 +69,4 @@ if ! codesign --force --sign "$id" --keychain "$KEYCHAIN" "$work/probe" 2>"$work
   exit 1
 fi
 echo "签名身份「${NAME}」可用（${id}）。"
-echo "之后重新构建（bun run build:macos 或 bun run tauri dev），并在使用电脑操作前为新版本授权。"
+echo "之后重新构建（bun run build:macos），并在使用电脑操作前为新版本授权。"

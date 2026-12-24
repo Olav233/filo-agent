@@ -693,7 +693,7 @@ pub fn run() -> io::Result<()> {
     Ok(())
 }
 
-// The Pi integration already holds this same file lock until its turn ends.
+// One session at a time may operate the computer; another call fails instead of waiting.
 fn acquire_call_lease(flag: &Path) -> Result<std::fs::File, String> {
     let file = std::fs::OpenOptions::new()
         .read(true)

@@ -5,10 +5,9 @@ import { presetModels, nativeFormats, resolveProviderUrl, supportsProviderLogin,
 import { hasOnlineModels, serviceOf, updateModels } from "../lib/modelCatalog.js";
 import Icon from "./Icon.vue";
 import UiSelect from "./UiSelect.vue";
-import { state, navigationBusy, updateProviders, testProviderModel, toast } from "../lib/store.js";
-import { saveProvider, deleteProvider } from "../lib/pi.js";
 import {
-  core, coreDesktop, coreAuthorizeProvider, coreCancelProviderLogin, coreOnlineModels, coreRemoveProvider, coreSaveProvider, coreSelectProvider, coreSignOutProvider, coreTestProviderModel, coreToast,
+  core, coreAuthorizeProvider, coreCancelProviderLogin, coreOnlineModels, coreRemoveProvider, coreSaveProvider,
+  coreSelectProvider, coreSignOutProvider, coreTestProviderModel, coreToast,
 } from "../lib/coreDesktop.js";
 
 // Presets and custom services use the same revision-checked save path.
@@ -19,15 +18,15 @@ const formats = [
   ["openai-completions", "OpenAI Chat Completions"],
   ["openai-responses", "OpenAI Responses"],
   ["anthropic-messages", "Anthropic Messages"],
-  ...(coreDesktop ? Object.entries(nativeFormats) : []),
+  ...Object.entries(nativeFormats),
 ];
 const form = ref(null), apiKey = ref(""), reveal = ref(false), error = ref(""), confirming = ref(false);
 const nameField = ref(null), testing = ref(""), testResult = ref(null), saving = ref(false);
 const editor = ref(null), advanced = ref(false);
-const builtIn = computed(() => coreDesktop && !!props.preset);
+const builtIn = computed(() => !!props.preset);
 const details = computed(() => !builtIn.value || advanced.value);
 const reconnecting = computed(() => builtIn.value && props.provider?.needsKey);
-const canSignOut = computed(() => coreDesktop && props.provider?.hasKey && (builtIn.value || props.provider.deviceLogin));
+const canSignOut = computed(() => props.provider?.hasKey && (builtIn.value || props.provider.deviceLogin));
 const signingOut = computed(() => confirming.value === "credentials");
 const routeOptions = computed(() => !props.provider && props.preset?.routes?.length > 1 ? props.preset.routes : []);
 const routeId = ref(props.preset?.mixed ? "auto" : props.preset?.id);
@@ -36,8 +35,8 @@ const routeChoices = computed(() => [
   ...(props.preset?.mixed ? [{ value:"auto", label:tr('自动（全部模型）') }] : []),
   ...routeOptions.value.map(p => ({ value:p.id, label:p.variant })),
 ]);
-const mixed = computed(() => coreDesktop && form.value.models.some(m => !!m.api));
-const canLogin = computed(() => coreDesktop && supportsProviderLogin(form.value, core.settings.deviceLogins));
+const mixed = computed(() => form.value.models.some(m => !!m.api));
+const canLogin = computed(() => supportsProviderLogin(form.value, core.settings.deviceLogins));
 const attempt = ref(null);
 async function cancelLogin() {
   const current = attempt.value;
@@ -48,20 +47,20 @@ async function cancelLogin() {
 const query = ref(""), pageSize = ref(12);
 const cloudAccount = ref(""), gateway = ref("");
 const project = ref(""), location = ref("global"), resource = ref("");
-const azure = computed(() => coreDesktop && form.value.api.startsWith("azure-openai-"));
-const vertex = computed(() => coreDesktop && form.value.api === "google-vertex");
-const aws = computed(() => coreDesktop && form.value.api === "bedrock-converse-stream");
+const azure = computed(() => form.value.api.startsWith("azure-openai-"));
+const vertex = computed(() => form.value.api === "google-vertex");
+const aws = computed(() => form.value.api === "bedrock-converse-stream");
 const awsAuth = ref("token"), awsAccess = ref(""), awsSecret = ref(""), awsSession = ref("");
 function resetSecrets() {
   awsAccess.value = ""; awsSecret.value = ""; awsSession.value = "";
   apiKey.value = ""; reveal.value = false;
 }
 watch(() => form.value?.api, (api, previous) => {
-  if (coreDesktop && previous && api !== previous) { resetSecrets(); awsAuth.value = "token"; }
+  if (previous && api !== previous) { resetSecrets(); awsAuth.value = "token"; }
 });
 watch(awsAuth, resetSecrets);
 function credential() {
-  if (!aws.value || awsAuth.value !== "iam") return coreDesktop ? apiKey.value.trim() : apiKey.value;
+  if (!aws.value || awsAuth.value !== "iam") return apiKey.value.trim();
   if (!awsAccess.value && !awsSecret.value && !awsSession.value) return "";
   return JSON.stringify({ accessKeyId:awsAccess.value.trim(), secretAccessKey:awsSecret.value.trim(),
     ...(awsSession.value.trim() ? {sessionToken:awsSession.value.trim()} : {}) });
@@ -70,11 +69,11 @@ const filtered = computed(() => {
   const term = query.value.trim().toLowerCase();
   return form.value.models.map((m,i) => ({m,i})).filter(({m}) => !term || [m.id,m.name].some(s => s.toLowerCase().includes(term)));
 });
-const visible = computed(() => coreDesktop ? filtered.value.slice(0,pageSize.value) : filtered.value);
+const visible = computed(() => filtered.value.slice(0,pageSize.value));
 watch(query, () => { pageSize.value = 12; });
 function addModel() {
   query.value = "";
-  if (coreDesktop && form.value.models.length >= 12) form.value.models.unshift(freshModel());
+  if (form.value.models.length >= 12) form.value.models.unshift(freshModel());
   else form.value.models.push(freshModel());
 }
 function resolvedBase() {
@@ -82,7 +81,7 @@ function resolvedBase() {
     project:project.value, location:location.value, resource:resource.value });
 }
 const freshModel = () => ({ uid:crypto.randomUUID(), id:"", name:"", enabled:true, contextWindow:128000, maxTokens:8192, vision:false, reasoning:false });
-const stored = computed(() => coreDesktop ? (props.provider ? form.value : null) : state.providers.find(p => p.id === form.value?.id));
+const stored = computed(() => (props.provider ? form.value : null));
 function payload() {
   if (!form.value) return null;
   const { hasKey, ...provider } = form.value;
@@ -91,8 +90,8 @@ function payload() {
 const original = ref("");
 // Keep the revision and the route the user started editing, even after a discovery refresh.
 const baseline = ref(null);
-const stale = computed(() => coreDesktop && props.provider && baseline.value?.revision !== props.provider.revision);
-const useAsDefault = computed(() => coreDesktop && props.provider && !props.provider.needsKey && form.value.enabled && form.value.models.some(m => m.enabled) &&
+const stale = computed(() => props.provider && baseline.value?.revision !== props.provider.revision);
+const useAsDefault = computed(() => props.provider && !props.provider.needsKey && form.value.enabled && form.value.models.some(m => m.enabled) &&
   (core.settings.activeProviderId !== props.provider.id || !!core.settings.chatGpt?.activeId));
 const configDirty = computed(() => !!form.value && JSON.stringify(payload()) !== original.value);
 const dirty = computed(() => !!form.value && (credential() !== "" || configDirty.value));
@@ -107,7 +106,7 @@ const coreRouteChanged = computed(() => !!props.provider &&
 const missingCredential = computed(() => builtIn.value && form.value.enabled &&
   (!stored.value?.hasKey || coreRouteChanged.value || props.provider?.needsKey) && !credential());
 const keyLabel = computed(() => vertex.value ? tr('服务账号 JSON 或访问令牌') :
-  coreDesktop && isCopilotEndpoint(form.value.baseUrl) ? 'Copilot API Token' : 'API Key');
+  isCopilotEndpoint(form.value.baseUrl) ? 'Copilot API Token' : 'API Key');
 const coreKeyPlaceholder = computed(() => {
   if (props.provider?.needsKey) return tr('请输入 {0}', keyLabel.value);
   if (!props.provider?.hasKey) return builtIn.value ? tr('请输入 {0}', keyLabel.value) : tr('无需认证的服务可留空');
@@ -136,7 +135,7 @@ function editCore(provider) {
 // saved one the user asks, sees what changes, and saves it.
 const online = ref(null);
 const service = computed(() => {
-  const id = coreDesktop && (props.preset?.service || serviceOf(props.provider));
+  const id = (props.preset?.service || serviceOf(props.provider));
   return hasOnlineModels(id) ? id : "";
 });
 function fetchModels() {
@@ -147,7 +146,7 @@ function fetchModels() {
   state.done = coreOnlineModels(service.value).then(list => {
     if (!own()) return;
     const clean = !configDirty.value;
-    const { models, added, removed } = updateModels({
+    const { models, added, releveled, removed } = updateModels({
       service:service.value, api:target.api, baseUrl:target.baseUrl.trim().replace(/\/+$/, ""), models:target.models,
       mixed:props.provider ? target.models.some(m => m.api) : !!props.preset?.mixed && routeId.value === "auto",
     }, list);
@@ -157,7 +156,8 @@ function fetchModels() {
     online.value.note = [
       added.length > 3 ? tr('新增 {0} 等 {1} 个', names, added.length) : added.length && tr('新增 {0}', names),
       removed.length && tr('移除已下线的 {0} 个', removed.length),
-    ].filter(Boolean).join(tr('，')) + (added.length || removed.length ? tr('，保存后生效') : tr('已是最新'));
+      releveled.length && tr('更新 {0} 个模型的思考等级', releveled.length),
+    ].filter(Boolean).join(tr('，')) + (added.length || removed.length || releveled.length ? tr('，保存后生效') : tr('已是最新'));
   }).catch(e => {
     if (own()) Object.assign(online.value, { failed:true, note:props.provider ? tr(e?.message || String(e)) : tr('没能获取最新模型，先用内置列表') });
   }).finally(() => { if (own()) online.value.busy = false; });
@@ -187,16 +187,10 @@ function corePayload() {
     ...(baseline.value ? { expectedId:baseline.value.id, expectedRevision:baseline.value.revision } : { create:true }),
   };
 }
-function edit(p) {
-  apiKey.value = ""; reveal.value = false; confirming.value = false; error.value = ""; testResult.value = null;
-  form.value = { ...p, models:p.models.map(m => ({ ...m, uid:crypto.randomUUID() })) };
-  original.value = JSON.stringify(payload());
-}
-if (coreDesktop) editCore(props.provider);
-else edit(props.provider || { id:crypto.randomUUID(), revision:0, name:"", enabled:true, baseUrl:"", api:formats[0][0], models:[freshModel()] });
+editCore(props.provider);
 let disposed = false;
 onMounted(() => {
-  if (coreDesktop || !props.provider) nextTick(() => {
+  nextTick(() => {
     const target = builtIn.value ? editor.value?.querySelector('.fields input:not([disabled])') : nameField.value;
     target?.focus();
   });
@@ -204,12 +198,12 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   if (attempt.value) void cancelLogin();
-  if (coreDesktop && saving.value) { saving.value = false; emit("saving", false); }
+  if (saving.value) { saving.value = false; emit("saving", false); }
 });
 // Pick up a refreshed copy from disk unless the user has unsaved edits.
-watch(() => props.provider?.revision, () => { if (!coreDesktop && props.provider && !dirty.value) edit(props.provider); });
+watch(() => props.provider?.revision, () => {  });
 watch(() => props.provider?.revision, () => {
-  if (coreDesktop && !dirty.value && !confirming.value && !saving.value) editCore(props.provider);
+  if (!dirty.value && !confirming.value && !saving.value) editCore(props.provider);
 });
 
 async function selectDefault() {
@@ -231,74 +225,48 @@ function closeCore() {
 }
 async function save(authorize = false) {
   if (confirming.value) return;
-  if (coreDesktop) {
-    if (saving.value || core.settingsLoading || stale.value || (!authorize && missingCredential.value)) return;
-    error.value = ""; saving.value = true; emit("saving", true);
-    try {
-      await online.value?.done;
-      if (disposed) return;
-      if (authorize) attempt.value = { id:crypto.randomUUID(), started:false, cancelled:false };
-      const result = authorize
-        ? await coreAuthorizeProvider(corePayload(), attempt.value)
-        : await coreSaveProvider(corePayload(), credential());
-      resetSecrets();
-      const provider = core.settings.providers.find(p => p.id === result.savedProviderId);
-      coreToast(tr('供应商已保存'));
-      if (disposed || !provider) return;
-      editCore(provider);
-      emit("saved", provider?.id);
-    } catch (e) {
-      if (!disposed) error.value = attempt.value?.cancelled ? tr('授权已取消。') : tr(e?.message || String(e));
-    } finally { attempt.value = null; saving.value = false; if (!disposed) emit("saving", false); }
-    return;
-  }
-  if (navigationBusy.value) return;
-  error.value = ""; saving.value = true;
-  const data = payload();
+  if (saving.value || core.settingsLoading || stale.value || (!authorize && missingCredential.value)) return;
+  error.value = ""; saving.value = true; emit("saving", true);
   try {
-    await updateProviders(() => saveProvider(data, apiKey.value));
-    const next = state.providers.find(p => p.id === data.id);
-    if (next) edit(next);
-    toast(tr('供应商已保存'));
-    emit("saved", data.id);
+    await online.value?.done;
+    if (disposed) return;
+    if (authorize) attempt.value = { id:crypto.randomUUID(), started:false, cancelled:false };
+    const result = authorize
+      ? await coreAuthorizeProvider(corePayload(), attempt.value)
+      : await coreSaveProvider(corePayload(), credential());
+    resetSecrets();
+    const provider = core.settings.providers.find(p => p.id === result.savedProviderId);
+    coreToast(tr('供应商已保存'));
+    if (disposed || !provider) return;
+    editCore(provider);
+    emit("saved", provider?.id);
   } catch (e) {
-    const latest = state.providers.find(p => p.id === data.id);
-    if (latest && latest.revision !== data.revision) edit(latest);
-    error.value = e.message || String(e);
-  } finally { saving.value = false; }
+    if (!disposed) error.value = attempt.value?.cancelled ? tr('授权已取消。') : tr(e?.message || String(e));
+  } finally { attempt.value = null; saving.value = false; if (!disposed) emit("saving", false); }
+
 }
 async function remove() {
-  if (coreDesktop) {
-    if (!props.provider?.id || saving.value || stale.value || !confirming.value || testing.value) return;
-    error.value = ""; saving.value = true; emit("saving", true);
-    try {
-      if (signingOut.value) {
-        if (!canSignOut.value || dirty.value) return;
-        await coreSignOutProvider(baseline.value.id, baseline.value.revision);
-        resetSecrets();
-        coreToast(tr('已移除本机保存的凭据'));
-        if (!disposed) emit("close");
-        return;
-      }
-      await coreRemoveProvider(baseline.value.id, baseline.value.revision);
-      coreToast(tr('供应商已移除'));
-      if (!disposed) emit("removed", props.provider.id);
-    } catch (e) { if (!disposed) error.value = tr(e?.message || String(e)); }
-    finally { saving.value = false; if (!disposed) emit("saving", false); }
-    return;
-  }
-  const p = stored.value;
+  if (!props.provider?.id || saving.value || stale.value || !confirming.value || testing.value) return;
+  error.value = ""; saving.value = true; emit("saving", true);
   try {
-    await updateProviders(() => deleteProvider(p.id, p.revision));
-    toast(tr('供应商已移除'));
-    emit("removed", p.id);
-  } catch (e) { error.value = e.message || String(e); }
+    if (signingOut.value) {
+      if (!canSignOut.value || dirty.value) return;
+      await coreSignOutProvider(baseline.value.id, baseline.value.revision);
+      resetSecrets();
+      coreToast(tr('已移除本机保存的凭据'));
+      if (!disposed) emit("close");
+      return;
+    }
+    await coreRemoveProvider(baseline.value.id, baseline.value.revision);
+    coreToast(tr('供应商已移除'));
+    if (!disposed) emit("removed", props.provider.id);
+  } catch (e) { if (!disposed) error.value = tr(e?.message || String(e)); }
+  finally { saving.value = false; if (!disposed) emit("saving", false); }
 }
 async function test(model) {
   testing.value = model.id; testResult.value = null;
   try {
-    if (coreDesktop) await coreTestProviderModel(props.provider.id, model.id);
-    else await testProviderModel(form.value.id, model.id);
+    await coreTestProviderModel(props.provider.id, model.id);
     testResult.value = { id:model.id, text:tr('连接成功') };
   } catch (e) { testResult.value = { id:model.id, text:tr(e?.message || String(e)), failed:true }; }
   finally { testing.value = ""; }
@@ -306,13 +274,13 @@ async function test(model) {
 </script>
 
 <template>
-  <form ref="editor" class="provider-form" :aria-label="tr('供应商配置')" :aria-busy="coreDesktop && (saving || core.settingsLoading)" @submit.prevent="save()">
+  <form ref="editor" class="provider-form" :aria-label="tr('供应商配置')" :aria-busy="(saving || core.settingsLoading)" @submit.prevent="save()">
     <div v-if="attempt" class="auth-pending" role="status">
       <span v-if="attempt.code">{{ tr('在 {0} 输入验证码', attempt.code.host) }} <strong class="device-code mono">{{ attempt.code.userCode }}</strong></span>
       <span v-else>{{ tr('请在浏览器中完成授权') }}</span>
       <button class="btn" type="button" :disabled="attempt.cancelled" @click="cancelLogin">{{ tr('取消授权') }}</button>
     </div>
-    <fieldset :disabled="coreDesktop ? saving || core.settingsLoading : navigationBusy || saving">
+    <fieldset :disabled="saving || core.settingsLoading">
       <label v-if="details || !form.enabled || builtIn && provider && !provider.catalog?.enabled && !reconnecting" class="enable"><input v-model="form.enabled" class="switch" type="checkbox" role="switch"/>{{ tr('启用此供应商') }}</label>
 
       <div class="fields" :class="{ quick:!details }">
@@ -341,7 +309,7 @@ async function test(model) {
         </template>
         <label v-else class="full"><span v-if="details || provider || vertex || aws">{{ keyLabel }}</span>
           <span class="key-field"><input v-model="apiKey" class="input mono" name="apiKey" :aria-label="keyLabel" :type="reveal ? 'text' : 'password'" autocomplete="new-password" spellcheck="false"
-            :placeholder="coreDesktop ? coreKeyPlaceholder : stored?.hasKey ? tr('已保存，留空则保留原密钥') : tr('无需认证的服务可留空')"/>
+            :placeholder="coreKeyPlaceholder"/>
             <button type="button" :disabled="!apiKey" :aria-pressed="reveal" :aria-label="reveal ? tr('隐藏输入的密钥') : tr('显示输入的密钥')" @click="reveal = !reveal">{{ reveal ? tr('隐藏') : tr('显示') }}</button></span>
         </label>
       </div>
@@ -357,7 +325,7 @@ async function test(model) {
         <button v-if="details" class="btn quiet" type="button" @click="addModel"><Icon name="plus" :size="12"/>{{ tr('添加模型') }}</button>
       </div>
       <template v-if="details">
-        <input v-if="coreDesktop && (form.models.length > 12 || query)" v-model="query" class="input catalog-filter" type="search" :placeholder="tr('筛选此供应商的模型')" :aria-label="tr('筛选此供应商的模型')"/>
+        <input v-if="(form.models.length > 12 || query)" v-model="query" class="input catalog-filter" type="search" :placeholder="tr('筛选此供应商的模型')" :aria-label="tr('筛选此供应商的模型')"/>
         <p v-if="query && !filtered.length">{{ tr('没有匹配的模型') }}</p>
         <div v-for="{m,i} in visible" :key="m.uid" class="model" :class="{ off:!m.enabled }">
           <div class="model-top">
@@ -378,28 +346,28 @@ async function test(model) {
             <span class="grow"></span>
             <span v-if="testResult?.id === m.id && !dirty" role="status" class="result" :class="{ failed:testResult.failed }">{{ testResult.text }}</span>
             <button v-if="stored" type="button" class="btn quiet small" :title="tr('发送一条独立的简短测试请求')"
-              :disabled="dirty || !form.enabled || !m.enabled || (coreDesktop ? core.settingsLoading || !props.provider?.id : !state.running) || !!testing" @click="test(m)">{{ testing === m.id ? tr('测试中…') : tr('测试连接') }}</button>
+              :disabled="dirty || !form.enabled || !m.enabled || (core.settingsLoading || !props.provider?.id) || !!testing" @click="test(m)">{{ testing === m.id ? tr('测试中…') : tr('测试连接') }}</button>
           </div>
         </div>
 
-        <button v-if="coreDesktop && visible.length < filtered.length" type="button" class="btn quiet more-models" @click="pageSize += 24">{{ tr('显示更多模型（{0} / {1}）', visible.length, filtered.length) }}</button>
+        <button v-if="visible.length < filtered.length" type="button" class="btn quiet more-models" @click="pageSize += 24">{{ tr('显示更多模型（{0} / {1}）', visible.length, filtered.length) }}</button>
       </template>
       <p v-if="stale" class="error" role="alert">{{ tr('配置已改变，请刷新后重试。') }} <button type="button" class="btn" @click="editCore(props.provider)">{{ tr('放弃修改并重新读取') }}</button></p>
       <p v-else-if="error" class="error" role="alert">{{ error }}</p>
       <div v-if="confirming && stored" class="confirm" role="alertdialog" :aria-label="signingOut ? tr('确认移除凭据') : tr('确认删除供应商')">
         <span>{{ signingOut ? tr('移除 {0} 的本机凭据并停用？将保留模型设置。', baseline.catalog.name) : tr('删除「{0}」及其保存的密钥？', stored.name) }}</span>
         <button class="btn" type="button" @click="confirming = false">{{ tr('保留') }}</button>
-        <button class="btn danger" type="button" :disabled="coreDesktop && (!props.provider?.id || stale || !!testing || (signingOut && dirty))" @click="remove">{{ signingOut ? tr('确认移除') : tr('确认删除') }}</button>
+        <button class="btn danger" type="button" :disabled="(!props.provider?.id || stale || !!testing || (signingOut && dirty))" @click="remove">{{ signingOut ? tr('确认移除') : tr('确认删除') }}</button>
       </div>
       <div v-else class="footer">
         <button v-if="builtIn && !advanced" type="button" class="advanced" aria-expanded="false" @click="advanced = true">
           <Icon name="chevron" :size="12"/>{{ tr('高级设置') }}
         </button>
         <button v-if="canSignOut" type="button" class="btn quiet delete" :disabled="stale || dirty || !!testing" @click="confirming = 'credentials'">{{ provider.deviceLogin ? tr('退出登录') : tr('移除凭据') }}</button>
-        <button v-if="stored && (details || !canSignOut)" type="button" class="btn quiet delete" :disabled="coreDesktop && (!props.provider?.id || stale || !!testing)" @click="confirming = 'provider'">{{ tr('删除供应商') }}</button>
+        <button v-if="stored && (details || !canSignOut)" type="button" class="btn quiet delete" :disabled="(!props.provider?.id || stale || !!testing)" @click="confirming = 'provider'">{{ tr('删除供应商') }}</button>
         <span class="grow"></span>
         <button v-if="useAsDefault" type="button" class="btn" :disabled="dirty || stale || !!testing" @click="selectDefault">{{ tr('设为默认') }}</button>
-        <button type="button" class="btn" @click="coreDesktop ? closeCore() : emit('close')">{{ dirty || !stored ? tr('取消') : tr('收起') }}</button>
+        <button type="button" class="btn" @click="closeCore()">{{ dirty || !stored ? tr('取消') : tr('收起') }}</button>
         <button class="btn primary" type="submit" :disabled="stale || missingCredential || (!dirty && !!stored)">{{ saving ? tr('保存中…') : tr('保存') }}</button>
       </div>
     </fieldset>

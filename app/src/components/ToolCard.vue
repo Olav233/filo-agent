@@ -3,12 +3,10 @@ import { tr } from "../lib/i18n.js";
 import { computed, ref, watch } from "vue";
 import { preferences } from "../lib/preferences.js";
 import Icon from "./Icon.vue";
-import { state, toolResults } from "../lib/store.js";
 import { patchRows } from "../lib/toolCards.js";
 import { highlight } from "../lib/markdown.js";
 
-// coreResult is the result Core attaches to its own tool record; the pi branch keeps taking
-// the result from toolResults.
+// coreResult is the result core attaches to its own tool record.
 const props = defineProps({ call: Object, settled: Boolean, coreResult: { type: Object, default: null } });
 
 const MAX_LINES = 160;
@@ -27,8 +25,8 @@ const args = computed(() => {
   }
 });
 
-const live = computed(() => props.call.coreLive ?? state.tools[props.call.id]);
-const result = computed(() => props.coreResult || toolResults.value[props.call.id] || live.value?.result || live.value?.partial);
+const live = computed(() => props.call.coreLive);
+const result = computed(() => props.coreResult || live.value?.result || live.value?.partial);
 const coreTexts = computed(() => (props.coreResult?.content || []).filter((b) => b?.type === "text").map((b) => b.text || ""));
 // Core's finished record is the question, then the answer or the skip note. The host sends them as
 // two text blocks or merged into one with the one-line question on top.
@@ -40,7 +38,7 @@ const coreAsk = computed(() => {
 });
 
 const status = computed(() => {
-  const r = props.coreResult || toolResults.value[props.call.id];
+  const r = props.coreResult;
   if (r) return r.isError ? "error" : "done";
   if (live.value) return live.value.status;
   return props.settled ? "skipped" : "pending";

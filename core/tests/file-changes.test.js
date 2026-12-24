@@ -3,6 +3,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Core } from "../core.js";
+import { lineDelta, linePatch } from "../file-changes.js";
 
 const agent = process.env.FILO_TEST_AGENT;
 
@@ -74,3 +75,22 @@ test.skipIf(!agent)("direct writes are counted once live and once when rebuildin
     await rm(cwd, { recursive: true, force: true });
   }
 }, 15_000);
+
+test("count inserted and removed lines from actual snapshots, preserving terminators", () => {
+  expect(lineDelta("", "first\n")).toEqual({add:1,del:0});
+  expect(lineDelta("a\nb\n","replacement\n")).toEqual({add:1,del:2});
+  expect(lineDelta("a\nb\nc\n","x\nb\ny\n")).toEqual({add:2,del:2});
+  expect(lineDelta("a\r\n","a\r\n")).toEqual({add:0,del:0});
+  expect(lineDelta(null,"new")).toBeNull();
+  expect(lineDelta("a\n".repeat(2000),"b\n".repeat(2000))).toBeNull();
+});
+
+test("show the changed lines with a little around them", () => {
+  expect(linePatch("", "one\ntwo\n")).toBe("@@\n+one\n+two");
+  expect(linePatch("one\n", "")).toBe("@@\n-one");
+  expect(linePatch("a\nb\nc\n", "a\nx\nb\ny\n")).toBe("@@\n a\n+x\n b\n-c\n+y");
+  const lines = Array.from({ length: 12 }, (_, index) => String(index));
+  expect(linePatch(lines.join("\n"), lines.with(1, "x").with(10, "y").join("\n"), 1)).toBe("@@\n 0\n-1\n+x\n 2\n@@\n 9\n-10\n+y\n 11");
+  expect([linePatch("a\r\n", "a\n"), linePatch("a", "a")]).toEqual(["", ""]);
+  expect(linePatch("a\n".repeat(2000), "b\n".repeat(2000)).split("\n")).toHaveLength(4001);
+});

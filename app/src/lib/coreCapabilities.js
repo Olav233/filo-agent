@@ -1,7 +1,7 @@
 // Public catalogs contain names and paths, never MCP launch arguments or credentials.
 import { computed, reactive, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { core, coreActiveProject, coreActiveRole, coreActiveThread, coreDesktop, coreOpening, coreProjectUsable } from "./coreDesktop.js";
+import { core, coreActiveProject, coreActiveRole, coreActiveThread, coreOpening, coreProjectUsable } from "./coreDesktop.js";
 import { tr } from "./i18n.js";
 
 const empty = { skills: [], prompts: [], mcp: [] };
@@ -11,7 +11,7 @@ let version = 0;
 const rpc = (method, params) => invoke("core_preview_request", { method, params });
 
 export async function loadCapabilities() {
-  if (!coreDesktop || core.connection !== "ready") return;
+  if (core.connection !== "ready") return;
   const serial = ++version;
   const id = threadId();
   catalogs.loading = true;
@@ -27,7 +27,6 @@ export async function loadCapabilities() {
 }
 
 export function watchCapabilities() {
-  if (!coreDesktop) return;
   watch([() => core.connection, threadId, coreOpening, () => core.capabilityRevision,
     () => core.settings.projects.map(p => p.id + ":" + p.enabled).join(",")], () => {
     if (core.connection !== "ready") {

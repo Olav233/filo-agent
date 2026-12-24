@@ -68,7 +68,7 @@ agent 主机：filo-agent（Rust，一个进程跑多个线程）
 |---|---|---|
 | `initialize` | `{ protocolVersion, client, dataDir, sessionsDir }` → `{ agent, version, capabilities }` | 无 |
 | `providers/set` | `{ providers: [{ id, api, baseUrl, token, headers, models: [{ id, api?, name, contextWindow, contextWindowOverride?, maxTokens, input, cost, thinkingLevelMap }] }] }`：整份替换 | Rust `providers.rs` + pi 扩展 `providers.js` |
-| `model/list` | `{}` → `[{ provider, id, name, contextWindow, maxTokens, thinkingLevels }]`：按 `providers/set` 的目录算出，只列这个 agent 能用的 | `get_available_models`、`get_available_thinking_levels` |
+| `model/list` | `{}` → `[{ provider, id, name, contextWindow, maxTokens, thinkingLevels, input }]`：按 `providers/set` 的目录算出，只列这个 agent 能用的 | `get_available_models`、`get_available_thinking_levels` |
 | `model/complete` | `{ model: { provider, id }, system, input, maxTokens }` → 字符串。仅限已登记模型，两个文本各 1 至 2,048 个字符。输出上限 1 至 256 token，最长等待 20 秒 | 中控首条消息的标题请求 |
 | `skill/list` | `{ cwd }` → `[{ name, path, source }]` | `get_commands`（source 为 skill 的部分） |
 
@@ -91,7 +91,7 @@ agent 主机：filo-agent（Rust，一个进程跑多个线程）
 | `thread/export` | `{ threadId \| sessionRef, format: "html" \| "markdown", locale?: "zh-CN" \| "en" }` → 导出文本 | `export_html`、Rust `export_markdown` |
 | `thread/stats` | `{ threadId }` → token、费用、上下文占用 | `get_session_stats` |
 | `thread/append` | `{ threadId, input }` → `{ id }`：在空闲线程里记一条用户消息，不调用模型；发出这条用户条目的 `item/started` 和 `item/completed`，下一轮随历史发给模型（2026-12-14）。可带 `displayOnly` 图片，存法与普通回合相同（2026-12-22） | 扩展的 `pi.sendMessage` 不带 `triggerTurn` |
-| `thread/configure` | `{ threadId, model?, thinking?, contextWindow?, autoCompaction?, compaction?, tools?, permissionKinds? }` | `set_model`、`set_thinking_level`、`set_auto_compaction`、`pi-desktop-context-window` 命令 |
+| `thread/configure` | `{ threadId, model?, thinking?, contextWindow?, autoCompaction?, compaction?, tools?, permissionKinds? }`，模型不支持的等级取相近一档，由 `thread/updated` 报告 | `set_model`、`set_thinking_level`、`set_auto_compaction`、`pi-desktop-context-window` 命令 |
 | `thread/mcp/configure` | `{ threadId, mcpServers }` → `[{ name, connection, toolCount }]` | 空闲线程更新可用 MCP，服务器表为空时移除原有服务 |
 | `thread/mcp/reconnect` | `{ threadId, server }` → `{ name, connection, toolCount }` | 空闲线程重新连接一个已启用的服务，共享连接正在使用时返回忙 |
 
@@ -117,7 +117,7 @@ agent 主机：filo-agent（Rust，一个进程跑多个线程）
   "cwd": "/w/backend",
   "persist": true,                  // false：不保存会话（生成项目说明用）
   "basePrompt": "default",          // "none"：不用 agent 自带的基础提示，只用 app 下发的片段（中控、聊天、生成项目说明）
-  "projectContext": true,           // false：不读项目里的 AGENTS.md 等上下文文件、技能和提示模板（中控、聊天、生成项目说明）
+  "projectContext": true,           // false：不读项目里的技能和提示模板（中控、聊天、生成项目说明）。AGENTS.md 由核心读取，见「项目规则」
   "name": "需求 · 订单导出",
   "model": { "provider": "p", "id": "m" }, "thinking": "medium",
   "tools": ["read", "edit", "write", "bash", "grep", "find", "ls"],   // 可用的内置工具；[] 表示没有
@@ -240,6 +240,43 @@ agent 执行工具前，只要工具属于 `thread/start` 里 `permissionKinds` 
 
 这一个请求取代了现在的批准模式扩展（`approval.js`、`scope.js`）、文件锁扩展（`file-locks.js`）和改动统计里「改之前拍快照」的部分（`file-changes.js`）。
 
+### 外部执行 agent（2026-12-24）
+
+核心在 filo-agent 之外还能驱动用户本机的其他编码 agent。每一家翻译成本协议的方法和事件，界面、批准、文件锁和派活沿用同一套处理。名单在 `core/external-agents.json`，核心、宿主和界面共用。
+
+| agent | 供应商编号 | 接入方式 | 改动前怎样确保先问 |
+|---|---|---|---|
+| Codex | `codex-cli` | `codex app-server`，`core/codex-agent.js` | 系统沙箱始终开启，越界时请求 |
+| Claude Code | `claude-cli` | `claude -p` 的 stream-json，`core/claude-agent.js` | 启动参数带 `ask` 规则，优先于用户自己的放行规则 |
+| pi | `pi-cli` | RPC 模式，`core/pi-agent.js` | 加载 Filo 的拦截扩展，扩展没有报到就不派活 |
+| OpenCode | `opencode-cli` | ACP，`core/acp-agent.js` | 环境变量覆盖权限配置 |
+| omp | `omp-cli` | ACP | `always-ask` 模式加附加配置 |
+| Qwen Code | `qwen-cli` | ACP | `default` 模式加系统级 `ask` 规则。已设 `QWEN_CODE_SYSTEM_SETTINGS_PATH` 时不覆盖 |
+| Kimi Code | `kimi-cli` | ACP | 会话的 `mode` 设为 `default` |
+| MiniMax Code | `minimax-cli` | ACP | 会话的 `permissionMode` 设为 `default` |
+| Qoder CN、Qoder | `qodercn-cli`、`qoder-cli` | ACP | 启动参数带一个先问再执行的钩子，会话的 `mode` 设为 `default`。登录后的行为尚未实测 |
+| WorkBuddy Code | `codebuddy-cli` | ACP | 同 Qoder，已实测 |
+
+- 共用部分在 `core/external-agent.js`：线程状态、事件、许可、会话记录和模型目录。Codex 一个进程承担所有线程，其余每个会话一个进程（`core/process-agent.js`），进程退出后该会话不能继续。`AgentRouter`（`core/external-agents.js`）按供应商编号和会话引用分发。
+- 模型和 `thinkingLevels` 以各家 CLI 的报告为准。OpenCode、omp 和 Qwen Code 检测时在空会话里逐个切换模型来读等级，最多 10 秒。WorkBuddy Code 会随模型一起报告等级，不用切换。Kimi Code、MiniMax Code 和 Qoder 只读当前模型的。
+- 模型带 `external: true`，只能放进执行 Agent 的可用模型，其他角色选用时核心拒绝。宿主不校验这些供应商，由核心在运行时确认是否可用。
+- Codex 以外的 agent 没有系统沙箱。每次运行命令和改文件都发 `tool/permission`，由核心按批准模式判断。核心只回一次性的允许或拒绝，不选「总是允许」。使用 `mode` 或 `permissionMode` 的几家找不到逐次询问的模式时拒绝运行。Qoder 和 WorkBuddy Code 没有先问就执行了修改或命令时，核心立即停止这一轮并报告失败；已经执行的那一步不会撤销。
+- OpenCode、omp、Qwen Code、Qoder 和 WorkBuddy Code 的子 agent 关闭，它们可能带有自己的权限设置。
+- 只读任务：Codex 用只读沙箱，不请求批准。Claude Code、pi、omp、OpenCode、Qwen Code、Qoder 和 WorkBuddy Code 只提供读取类工具。Kimi Code 和 MiniMax Code 的写入请求由核心的只读规则拒绝。
+- 修改型回合开始前请求 `kind: "project"`，核心锁住整个项目目录，与其他需求在目录内的文件锁互斥，并参与死锁检测。回合结束后，改过的文件转为该需求的普通文件锁。
+- Codex 在完全放行时，只在要越出沙箱时请求，请求带 `outside: true`，核心不自动放行。被它的沙箱直接拦下的命令不会发出事件。
+- 回合失败时 `modelError.unavailable: true` 表示服务不可用且还没有执行过任何工具，核心用兜底模型和新线程重做，并标记 `fallback`。
+- 有的 agent 被拒绝一次就整轮停下。这种回合报告为失败并说明原因，不当作完成。
+- 消息项带 `timestamp`（毫秒），由核心在收到时记下。被拒绝的操作在结果里带 `details.declined: true`，界面不把它显示成已执行。
+- agent 没有给出按行的改动时，核心用修改前后的文字生成 `details.patch`，只有 `@@` 分段，不带行号。
+- 一轮失败时，最后一条助手消息带 `stopReason: "error"` 和 `errorMessage`，和会话一起保存。
+- 模型列表里外部 agent 的条目带 `version`，取自该程序的 `--version`，读不到时省略。
+- 外部 agent 执行的线程在界面上用终端样式显示，内容仍来自本协议的事件。样式只有一套，各家的大字标识和颜色在 `app/src/lib/cliView.js`。
+- 会话引用以供应商编号开头，记录存在核心数据目录：Codex 在 `codex/`，其余在 `agents/<编号>/`。不支持恢复、分支、导出和内容搜索。
+- 各家使用自己的登录、工具和 MCP。核心不读取凭据，也不下发 Filo 的 MCP、浏览器和电脑操作。
+- `ui/agent/list { id?, refresh? }` 返回每家的 `{ id, status, models, detail? }`，带 `id` 时只查这一家，`refresh` 强制重新检测。检测会启动对应程序，读取登录状态和模型，不向模型发消息。`detail` 是检测失败的原因。`status` 为 `ready`、`signed-out`、`empty`（没有可用模型）、`failed` 或 `missing`（未安装）。
+- `ui/model/list { wait? }`：`wait` 为 `false` 时只返回已读到的外部模型，为编号数组时只等这几家，省略时等全部。查询会启动对应程序，所以界面启动时只问名单里用到的几家，打开「编码 agent」页或选择执行 agent 的模型时再问全部，每次最多同时检测三家。
+
 ### `hostTool/call`
 
 ```jsonc
@@ -311,6 +348,26 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 - 新建项目会话用 `ui/thread/start` 指定 `role: "act"` 和项目编号。桌面不下发工具选择。核心按项目主控装配全部内置工具和五项主控工具。普通聊天无本地工具，服务端联网由模型按需使用。
 - 旧项目会话在恢复和分支时统一使用主控能力。旧的 `basic`、`search`、`compute` 标记不再限制工具，禁止恢复脚本执行环境。开发脚本直连核心时仍可显式指定精简组合来复现历史实验。
 - 工具声明与实际许可分开。只读规划禁止改文件、修改项目地图和派发修改任务，允许维护会话计划及只读调查。浏览器和电脑操作仍需单独启用。
+
+#### 只读命令的判定
+
+只读执行 agent 和只读规划只靠这一步防止改动，所以看不懂的一律算有改动。macOS 和 Linux 上由 `core/command-policy.js` 按 Bash 的规则把命令拆成词，再逐个程序检查参数：
+
+- 变量、`$(...)`、反引号、子 shell、花括号展开、单个 `&`、heredoc，以及 `/dev/null` 之外的重定向，都不算只读。
+- 每个程序只认列出的选项。`sort -o`、`rg --pre`、`find -exec`、`git diff --output`、`awk` 的 `system()` 这类能写文件或启动程序的用法不算只读。
+- 引号里的内容是数据，`grep 'rm '` 可以直接执行。`cd` 加只读命令也算只读。
+- 可能展开成选项的通配符（如 `sort *`）不算只读，`ls *.js` 和 `src/*.js` 可以。
+
+Windows 使用 `core/windows-scope.js` 里原有的逐词判定。
+
+#### 项目规则
+
+核心在动手会话、项目主控和执行 agent 每轮开始时读取项目根目录的 `AGENTS.md`，没有或为空时读 `CLAUDE.md`，作为 `project-rules` 片段下发。中控、普通聊天和生成项目说明不读。
+
+- 内容没变就不重发。改动后从下一条消息起生效，经上下文更新通知送达，不改动已有的提示前缀。
+- 最多下发 32 KB，超出时在行尾截断并提示模型读原文件。
+- 链接只在指向项目内时跟随。文件存在但读不出来（例如不是 UTF-8）时沿用上一次的内容。
+- 只读项目根目录，不找上级目录、子目录和用户主目录，也不展开 `@文件` 引用。
 
 **协作主控的分工策略（2026-12-15 已实现）**
 
@@ -403,9 +460,9 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 
 ## 产品逻辑的去向
 
-| 现在（pi 扩展，`src-tauri/desktop/`） | 之后（核心，`core/`） |
+| 旧版（pi 扩展，`src-tauri/desktop/`，已删除） | 现在（核心，`core/`） |
 |---|---|
-| `approval.js`、`scope.js`、`windows-scope.js`：批准模式、项目外修改、只读命令识别 | 工具许可的处理函数，`core/permissions.js`（判断逻辑原样搬过来） |
+| `approval.js`、`scope.js`、`windows-scope.js`：批准模式、项目外修改、只读命令识别 | 工具许可的处理函数，`core/permissions.js`。只读命令识别已重写，见[只读命令的判定](#只读命令的判定) |
 | `file-locks.js` | 工具许可：`write` 类先拿锁，`read` 类返回 `annotate` |
 | `file-changes.js` | 工具许可放行前记原内容，`tool/completed` 后计算增删行 |
 | `hub.js`、`lead.js`、`pins.js` | 宿主工具 + 上下文片段 + `hidden` |
@@ -416,7 +473,7 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 | `providers.js`、`account.js`、`quota.js` | 供应商配置、登录、额度查询归 Rust 宿主；agent 经模型代理用模型 |
 | `desktop-actions.js` 里的命令（分支、上下文长度等） | 对应的协议命令 |
 
-完成后删除 `src-tauri/desktop/` 和打包进来的 pi 运行时，agent 不需要任何扩展。
+`src-tauri/desktop/` 和 pi 运行时已于 2026-12-23 删除，agent 不需要任何扩展。界面和核心各自要用的文件留在各自目录：`app/src/lib/pins.js`、`core/project-map-format.js`、`core/note-system-prompt.md`、`app/src-tauri/src/browser/tools.json`。
 
 ## 数据与配置
 
@@ -452,7 +509,7 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 
 前台会话（中控、动手会话、聊天）不设上限：空闲的线程只占一点内存，在跑的受供应商名额约束。
 
-需求、本机命令和供应商请求三类上限由后台管理，桌面设置和搜索不提供调整入口，原有配置继续生效。单次任务的子 Agent 并发上限仍可在「中控与派发」中调整。
+需求、本机命令和供应商请求三类上限由后台管理，桌面设置和搜索不提供调整入口，原有配置继续生效。单次任务的子 Agent 并发上限仍可在「分工与派发」中调整。
 
 宿主按服务来源（协议、主机、端口）保存供应商请求上限。同来源的模型、路径和账号共用名额。可设 1～1024，默认本机回环地址 1、其他地址 7。调整后当前流继续，等待中的请求按新上限放行。
 
@@ -502,11 +559,11 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 | | `ui/thread/open { threadId }` → 这个线程的完整条目与 `opened`；之后推送它的事件。 `opened: false` 表示 Agent 当前未打开该线程，有已保存会话时，下一次发送前需要先恢复。切走时 `ui/thread/close`，线程本身照常运行 |
 | | `ui/thread/start { threadId, name, role, projectId?, autoTitle? }` 新建普通对话（`chat`）、项目动手会话（`act`）或中控对话（`hub`）。项目动手会话需要已登记的 `projectId`。`ui/thread/resume { threadId }` 按保存的身份继续会话。工作区内的直接子目录改名后，宿主核对目录身份，核心按项目 ID 更新运行目录并在恢复时提供 cwd，历史日志保留初始路径。界面不能借此改写目录。 |
 | | `ui/thread/fork { threadId, itemId, newThreadId, name? }` 从选中的回答建立新会话。`ui/thread/edit` 参数相同，从所选问题之前建立新会话，并在 `draft` 返回原问题的输入项。两者返回打开的线程及会话引用 |
-| | `ui/turn/retry { threadId, itemId }` 在同一会话重试最后一条失败回答，返回新回合编号。`ui/thread/handoff { threadId, itemId, newThreadId }` 从聊天回答创建独立中控会话并发送交接。会话打开后发送失败会返回草稿和错误，供界面恢复 |
+| | `ui/turn/retry { threadId, itemId }` 在同一会话重试最后一条失败回答，返回新回合编号。`ui/thread/handoff { threadId, itemId, newThreadId? }` 把一条回答交给中控去做。中控对话里省略 `newThreadId`，在当前对话生成需求卡。旧的普通对话要传，另开一个中控对话。会话打开后发送失败会返回草稿和错误，供界面恢复 |
 | | `ui/session/usage` 透传 `thread/usage`。桌面命令 `token_activity` 请求 `{ since: null, includeActivity: true }`，仅向首页及设置返回日期与用量映射 |
 | | `ui/thread/usage { threadId }` 为原版上下文面板提供已打开线程的累计用量 `tokens`、缓存统计 `cache`、消息计数和 `composition` 分类估算。已保存但未打开的线程在 `ui/thread/open` 的 `savedUsage` 提供相同的显示字段。`contextUsage` 给出 Agent 估算的当前输入和实际窗口。线程未打开，或正在执行手动命令、换模型、压缩、搬迁时返回 `null`。一轮进行中返回 Agent 的快照：界面在模型回复或工具调用完成时刷新，最多每 3 秒一次，回合结束后再刷新一次（2026-12-14） |
 | | `ui/thread/compact { threadId }` 接受空闲、可继续的对话、动手或中控会话。已关闭的会话先恢复。返回 `{ threadId }` 表示操作已接受，实际结果走事件 |
-| | `ui/sidebar/search { query, mode }` 从当前模式的普通列表搜索标题和正文，返回 `[{thread,matchedText}]`。模式为 `chat` 或 `act`。归档的项目、单条归档会话和正在移除的记录留在归档操作的范围内 |
+| | `ui/sidebar/search { query }` 从普通列表搜索标题和正文，返回 `[{thread,matchedText}]`。归档的项目、单条归档会话和正在移除的记录留在归档操作的范围内 |
 | | `ui/capability/list { threadId? }` 返回 `sources`、`user`、`projects` 和可选的 `thread`，供原版技能设置与 `/` 菜单使用。每份目录包含 `skills`、`prompts` 与 `mcp`。`thread` 返回线程当前采用的目录。MCP 行提供名称、描述、范围、传输类型、配置状态、服务器级 `exposure` 和可选的 `oauthAvailable`。项目会话还能读取最近的 `connection` 与 `toolCount` |
 | | `ui/capability/reconnect { threadId, server }` 重新连接空闲项目会话中的启用服务，返回 `{ name, connection, toolCount }` |
 | | `ui/shell/run { threadId, command, excludeFromContext? }` 接受用户提交的命令后返回编号。等待和运行时，`ui/thread/open` 的 `shell` 提供命令状态及当前输出。界面用 `ui/shell/abort { threadId }` 撤回等待中的命令或停止正在执行的命令 |
@@ -551,17 +608,17 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 - 普通对话在应用自己的聊天目录运行，不加载文件或命令工具。动手会话的工作目录由核心按登记的项目确定，继续会话时也会校验。取消登记后，已经发出的回合可以结束，后续操作须重新确认项目可用。
 - 消息操作使用会话和消息的原始编号。编辑得到的文本和附件作为新分支的草稿。仅在中控把开头的技能与 MCP 指定项恢复为独立标签。聊天的内嵌文本文件沿用发送时的文件名与内容，路径型附件按原工作目录解析。聊天回答转交后打开独立的中控会话，交接内容供中控理解选中的回答，首次需求仍须用户确认。发送交接失败时，界面可用返回的输入恢复该中控的草稿。
 - 兼容 API 供应商由宿主独立保存。`preview_settings_get` 和设置操作的响应返回 `providers`、`activeProviderId`，每条配置有稳定的 `id`、编辑用的 `revision`、`hasKey` 及模型目录。`preview_provider_save` 的 `config.create: true` 新增一条，`expectedId` 与 `expectedRevision` 指定编辑版本。`preview_provider_select { id }` 选择默认兼容 API 供应商，`preview_provider_test_model { id, modelId }` 按所选供应商测试，`preview_provider_remove { id, expectedRevision? }` 删除指定条目。响应的 `provider` 继续服务已有预览窗口。
-- `preview_provider_models { service }` 返回一个内置供应商当前的模型：`{ npm, models, served }`。`models` 取自公开目录 models.dev，宿主下载后在内存里保留 10 分钟。`served` 是服务自己公开的模型编号，只有 OpenCode Zen、OpenCode Go、OpenRouter、Vercel AI Gateway、Hugging Face、NVIDIA 有，其他为 `null`。请求地址写死在宿主里，不带密钥、账号和用户填写的地址。界面添加内置供应商时自动调用，已保存的由用户点「更新模型列表」调用，结果并入表单，保存后才写入设置。合并时保留用户的开关、名称和手动添加的模型，只加入能调用工具、输出文字、未停用且 Filo 有对应接口格式的模型，`served` 中没有的内置或目录模型才移除。取不到时沿用内置列表（2026-12-23）。
+- `preview_provider_models { service }` 返回一个内置供应商当前的模型：`{ npm, models, served }`。`models` 取自公开目录 models.dev，宿主下载后在内存里保留 10 分钟。每个模型的 `levels` 是目录列出的思考等级，没有时为 `null`；`always` 表示目录没有给出关闭思考的办法。`served` 是服务自己公开的模型编号，只有 OpenCode Zen、OpenCode Go、OpenRouter、Vercel AI Gateway、Hugging Face、NVIDIA 有，其他为 `null`。请求地址写死在宿主里，不带密钥、账号和用户填写的地址。界面添加内置供应商时自动调用，已保存的由用户点「更新模型列表」调用，结果并入表单，保存后才写入设置。合并时保留用户的开关、名称和手动添加的模型，只加入能调用工具、输出文字、未停用且 Filo 有对应接口格式的模型，`served` 中没有的内置或目录模型才移除。已有模型的思考等级随目录更新。启动后和保存供应商后，界面自动读取一次，用 `preview_provider_levels { id, models: [{ id, levels, always }] }` 只写入变化的等级，不改模型清单和修订号（2026-12-24）。取不到时沿用内置列表（2026-12-23）。
 - `preview_role_model_save { role, projectId?, selection: { model?, thinking? } }` 保存一个角色的模型与思考等级。`role` 为 `hub`、`lead` 或 `worker`，模型为 `{ provider, id }`。角色配置中的空模型表示跟随会话，空等级表示跟随会话等级。带项目编号时可以设置或清除 `lead`、`worker` 的模型覆盖，沿用对应角色的等级。设置响应和 `preview_settings_get` 返回 `modelPreferences`，其中 `projects` 用登记项目 ID 作键。未提交过角色设置的预览数据沿用原供应商内的默认模型。设置页的项目详情不再提供项目模型覆盖的入口（2026-12-14），接口保留，已有覆盖照常生效。
-- `preview_worker_models_save { projectId?, workers: [{ model: { provider, id }, thinking?, tags, note }] | null }` 整份保存执行 Agent 的可用模型，顺序即优先顺序。同一模型只出现一次，最多 8 个，`note` 最多 200 字，`tags` 只接受 `core/worker-tags.json` 中的编号，新加入的模型须当前可用。结果写入 `modelPreferences.workers`，带项目编号时写入 `modelPreferences.projects[id].workers`。项目没有这一字段时跟随全局，空数组表示本项目不指定，`null` 恢复跟随全局（2026-12-23）。名单第一个就是执行 Agent 的默认模型。默认模型依次取：项目名单的第一个、单独保存的 `worker` 角色模型（项目的先于全局的）、全局名单的第一个。宿主读取旧设置或收到全局 `worker` 模型时，把它移到全局名单最前，`modelPreferences.worker` 只留名单为空时用的思考等级。界面在「执行 agent」一行多选模型，下方名单里贴标签。
-- 宿主读取 1223e 至 1223g 保存的 `workTypes` 和 `work` 时转换成名单：没改过的预设类型变成标签，改过的和自定义的变成说明「名称：说明」，同一模型的几类工作合并成一项，思考等级取第一类的。没有配模型的类型不保留。项目有自己的分工时，用项目选择补上全局选择，生成该项目的整份名单。已有 `workers` 时忽略旧字段（2026-12-23）。
+- `preview_worker_models_save { workers: [{ model: { provider, id }, thinking?, tags, note }] }` 整份保存执行 Agent 的可用模型，顺序即优先顺序。同一模型只出现一次，最多 8 个，`note` 最多 200 字，`tags` 为 `core/worker-tags.json` 中的编号或用户添加的标签名（1 至 20 个字，每个模型合计最多 16 个，2026-12-24），新加入的模型须当前可用。结果写入 `modelPreferences.workers`，所有项目共用。1224m 及以前保存的项目名单不再读取（2026-12-24）。名单第一个就是执行 Agent 的默认模型。默认模型依次取：单独保存的 `worker` 角色模型（项目的先于全局的）、名单的第一个。宿主读取旧设置或收到全局 `worker` 模型时，把它移到名单最前，`modelPreferences.worker` 只留名单为空时用的思考等级。界面在「执行 agent」一行多选模型，编码 agent 每家一行，模型在右侧的二级菜单里选。下方名单里直接选思考强度，编辑时贴标签、写说明（2026-12-24）。
+- 宿主读取 1223e 至 1223g 保存的 `workTypes` 和 `work` 时转换成名单：没改过的预设类型变成标签，改过的和自定义的变成说明「名称：说明」，同一模型的几类工作合并成一项，思考等级取第一类的。没有配模型的类型不保留，项目自己的分工也不保留。已有 `workers` 时忽略旧字段（2026-12-23）。
 - 主控的派发规则按名单是否为空二选一。为空时是「简单任务自己做」，不为空时列出各模型的名称、标签含义和用户说明，要求把符合的工作派出，用户明确要求主控自己做的除外。几个模型都符合时选更贴切的，分不出就选排在前面的。没有标签也没有说明的模型不列给主控，只能由用户点名。名单不为空时 `run_worker` 的 `model` 必填，填名单里的名称，`other` 表示用执行 Agent 的默认模型，即名单第一个。名单外的名称必须是用户本轮原话点名的模型，核心核对原话和模型目录后采用，不符时退回并说明原因。`update_plan` 的步骤可带 `model`，填法相同，核心在返回结果里提醒还没派出的步骤和没标模型的步骤，只提醒，不拒绝，步骤的 `model` 不保存。执行 Agent 的模型依次取单次点名、主控从名单选中的、项目的执行 Agent 模型、执行 Agent 角色模型，不可用时沿用兜底模型。需求的 `workers` 项附带 `picked`（选中的模型）、`named`、实际使用的 `model` 和 `fallback`，旧记录中的 `work`、`workName` 仍可显示。名单不为空而主控自己用编辑工具改了文件时，不拦截，首轮记录 `initialLeadModel`，追加轮记录 `leadModel`，供卡片显示。经终端命令的修改不计入（2026-12-23）。
-- 核心用 Agent `model/list` 的能力选思考等级，优先用角色所选的受支持等级，然后使用来源会话的受支持等级，最后为 `off`。主控与执行 Agent 在各自派出时解析，按项目模型、角色模型和发起需求的中控会话依次选择。空闲中控和项目会话在保存成功后更新，忙碌的在当前回合结束后更新。项目会话按项目模型、项目主控角色模型选择，等级用项目主控角色的。显式指定的模型停用后保留原选择以便恢复。没有可用兜底时，发送返回模型不可用提示。
+- 核心用 Agent `model/list` 的能力选思考等级，优先用角色所选的受支持等级，然后使用来源会话的受支持等级。都不支持时取相近一档：先往高找，再往低找，都没有才用 `off`。总在思考的模型不提供 `off`，原来是 `off` 或没有选过的，取离 `medium` 最近的一档；编码 agent 的模型则由它的 CLI 决定（2026-12-24）。主控与执行 Agent 在各自派出时解析，按项目模型、角色模型和发起需求的中控会话依次选择。空闲中控和项目会话在保存成功后更新，忙碌的在当前回合结束后更新。项目会话按项目模型、项目主控角色模型选择，等级用项目主控角色的。显式指定的模型停用后保留原选择以便恢复。没有可用兜底时，发送返回模型不可用提示。
 - 宿主用 `preview_fallback_model_save { model: { provider, id } | null }` 保存或清除全局兜底模型。设置返回 `modelPreferences.fallback`，选择仅接受当前启用的模型。兜底适用于中控、项目主控、执行 Agent 和项目说明生成。中控、主控和执行线程的快照包含实际的 `model`、`thinking`，有切换时附最近回合的 `modelFallback`。
-- 模型菜单通过 `ui/model/list` 读取当前目录和各模型的 `thinkingLevels`。已建普通对话的输入栏调用 `ui/thread/model/set { threadId, model?, thinking? }`，项目会话调用时返回错误。至少传一项，模型按 `{ provider, id }` 确认。切换后沿用受支持的当前等级，否则用 `off`。修改只作用于所选会话，保存在线程元数据中，下一条消息会把准备使用的模型和思考等级写进会话日志。未选过模型的会话沿用角色默认值。
-- 启动时只恢复模式。对话模式打开空白聊天，动手模式打开新中控，历史会话留在侧栏。切换模式只记本窗口的选择。桌面关闭按钮成功隐藏窗口后，宿主发送 `filo-preview-hidden`。界面从空闲历史返回本模式的草稿，另一模式记住的空闲页面一并清除，保留未发输入、待答请求、运行任务和中断队列。最小化、失焦不触发此操作。同一窗口与核心重连时保留仍存在的选中会话或草稿。归档或删除当前会话后回到草稿。
+- 模型菜单通过 `ui/model/list` 读取当前目录和各模型的 `thinkingLevels`。已建普通对话的输入栏调用 `ui/thread/model/set { threadId, model?, thinking? }`，项目会话调用时返回错误。至少传一项，模型按 `{ provider, id }` 确认。切换后沿用受支持的当前等级，否则取相近一档。修改只作用于所选会话，保存在线程元数据中，下一条消息会把准备使用的模型和思考等级写进会话日志。未选过模型的会话沿用角色默认值。
+- 启动时打开新的中控对话，历史会话留在侧栏。没有登记项目时也能聊天。旧的普通对话与中控对话在同一个列表里，可以继续（2026-12-23）。桌面关闭按钮成功隐藏窗口后，宿主发送 `filo-preview-hidden`。界面从空闲历史返回草稿，保留未发输入、待答请求、运行任务和中断队列。最小化、失焦不触发此操作。同一窗口与核心重连时保留仍存在的选中会话或草稿。归档或删除当前会话后回到草稿。
 - 侧栏按项目编号在本机记住折叠状态。新项目默认展开，在折叠的项目中新建动手会话时展开该项目。当前动手草稿、动手会话、项目主控或执行线程所属项目的名称加粗。
-- 新建入口按聊天、中控、登记项目编号分别复用未发送草稿。正在创建会话或启动命令的草稿暂不复用，失败后原输入仍归原草稿。输入内容和附件读取计数按会话隔离，空白草稿留在当前窗口内存，不进入侧栏历史。切换模式时还原该模式离开前的页面，包括聊天、中控对话、项目会话及其所属中控、「全部项目」或「当前对话」和阅读位置。该页面已归档或删除时打开相应的新聊天或中控。阅读位置记为视野顶部的消息及其偏移，切换会话时同样还原，不受上方内容高度变化影响（2026-12-23）。进入指定分支或交接目标时直接打开目标。只有用户主动发送或回到底部时恢复滚动跟随，收到新条目时保留阅读位置。
+- 新建入口按聊天、中控、登记项目编号分别复用未发送草稿。正在创建会话或启动命令的草稿暂不复用，失败后原输入仍归原草稿。输入内容和附件读取计数按会话隔离，空白草稿留在当前窗口内存，不进入侧栏历史。阅读位置记为视野顶部的消息及其偏移，切换会话时同样还原，不受上方内容高度变化影响（2026-12-23）。进入指定分支或交接目标时直接打开目标。只有用户主动发送或回到底部时恢复滚动跟随，收到新条目时保留阅读位置。
 - 普通新对话、中控输入栏和设置中的中控共用 `preview_role_model_save` 的模型与思考等级。按保存顺序应用成功返回的设置，失败保留原选择，保存期间暂停相关输入栏发送。空闲中控显示将要使用的选择，运行时按实际模型显示。项目会话的输入栏与设置中的项目主控共用：项目设了自己的模型时换模型写入该项目，否则写入角色；思考等级写入角色。保存期间暂停该项目会话发送。
 - 普通对话取首次发送时已保存的中控偏好，第一次发送时通过 `ui/thread/start` 的可选 `modelPreference: { model?, thinking? }` 传入，至少包含一项；其他角色传入时返回错误。核心先核对模型目录和思考等级，再交给 Agent 建会话，避免选择失效时产生空会话。中控继续使用角色偏好，恢复和分支按各自原有的会话设置打开。
 - 已结束的普通对话可以在重新打开前修改模型。正在执行、归档的会话和后台需求线程禁止在输入栏改模型。中控继续采用角色设置。模型或等级校验失败与落盘失败均返回错误，成功返回更新后的线程快照。
@@ -576,6 +633,7 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 - 新线程的会话引用可能先于第一条日志产生。第一条手动命令排队后撤回时，核心重启后仍能打开该空线程。下次继续使用同一线程编号，Agent 创建新的会话引用。已有日志继续从原引用恢复。
 - 同一条用户消息对应的成功 `write` 和 `edit` 按文件路径合并，在最后一条助手消息显示摘要。核心实时使用许可快照计算的结果，历史读取使用已记录的统计。命令造成的文件变化沿用旧版行为，不计入摘要。
 - 需求更新和订阅中的 `changedFiles` 是主控与执行 Agent 的合计，`initialChanges` 和 `followUps[].changedFiles` 给出首次派发及各条追加单独的变化。`files` 继续保存需求引用的附件。变化记录与需求一起保存，回报附上当轮的文件列表。
+- 点击文件先在右侧卡片只读预览，用其他应用打开在右键菜单（2026-12-23）。`preview_read_file { path }` 返回图片或文本，文本最多 1 MB，超出时截断并标明。`preview_read_pdf { path }` 返回 PDF 原始数据，最多 50 MB。`preview_inline_image { path }` 供消息里自动显示的图片使用，解析符号链接后必须位于已登记项目或工作区内。网络图片只显示为链接。
 - 文件引用通过 `preview_inspect_paths { paths }` 取得本机文件或目录的 `{ path, exists, dir, size }`。`preview_settings_get` 的 `workspaceRoot` 和 `homeDir` 用于解析工作区与家目录引用。项目回报中的相对路径优先使用该需求的项目目录。用户点击后沿用原版 Tauri opener 的默认应用、指定应用和在文件管理器中显示。用户选择复制文本时调用 `preview_read_file_reference { path }`，每份 UTF-8 文本上限 200 KiB。`preview_save_file_reference { path }` 由宿主打开原生保存对话框，并将文件复制到用户选择的位置。
 - 消息操作按活动分支中的条目编号定位。分支和编辑建立独立的会话文件，保留来源会话。重试发生在原会话。首个模型响应失败时重发原问题及图片，已经完成工具执行或有前一轮模型输出时沿现有进度继续。
 - 聊天转动手用选中回答及之前的用户和助手正文组织交接，并通过现有附件规则送入中控。新中控会话独立保存，用户回答澄清问题或确认派发前始终出确认卡。等待确认的状态随中控会话保存。
@@ -664,7 +722,7 @@ Filo 自己的问题（中控提问、项目主控提问、批准）**不走这�
 - filo-agent 达到 `rust-agent.md` 的 M5 后，app 一次切到新架构。
 - 会话格式沿用 Pi JSONL。桌面端使用自己的会话目录，保留单条会话的 Markdown 和 HTML 导出。旧格式导入和回退的核心接口只用于内部兼容性验收。
 - 仅正式升级包可沿用旧 Filo 专用浏览器目录。`browser_settings` 在检测到旧配置且没有新配置时返回 `profileChoice: "pending"`。首次启用需调用 `browser_enable { enabled: true, profile: "fresh" | "legacy" }`，界面默认选择 `fresh`。取消不启用，选定后再次启用沿用该决定。预览版不探测正式版浏览器。
-- 桌面端不提供旧项目、旧会话导入或回退导出命令。「工作区与项目」可选择工作区、添加项目、管理登记和编辑说明。
+- 桌面端不提供旧项目、旧会话导入或回退导出命令。「工作区与项目」可选择工作区、添加项目、管理登记和编辑说明，取消勾选即停用项目，停用的标「已停用」。中控目录和对话目录由宿主管理，不显示（2026-12-24）。
 - 宿主维护所选工作区、手动选择的外部目录、登记和待登记项。首次选择工作区时识别其中已有的 `.filo/workspace.json` 登记，后续变更保存在本机设置。可见窗口每 10 秒及恢复焦点时检查直接子目录。目录及其第一层条目稳定 10 秒后提示注册，手动选择可以立即确认。忽略或取消登记的候选可在设置中重新注册。归档后删除的项目按完整路径排除，手动选回并确认注册后解除排除。已登记的外部项目跨工作区保留。只有可用且启用的登记项目参加派发。尚无登记项目时，中控仍可提议第一个项目。
 - 工作区刷新先按目录身份识别改名。确认目录消失或原路径被新目录替代时，旧登记退出列表，保留历史和项目说明。工作区不可用，或至少两个有效登记目录同时全部缺失时，保留登记。外部项目不随扫描自动移除。手动批量清理只处理提交时仍然缺失的选中登记。
 - 已启用的登记项目缺少路由说明时，宿主串行提交自动生成任务，核心判断哪些项目已到重试时间。注册、选择工作区或重新启用项目会唤醒后台检查，每 8 秒还有一次定时检查。界面为新的中控回合和对话转动手调用宿主的 `preview_project_notes_wait`，最多等 10 秒。超时只结束等待。设置快照的 `projectNotes` 和 `filo-project-note-updated` 事件按递增序号同步待处理项目。完成事件另带本批已保存的项目编号，界面只为当前工作区仍然有效的生成结果提示一次。宿主提供项目的顶层文件名、README 和清单片段，文件信息不足时核心再取同一项目最新未归档会话的文字。生成使用中控模型和临时 `note` 线程，工具清单为空，`persist: false`。核心持久保存自动重试时间，暂时失败后隔十分钟重试，有效响应但信息不足时隔二十四小时重试，空项目隔一分钟重新检查。用户在设置里可以立即重新生成。宿主确认项目和说明修订号仍一致才保存，保存后中控下一轮读取最新说明和别名。

@@ -1,7 +1,6 @@
 <script setup>
 import { tr } from "../lib/i18n.js";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { answerDialog } from "../lib/store.js";
 import { core, coreAnswerQuestion } from "../lib/coreDesktop.js";
 
 defineEmits(["defer"]);
@@ -12,7 +11,7 @@ const input = ref(null);
 const busy = ref(false);
 const error = ref("");
 const schemaMarker = "\n\nEnter a JSON object matching this schema:\n";
-const jsonForm = computed(() => props.req.coreRequest && props.req.method === "editor" &&
+const jsonForm = computed(() => props.req.method === "editor" &&
   props.req.message?.includes(schemaMarker));
 const message = computed(() => jsonForm.value
   ? props.req.message.replace(schemaMarker, "\n\n" + tr('请按以下格式输入 JSON 对象') + "\n")
@@ -20,14 +19,13 @@ const message = computed(() => jsonForm.value
 
 onMounted(() => {
   dialog.value.showModal();
-  if (props.req.coreRequest && ["confirm", "select"].includes(props.req.method)) dialog.value.focus();
+  if (["confirm", "select"].includes(props.req.method)) dialog.value.focus();
   else input.value?.focus();
 });
 onBeforeUnmount(() => dialog.value?.close());
 
 async function answer(fields) {
   const entry = props.req.coreRequest;
-  if (!entry) return answerDialog(props.req, fields);
   if (busy.value || !core.requests.includes(entry)) return;
   busy.value = true;
   error.value = "";
@@ -40,7 +38,7 @@ async function answer(fields) {
   }
 }
 const cancel = () => answer({ cancelled: true });
-const confirm = yes => answer(props.req.coreRequest ? { value: yes } : { confirmed: yes });
+const confirm = yes => answer({ value: yes });
 function submit() {
   if (jsonForm.value) {
     let parsed;

@@ -12,7 +12,7 @@
 | `docs/decisions.md` | 偏离设计的决定记录 |
 | `agent/` | Cargo workspace（阶段 0 创建） |
 | `core/` | Bun 核心。处理线程状态、会话导入和工具许可 |
-| `app/` | 桌面应用联调副本。Rust 宿主包含调试联调入口 |
+| `app/` | 桌面应用：Vue 界面和 Rust 宿主，见 [app/README.md](app/README.md) |
 | `artifacts/Filo Unified 1218.app` | Apple Silicon 本地预览，项目会话统一使用完整工具，模型按需联网 |
 | `artifacts/Filo Preview 1218.app` | 历史预览，提供基础、检索和协作三种工具组合 |
 | `artifacts/Filo Lean Preview 1215b.app` | 历史预览，[查看当时的离线对照](docs/learning/lean-results.html) |
@@ -294,7 +294,8 @@ python3 -B agent/tools/context_demo.py agent/target/debug/filo-agent --large-bat
 ```sh
 cargo build --manifest-path agent/Cargo.toml --locked --bin filo-agent
 TAURI_CONFIG='{"bundle":{"resources":null}}' CARGO_TARGET_DIR="$PWD/app/src-tauri/target" \
-  cargo build --manifest-path app/src-tauri/Cargo.toml --locked --bin filo-agent
+  cargo build --manifest-path app/src-tauri/Cargo.toml --locked --features desktop-preview \
+  --bin filo-preview --example browser_service
 if [ "$(uname -s)" = Darwin ]; then
   : "${FILO_TEST_HEADLESS_SHELL:?Set the path to chrome-headless-shell}"
   export FILO_TEST_HEADLESS_SHELL
@@ -302,7 +303,7 @@ fi
 trace_dir=$(mktemp -d)
 FILO_RPC_TRACE="$trace_dir/browser-replay.jsonl" \
   FILO_TEST_AGENT="$PWD/agent/target/debug/filo-agent" \
-  FILO_TEST_BROWSER_SERVICE="$PWD/app/src-tauri/target/debug/filo-agent" \
+  FILO_TEST_BROWSER_SERVICE="$PWD/app/src-tauri/target/debug/examples/browser_service" \
   bun test ./core/tests/browser.test.js
 ```
 
@@ -316,11 +317,11 @@ FILO_RPC_TRACE="$trace_dir/browser-replay.jsonl" \
 trace_dir=$(mktemp -d)
 FILO_RPC_TRACE="$trace_dir/cua-replay.jsonl" \
   FILO_TEST_AGENT="$PWD/agent/target/debug/filo-agent" \
-  FILO_TEST_CUA_ADAPTER="$PWD/app/src-tauri/target/debug/filo-agent" \
+  FILO_TEST_CUA_ADAPTER="$PWD/app/src-tauri/target/debug/filo-preview" \
   bun test core/tests/cua.test.js
 ```
 
-可信的核心启动环境可以传 `FILO_CUA_ADAPTER`、`FILO_CUA_DRIVER`、`FILO_CUA_SETTING`、`FILO_CUA_SOCKET` 及 `FILO_CUA_SELECTION` 的绝对路径。动手线程启动时，核心把 Cua 服务作为电脑操作工具登记。原版 Pi 路径沿用现有电脑操作开关和窗口协调锁。
+可信的核心启动环境可以传 `FILO_CUA_ADAPTER`、`FILO_CUA_DRIVER`、`FILO_CUA_SETTING`、`FILO_CUA_SOCKET` 及 `FILO_CUA_SELECTION` 的绝对路径。动手线程启动时，核心把 Cua 服务作为电脑操作工具登记。
 
 使用 `get_window_state` 观察窗口，再带上快照编号调用 `run_steps`，按角色和名称定位控件。核心按应用范围判断许可。
 当控件缺少角色或名称时，模型可依次调用窗口截图、`zoom` 和 `click`。放大图坐标配合 `from_zoom: true`，并带原 PNG 截图的 `capture_id`。适配层核对当前窗口和截图后才交给驱动。
@@ -338,7 +339,7 @@ FILO_TEST_AGENT="$cutover_dir/agent/debug/filo-agent" bun test core/tests
 # 当桌面运行时资源尚未安装时，本机宿主测试可省略打包资源。
 FILO_TEST_CORE="$cutover_dir/filo-core" FILO_TEST_AGENT="$cutover_dir/agent/debug/filo-agent" \
   CARGO_TARGET_DIR="$cutover_dir/host" TAURI_CONFIG='{"bundle":{"resources":null}}' \
-  cargo test --manifest-path app/src-tauri/Cargo.toml --locked --lib
+  cargo test --manifest-path app/src-tauri/Cargo.toml --locked --features desktop-preview --lib --bin filo-preview
 ```
 
 Bun 测试覆盖会话重订阅、Agent 重启、会话复制和回退，以及许可排队和取消。Rust 测试实测宿主重启核心、按供应商限制模型请求，并通过真正的 Agent 跑一轮文件写入审批。桌面调试桥使用 `FILO_PREVIEW_CORE`、`FILO_PREVIEW_AGENT` 和 `FILO_PREVIEW_DATA`，其中数据目录须为专用临时目录。
@@ -363,22 +364,20 @@ app/scripts/dev-preview-macos.sh
 
 默认使用预览自己的配置和会话，能看到已登记的项目和已有会话。它和 `Filo Migration Preview` 共用 `com.olav.filo.dispatch-preview` 的数据，同一时间只能开一个，先按 ⌘Q 退出其他预览。加 `--isolated` 时改用一次性的临时目录，退出后删除，需要重新添加供应商和项目。第一次运行要完整编译宿主，约一分钟；编译缓存在 `app/src-tauri/target-dev-preview/` 和 `agent/target/`。
 
-`bun run tauri dev` 启动的是旧版 pi 界面，不是新版。
-
 ### 打开原版界面的桌面预览
 
 在访达双击 `artifacts/Filo Unified 1218.app`。启动时沿用上次的模式，进入空白对话或新中控。关闭窗口再打开时，已经结束的历史会话回到侧栏，未发完的输入和进行中的任务仍保留在当前窗口。要继续旧会话，请从侧栏打开。如果另一个派活预览已打开，先按 ⌘Q 退出。派活预览共用 `~/Library/Application Support/com.olav.filo.dispatch-preview/` 下的预览配置和会话，同一时间只打开一个。
 
-从项目旁的「＋」新建动手会话即可开始。主控可按需使用文件、命令、检索、历史查询、计划、分工和项目地图。重开旧会话或创建分支时也能使用这些工具。只读规划下禁止写文件、修改项目地图和派发修改任务。角色模型和提前压缩在「模型与供应商 → 高级设置」，并发上限在「中控与派发 → 高级设置」。
+从项目旁的「＋」新建动手会话即可开始。主控可按需使用文件、命令、检索、历史查询、计划、分工和项目地图。重开旧会话或创建分支时也能使用这些工具。只读规划下禁止写文件、修改项目地图和派发修改任务。角色模型和并发上限在「设置 → 分工与派发」。
 
-1. 在「设置 → 模型与供应商」点「添加供应商」。选 DeepSeek、OpenAI、Google 等内置供应商，粘贴 API Key，按回车保存。地址、协议和模型参数放在「高级设置」。换 Key 可直接填写新值保存。「移除凭据」会停用该条目并保留模型设置，点开同一条「未连接」记录即可重新填写。需要使用自己的接口地址时选「兼容 API 服务」。ChatGPT 套餐有两个入口。选「ChatGPT」走官方授权。选「ChatGPT · Codex」再点「用 Codex 登录」可查询额度，使用非官方接口，需要本机 1455 端口空闲。[查看实际菜单](artifacts/stage-11/codex-login-1213z.png)。Codex 账号会在登录和启动时同步目录，也可点「添加供应商」左侧的刷新按钮。无法同步时，账号行会标明「缓存目录」或「内置目录」。可在下方「模型菜单」搜索 `6.3`。确认退出后，该账号和对应模型从列表移除，按 Esc 可返回工作区。升级时自动清理已退出记录。授权过期的账号可重新登录。保存后可在同页选择各角色的默认模型。在「工作区与项目」登记本地项目。
-2. 「对话」模式点「新建对话」。切到「动手」后，项目旁的加号会在该项目中打开项目主控，你直接和它对话。主控默认自己执行。用户要求分工，或有边界清楚、值得独立调查的子任务时，可以派执行 Agent。执行线程挂在这个会话下面，步骤清单显示在输入框上方。它的模型和思考等级就是设置里的「项目主控」，在任一处修改，另一处同步。项目的展开状态会保存在本机，当前动手会话所属项目以粗体显示。「新建 Filo 对话」打开中控。新中控会话的第一条文字消息会额外请求一次短标题，使用付费模型时可能计费。用 ⌘1 和 ⌘2 可切换模式，在后台执行的会话会继续运行。
+1. 在「设置 → 模型供应商」点「添加供应商」。选 DeepSeek、OpenAI、Google 等内置供应商，粘贴 API Key，按回车保存。地址、协议和模型参数放在「高级设置」。换 Key 可直接填写新值保存。「移除凭据」会停用该条目并保留模型设置，点开同一条「未连接」记录即可重新填写。需要使用自己的接口地址时选「兼容 API 服务」。ChatGPT 套餐有两个入口。选「ChatGPT」走官方授权。选「ChatGPT · Codex」再点「用 Codex 登录」可查询额度，使用非官方接口，需要本机 1455 端口空闲。[查看实际菜单](artifacts/stage-11/codex-login-1213z.png)。Codex 账号会在登录和启动时同步目录，也可点「添加供应商」左侧的刷新按钮。无法同步时，账号行会标明「缓存目录」或「内置目录」。可在下方「模型菜单」搜索 `6.3`。确认退出后，该账号和对应模型从列表移除，按 Esc 可返回工作区。升级时自动清理已退出记录。授权过期的账号可重新登录。保存后可在同页选择各角色的默认模型。在「工作区与项目」登记本地项目。
+2. 点「新建对话」和中控说需求，或者直接提问，没有登记项目时也能聊天。项目旁的加号会在该项目中打开项目主控，你直接和它对话。主控默认自己执行。用户要求分工，或有边界清楚、值得独立调查的子任务时，可以派执行 Agent。执行线程挂在这个会话下面，步骤清单显示在输入框上方。它的模型和思考等级就是设置里的「项目主控」，在任一处修改，另一处同步。项目的展开状态会保存在本机，当前动手会话所属项目以粗体显示。新中控会话的第一条文字消息会额外请求一次短标题，使用付费模型时可能计费。切换会话后，在后台执行的会话会继续运行。本机的 Codex、Claude Code、OpenCode、pi、omp、Qwen Code、Kimi Code 和 MiniMax Code 也可以当执行 agent，用的是你自己在各家的账号和额度。先在终端里安装并登录，到「设置 → 编码 agent」点「检测」，显示可用后点「去选模型」，在「分工与派发 → 执行 agent」里勾选。
 3. 中控生成需求卡后，可以修改正文、选择项目并确认。「会话操作 → 重新加载界面」后可继续审批。允许写入后，进度卡和中控对话都会收到项目回报。
 4. 在「浏览器与电脑操作」启用浏览器或 Computer Use。浏览器用预览自己的配置目录保持登录，电脑操作的 macOS 授权沿用原设置卡。对明确的本机应用批次或网站操作，可从批准卡选择仅在当前运行会话内允许。
 5. 已保存的会话可用侧栏的「⋯」或右键改名、归档和删除。在侧栏「已归档」搜索并恢复会话。标题栏「会话操作」可导出 HTML 和 Markdown。点「删除」及「确认删除」后，会话移到 macOS 废纸篓。
 6. 在普通对话、项目动手和中控中，可用「＋」或拖入文件添加附件，也可粘贴图片。普通对话支持图片和 UTF-8 文本。项目动手支持图片、文件和目录引用，模型按原有权限读取所引用的内容。中控的需求卡显示附件归属，确认后由核心把附件交给所选项目的主控。
 7. 在中控补充已经派出的需求，核对「追加到需求」卡片的项目和正文，再点「发送」。原主控正在工作时，补充会按确认顺序排队。需求已回报时，从原主控会话接着做。点「作为新需求」会交回中控重新提案，等确认新的需求卡后再派发。
-8. 在「设置 → 中控与派发 → 派发需求」或中控输入栏切换「自动派发」与「每次确认」。自动模式只直接派发把握高、项目有效、附件无警告的需求，以及仍可继续的补充。预览首次沿用「每次确认」。
+8. 在「设置 → 分工与派发 → 派发需求」或中控输入栏切换「自动派发」与「每次确认」。自动模式只直接派发把握高、项目有效、附件无警告的需求，以及仍可继续的补充。预览首次沿用「每次确认」。
 
 **工具调用**　展开工具卡可以查看命令、文件名或其他参数，以及执行结果。运行中的命令会逐段更新输出。回复结束后，点击“已处理”查看折叠的步骤和失败原因。重启后仍能查看保存的参数和结果，执行耗时仅在当前运行期间显示。
 
@@ -412,7 +411,7 @@ app/scripts/dev-preview-macos.sh
 
 在「设置 → 对话与输入 → 系统通知」中切换后台提醒。窗口隐藏时，批准、提问、项目回报和任务结束由宿主处理。回到前台或关闭提醒会清空 macOS 程序坞计数。侧栏的未读标记仍保留到对应会话打开。Windows 托盘提示的计数待实机验证。
 
-「设置 → 模型与供应商 → 中控」、中控输入框和普通新对话共用模型与思考等级，以最后一次保存成功的选择为准。已有普通对话和项目动手会话可以单独改模型。
+「设置 → 分工与派发 → 中控」、中控输入框和普通新对话共用模型与思考等级，以最后一次保存成功的选择为准。已有普通对话和项目动手会话可以单独改模型。
 
 新建按钮与 ⌘N（Windows 为 Ctrl+N）会回到相应的草稿。聊天、中控和各项目分别保留当前窗口里未发送的内容。重复新建不会在侧栏留下空白条目。发送中的草稿会单独处理，以免发送失败时覆盖其他输入。退出应用后，未发送草稿不会保留。
 
@@ -454,7 +453,7 @@ sh app/scripts/build-preview-macos.sh --cutover --universal "$PWD/artifacts/Filo
 - 在动手侧栏「项目」右侧点文件夹加号，或在设置点「添加项目」，工作区内外的目录均可立即确认。外部项目切换工作区后仍保留，可点「从列表移除」取消登记，原文件保留。
 - 忽略或取消登记的工作区目录可以从「已忽略」重新注册。归档后删除项目会移除项目登记及相关会话，保留磁盘上的项目文件夹，并排除该路径。要加回，手动选择文件夹再点「注册」。
 - 在访达直接移走工作区的一个项目时，扫描先识别改名，确认目录消失后将其从列表隐藏，保留历史。如果工作区离线，或至少两个已登记目录同时全部消失，保留登记。可在设置中逐项或批量清理找不到的项目。
-- 供应商直接在「模型与供应商」接入。当前桌面端已撤下旧版数据导入与回退导出。已有的本机设置和会话继续保留。普通会话仍可导出 Markdown 和 HTML。
+- 供应商直接在「模型供应商」接入。当前桌面端已撤下旧版数据导入与回退导出。已有的本机设置和会话继续保留。普通会话仍可导出 Markdown 和 HTML。
 
 ### 打开独立派活预览
 

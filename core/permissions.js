@@ -1,14 +1,19 @@
 import { availableParallelism } from "node:os";
-import { isAbsolute, relative, sep } from "node:path";
+import { basename, isAbsolute, relative, sep } from "node:path";
 import { createFileLocks } from "./file-locks.js";
 import { snapshot, lineDelta } from "./file-changes.js";
 import { isReadOnlyCommand } from "./command-policy.js";
 import { checkScope, loadRoots } from "./scope.js";
 
+/** Whether a tool call only looks: a read, or a command known to change nothing. */
+export const harmless = params => params.kind === "read" ||
+  (params.tool === "bash" && isReadOnlyCommand(params.input?.command));
+
 export class Permissions {
   #commands = new Set();
   #waiting = [];
   #snapshots = new Map();
+  #projects = new Map(); // thread id -> files changed while it holds its whole project
   #roots = { projects: [], workspace: null };
 
   constructor({ limit = Math.max(2, Math.floor(availableParallelism() / 2)) } = {}) {
@@ -29,14 +34,17 @@ export class Permissions {
 
   evaluate(thread, params) {
     const mode = thread.approval ?? "ask";
-    const harmless = params.kind === "read" ||
-      (params.tool === "bash" && isReadOnlyCommand(params.input?.command));
+    const looks = harmless(params);
+    // An agent that does not ask before each change takes the project before it starts.
+    if (params.kind === "project") {
+      return mode === "plan" ? { decision: "deny", reason: "只读规划模式不允许修改项目。" } : { decision: "allow" };
+    }
     const scope = mode === "full" || !thread.cwd ? null :
       checkScope(params.tool, params.input, {
-        cwd: thread.cwd, roots: { ...loadRoots(thread.cwd, null), ...this.#roots },
+        cwd: thread.cwd, roots: { ...loadRoots(thread.cwd), ...this.#roots },
         granted: [...(thread.grantedDirectories ?? [])], readOnlyCommand: isReadOnlyCommand,
       });
-    if (mode === "plan" && (!harmless || scope?.scope === "root")) {
+    if (mode === "plan" && (!looks || scope?.scope === "root")) {
       return { decision: "deny", reason: "只读规划模式不允许此工具执行。" };
     }
     if (params.kind === "write" && (!thread.cwd || !params.paths?.length ||
@@ -44,7 +52,9 @@ export class Permissions {
       return { decision: "deny", reason: "写操作缺少已解析的绝对文件路径。" };
     }
     if (scope) return { decision: "ask", scope };
-    if (harmless || mode === "full" || (mode === "edits" && params.kind === "write")) return { decision: "allow" };
+    // `outside`: it asks to leave its own sandbox. Full access does not stand for that.
+    if (params.outside && !looks) return { decision: "ask" };
+    if (looks || mode === "full" || (mode === "edits" && params.kind === "write")) return { decision: "allow" };
     return { decision: "ask" };
   }
 
@@ -59,6 +69,14 @@ export class Permissions {
       const owners = [...new Set(paths.map(path => this.files.read(owner, path).lockedBy).filter(Boolean))];
       const reasons = [note, ...owners.map(name => `此文件正在由${name}修改，读取结果可能不是最终版本。`)].filter(Boolean);
       return reasons.length ? { decision: "allow", annotate: reasons.join("\n") } : { decision: "allow" };
+    }
+    if (params.kind === "project") {
+      const result = await this.files.acquire(owner, thread.cwd, signal, (holder, path) => {
+        waiting("file-lock", { holderId: holder.id, title: holder.title, path: relative(thread.cwd, path) || basename(path) });
+      }, thread.threadId);
+      if (signal.aborted) return null;
+      if (!result.ok) return { decision: "deny", reason: result.reason };
+      this.#projects.set(thread.threadId, new Set());
     }
     if (params.kind === "write") {
       for (const path of paths) {
@@ -129,6 +147,8 @@ export class Permissions {
     this.#releaseCommand(key);
     const before = this.#snapshots.get(key);
     this.#snapshots.delete(key);
+    const held = this.#projects.get(params.threadId);
+    for (const path of before?.keys() ?? (params.fileChange ? [params.fileChange.path] : [])) held?.add(path);
     if (!before || params.isError || before.size !== 1) return params;
     const [[path, text]] = before;
     const actual = lineDelta(text, snapshot(path));
@@ -138,6 +158,11 @@ export class Permissions {
   releaseThread(thread) {
     for (const key of [...this.#commands]) if (JSON.parse(key)[0] === thread.threadId) this.#releaseCommand(key);
     for (const key of this.#snapshots.keys()) if (JSON.parse(key)[0] === thread.threadId) this.#snapshots.delete(key);
+    const changed = this.#projects.get(thread.threadId);
+    if (changed) {
+      this.#projects.delete(thread.threadId);
+      this.files.releaseProject(thread.threadId, changed);
+    }
     if (!thread.requirementId && !thread.lockOwner) this.files.release(thread.threadId);
   }
 

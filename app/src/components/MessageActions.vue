@@ -2,15 +2,13 @@
 import { tr } from "../lib/i18n.js";
 import { computed, onBeforeUnmount, ref } from "vue";
 import Icon from "./Icon.vue";
-import { state, agentBusy, changingSession, navigationBusy } from "../lib/store.js";
-import { coreDesktop } from "../lib/coreDesktop.js";
 
 const props = defineProps({ text: String, images: Array, question: Boolean, branch: Boolean, edit: Boolean, retry: Boolean, real: Boolean, locked: Boolean });
 defineEmits(["fork", "edit", "retry", "real"]);
-// Core pauses a conversation's own writes while something else is going on in it; pi keeps its
-// own rules. Either way the buttons stay where they are and only stop answering.
-const writeLocked = computed(() => coreDesktop ? props.locked : agentBusy.value || !state.running || !!state.exited);
-const actLocked = computed(() => coreDesktop ? props.locked : navigationBusy.value || !state.running || !!state.exited);
+// Core pauses a conversation's own writes while something else is going on in it.
+// The buttons stay where they are and only stop answering.
+const writeLocked = computed(() => props.locked);
+const actLocked = computed(() => props.locked);
 const feedback = ref("");
 let timer;
 onBeforeUnmount(() => clearTimeout(timer));
@@ -42,11 +40,11 @@ async function copy() {
       <Icon :name="feedback === tr('已复制') ? 'check' : 'copy'" :size="14" />
     </button>
     <button v-if="retry" type="button" class="labeled" :aria-label="tr('重试')" :title="tr('重新请求这一轮')"
-      :inert="changingSession" :disabled="writeLocked" @click="$emit('retry')"><Icon name="refresh" :size="14" />{{ tr('重试') }}</button>
+      :disabled="writeLocked" @click="$emit('retry')"><Icon name="refresh" :size="14" />{{ tr('重试') }}</button>
     <button v-if="edit" type="button" :aria-label="tr('编辑后重新发送')" :title="tr('编辑后重新发送（在分支会话中）')"
-      :inert="changingSession" :disabled="writeLocked" @click="$emit('edit')"><Icon name="pencil" :size="14" /></button>
+      :disabled="writeLocked" @click="$emit('edit')"><Icon name="pencil" :size="14" /></button>
     <button v-if="branch" type="button" :aria-label="tr('从此回答新建分支')" :title="tr('从此回答新建分支')"
-      :inert="changingSession" :disabled="writeLocked" @click="$emit('fork')"><Icon name="branch" :size="15" /></button>
+      :disabled="writeLocked" @click="$emit('fork')"><Icon name="branch" :size="15" /></button>
     <button v-if="real" type="button" class="labeled real" :title="tr('准备冻手！准备冻手！')"
       :disabled="actLocked" @click="$emit('real')"><Icon name="bolt" :size="13" />{{ tr('动手') }}</button>
     <span role="status">{{ feedback }}</span>

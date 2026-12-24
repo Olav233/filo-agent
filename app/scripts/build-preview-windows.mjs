@@ -44,7 +44,7 @@ const hostTarget = resolve(process.env.FILO_PREVIEW_HOST_TARGET_DIR || join(stag
 const build = ["build", "--target", target, "--locked", "--profile", "dev"];
 try {
   mkdirSync(bundle);
-  run(bun, ["node_modules/vite/bin/vite.js", "build", "--mode", "core-desktop", "--outDir", web, "--base", "./"]);
+  run(bun, ["node_modules/vite/bin/vite.js", "build", "--outDir", web, "--base", "./"]);
   config.build.frontendDist = web;
   run("cargo", [...build, "--manifest-path", join(project, "agent", "Cargo.toml"), "-p", "filo-agent", "--bin", "filo-agent"],
     { CARGO_TARGET_DIR:agentTarget });

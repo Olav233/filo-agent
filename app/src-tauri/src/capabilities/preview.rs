@@ -59,7 +59,7 @@ impl PreviewCapabilities {
         let isolated = fixture_home.is_some();
         let (home, agent) = match fixture_home {
             Some(home) => (home.clone(), home.join(".pi/agent")),
-            None => (crate::home(), crate::credentials::agent_dir()),
+            None => (crate::home(), super::agent_dir()),
         };
         Self {
             home,

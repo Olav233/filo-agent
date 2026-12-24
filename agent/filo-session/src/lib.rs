@@ -193,15 +193,33 @@ impl Journal {
     }
 }
 
+/// A journal opened with its exclusive lock.
+struct Locked(File);
+
+impl Locked {
+    fn new(file: File) -> io::Result<Self> {
+        file.try_lock()?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for Locked {
+    // The lock belongs to the open file, which a child process shares from its fork until its
+    // exec. Closing only our descriptor would leave the journal locked for that long.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 struct Writer {
-    file: File,
+    file: Locked,
     len: u64,
     modified: SystemTime,
 }
 
 impl Writer {
-    fn new(file: File) -> io::Result<Self> {
-        let snapshot = file.metadata()?;
+    fn new(file: Locked) -> io::Result<Self> {
+        let snapshot = file.0.metadata()?;
         Ok(Self {
             file,
             len: snapshot.len(),
@@ -210,15 +228,15 @@ impl Writer {
     }
 
     fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        let current = self.file.metadata()?;
+        let current = self.file.0.metadata()?;
         if current.len() != self.len || current.modified()? != self.modified {
             return Err(io::Error::other(
                 "Session changed on disk; close and reopen it before writing",
             ));
         }
-        self.file.write_all(bytes)?;
-        flush(&self.file)?;
-        let current = self.file.metadata()?;
+        self.file.0.write_all(bytes)?;
+        flush(&self.file.0)?;
+        let current = self.file.0.metadata()?;
         self.len += bytes.len() as u64;
         self.modified = current.modified()?;
         Ok(())
@@ -325,9 +343,8 @@ impl Session {
         let root = root.canonicalize()?;
         let path = locate(&root, reference)?;
         let file = OpenOptions::new().read(true).append(true).open(&path)?;
-        file.try_lock()?;
-        let mut writer = Writer::new(file)?;
-        let mut journal = Journal::load(&mut writer.file)?;
+        let mut writer = Writer::new(Locked::new(file)?)?;
+        let mut journal = Journal::load(&mut writer.file.0)?;
         if journal.version() > VERSION {
             return Err(invalid("A newer Pi session format requires a newer agent"));
         }
@@ -492,9 +509,8 @@ impl Session {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let mut file = options.open(path)?;
-        file.try_lock()?;
-        file.rewind()?;
+        let mut file = Locked::new(options.open(path)?)?;
+        file.0.rewind()?;
         Writer::new(file)
     }
 }
@@ -577,9 +593,9 @@ pub fn with_locked_paths<'a, T>(
         if !visited.insert(path.clone()) {
             continue;
         }
-        let mut file = OpenOptions::new().read(true).write(true).open(&path)?;
-        file.try_lock()?;
-        Journal::load(&mut file)?;
+        let file = OpenOptions::new().read(true).write(true).open(&path)?;
+        let mut file = Locked::new(file)?;
+        Journal::load(&mut file.0)?;
         locks.push(file);
         paths.push(path);
     }
@@ -610,4 +626,32 @@ fn relative_ref(root: &Path, path: &Path) -> io::Result<String> {
         .to_str()
         .ok_or_else(|| invalid("Session path must be UTF-8"))?
         .replace(std::path::MAIN_SEPARATOR, "/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_a_session_unlocks_it_while_a_child_process_still_holds_the_file() {
+        let root = std::env::temp_dir().join(format!("filo-session-lock-{}", Uuid::now_v7()));
+        fs::create_dir_all(&root).unwrap();
+        let mut session = Session::new_file(&root.canonicalize().unwrap(), &root, None).unwrap();
+        session
+            .append(vec![json!({"type":"session_info","name":"Lock"})])
+            .unwrap();
+        let reference = session.reference().to_owned();
+        // A duplicate shares the open file and its lock, as a forked child does before its exec.
+        let inherited = session.writer.as_ref().unwrap().file.0.try_clone().unwrap();
+        assert!(Session::resume(&root, &reference).is_err());
+        drop(session);
+
+        let session = Session::resume(&root, &reference).unwrap();
+        // Letting go of the old copy must not release the new owner's lock.
+        drop(inherited);
+        assert!(with_locked_path(&root, &reference, |_| Ok(())).is_err());
+        drop(session);
+        with_locked_path(&root, &reference, |_| Ok(())).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
 }

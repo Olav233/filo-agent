@@ -5,10 +5,12 @@ import { mergeChange } from "./file-changes.js";
 import { RpcError } from "./rpc.js";
 import { HUB_QUESTION, LEAD_QUESTION } from "./questions.js";
 import { updateProjectMapTool } from "./project-maps.js";
-import { attachmentNotes, describeAttachments, handoffMessage, sourceReferences } from "./hub-attachments.js";
+import { attachmentNotes, attachmentTexts, describeAttachments, handoffMessage, sourceReferences } from "./hub-attachments.js";
 import { Capabilities, deliveryPins, mergePins, pinNotes, pinWarnings, requestedPins, splitPins } from "./capabilities.js";
 import { checkCoverage, checklist, expectedKeysSchema, validAssignment } from "./worker-coverage.js";
-import { delegationRule, listedModels, modelNames, namedModel, offeredModels, pickedModel, planReminder, workerModels } from "./worker-models.js";
+import { externalAgent } from "./external-agent.js";
+import { nearestLevel } from "./thinking-levels.js";
+import { delegationRule, modelNames, namedModel, offeredModels, pickedModel, planReminder, workerModels } from "./worker-models.js";
 
 const ACTIVE = new Set(["queued", "starting", "running"]);
 const REPORT_PREFIX = "项目回报 ";
@@ -58,6 +60,7 @@ const requirementFields = {
   skills: { type: "array", maxItems: 10, items: textField, description: "用户明确点名的技能。" },
   mcp: { type: "array", maxItems: 10, items: textField, description: "用户明确点名的 MCP 服务器。" },
 };
+const questionField = { type: "boolean", description: "用户只是提问，要看项目才能回答时填 true。项目主控只读查看，不改动，不需要用户确认。" };
 const taskTitle = { type: "string", description: "动作加对象的短标题，20 字以内，例如「补完椰子蟹网页」。不要照抄用户原话。" };
 const propose = tool("propose_requirement", "提出需求",
   "提出需求，由核心按用户设置决定是否需要确认。每次给出项目匹配理由和把握。用原始用户消息的条目编号引用要求和附件。只在用户明确要求修改附件时标记 modify。", {
@@ -65,7 +68,7 @@ const propose = tool("propose_requirement", "提出需求",
     title: taskTitle, requirement: textField, reason: textField,
     confidence: { type: "string", enum: ["high", "medium", "low"],
       description: "对项目归属的把握。只有用户明确指定，或需求与登记项目明确且唯一匹配时才填 high。" },
-    ...requirementFields,
+    question: questionField, ...requirementFields,
   }, ["project", "requirement", "userMessageIds"]);
 const proposeNew = tool("propose_new_project", "新建项目",
   "工作区里没有适合的项目时，提议新建项目。用户确认后，宿主会创建空目录并登记，核心再派发。", {
@@ -75,9 +78,9 @@ const proposeNew = tool("propose_new_project", "新建项目",
 const followUp = tool("follow_up_requirement", "追加到需求",
   "续接已结束的需求，或用户明确要求在当前工作做完后追加下一步。调整运行中的工作用 steer_requirement。", {
     id: { type: "string", description: "已派需求编号，来自最近的需求、确认结果或项目回报。" },
-    title: taskTitle, message: textField, ...requirementFields,
+    title: taskTitle, message: textField, question: questionField, ...requirementFields,
   }, ["id", "message", "userMessageIds"]);
-const { title: _roundTitle, ...steerFields } = followUp.parameters.properties;
+const { title: _roundTitle, question: _question, ...steerFields } = followUp.parameters.properties;
 const steerRequirement = { ...tool("steer_requirement", "调整当前需求",
   "将用户的纠正或补充送入正在执行的需求。选择准确的需求编号，引用用户原话。原有工具和授权范围不变。",
   steerFields, ["id", "message", "userMessageIds"]), sequential:true };
@@ -150,6 +153,10 @@ const actRole = offered => ["你是这个项目的项目主控，用户直接和
 export const ACT_ROLE = actRole([]);
 const WORKER_ROLE = ["你是执行 Agent。用户原话供核对约束，只做主控分给你的部分。先简报结论、依据（来源位置、关联键和数值）和未解决事项，再附必要细节。",
   ...EXECUTION_RULES].join("\n");
+// Another agent has its own tools, so only what the report needs is said.
+const EXTERNAL_ROLE = ["你是 Filo 派出的执行 Agent，结果交给项目主控。用户原话供核对约束，只做分给你的部分，不提问，不提交 Git。",
+  "最后的回复就是回报：先简报结论、依据（来源位置、关联键和数值）和未解决事项，再附必要细节。",
+  "按要求验证并交付，说明阻塞和没有验证的部分。"].join("\n");
 export const ACT_HOST_TOOLS = [runWorker, collectWorker, readWorkerReport, updatePlan, updateProjectMapTool];
 
 // Reduced tool lists are kept for explicit historical replays outside the desktop.
@@ -216,6 +223,17 @@ function moveRound(round, hubThreadId, itemId) {
 
 const quoted = (quote, requirement) => quote ? `针对回报「${quote}」\n\n${requirement}` : requirement;
 
+/**
+ * A round that only answers is no task (docs/decisions.md 2026-12-23). "question": the hub passed a
+ * question on, so the round is read-only. "reply": the user's words to a report, which may ask for
+ * anything; the round becomes a task once the lead does more than look.
+ */
+const answerOf = (row, follow) => follow ? follow.answer : row.initialAnswer;
+const ANSWER_NOTE = {
+  question: "用户只是提问。只读查看，不做任何改动，直接回答。不用列步骤，也不用写下一步建议。",
+  reply: "如果用户只是提问，直接回答，不用列步骤，也不用写下一步建议。",
+};
+
 /** The steps of an update_plan call, cleaned for display and storage. */
 export function planSteps(args) {
   const plan = (Array.isArray(args?.steps) ? args.steps.slice(0, 12) : []).map(step => ({
@@ -255,16 +273,13 @@ function modelPreferences(value, names) {
       (value.projects != null && (typeof value.projects !== "object" || Array.isArray(value.projects)))) {
     throw invalid("Invalid model preferences");
   }
-  const workers = list => workerModels(list, names).map(entry => ({ ...entry, ...roleModel(entry) }));
   const projects = new Map(Object.entries(value.projects ?? {}).map(([id, options]) => {
     if (!options || typeof options !== "object" || Array.isArray(options)) throw invalid("Invalid project models");
     return [id, { lead: options.lead == null ? null : model(options.lead),
-      worker: options.worker == null ? null : model(options.worker),
-      // An empty list of its own is a choice too: nothing is offered in this project.
-      workers: options.workers == null ? null : workers(options.workers) }];
+      worker: options.worker == null ? null : model(options.worker) }];
   }));
   return { hub: roleModel(value.hub), lead: roleModel(value.lead), worker: roleModel(value.worker),
-    workers: workers(value.workers), projects,
+    workers: workerModels(value.workers, names).map(entry => ({ ...entry, ...roleModel(entry) })), projects,
     fallback: value.fallback == null ? null : model(value.fallback) };
 }
 
@@ -510,28 +525,29 @@ export class Dispatch {
       persist: true, tools: [], basePrompt: "none", hostTools: [propose, proposeNew, steerRequirement, followUp, requirementStatus, stopRequirement, HUB_QUESTION] };
   }
 
-  #offered(projectId) { return offeredModels(this.#config?.modelPreferences, projectId); }
+  get #offered() { return offeredModels(this.#config?.modelPreferences); }
 
-  /** What a lead is told: how it hands work out depends on the models the user offers in its project. */
-  actRole(projectId) { return actRole(this.#offered(projectId)); }
+  /** What a lead is told: how it hands work out depends on the models the user offers. */
+  actRole() { return actRole(this.#offered); }
 
-  #leadRole(run) { return leadRole(this.#offered(run.row.project.id)); }
+  get #leadRole() { return leadRole(this.#offered); }
 
   /** The answer to a published plan, with a reminder of the steps no worker has yet. */
-  planResult(args, projectId, handed) {
-    return hostResult("步骤已更新。" + planReminder(args.steps.slice(0, 12), this.#offered(projectId), handed ?? []));
+  planResult(args, handed) {
+    return hostResult("步骤已更新。" + planReminder(args.steps.slice(0, 12), this.#offered, handed ?? []));
   }
 
   /** Starts one task on the model the lead picked, or on the one the user named for it. Only a
    *  model from outside the list has to wait for the catalog. */
-  #assignment(args, project, texts, owner, start) {
-    const offered = this.#offered(project.id), picked = pickedModel(args.model, offered);
+  #assignment(args, texts, owner, start) {
+    const offered = this.#offered, picked = pickedModel(args.model, offered);
     if (picked !== null) return start({ picked });
     const name = text(args.model, "model", 128);
-    return this.availableModels().then(catalog => {
-      const named = namedModel(name, texts, catalog, owner.model?.provider, offered);
+    return this.availableModels(true).then(catalog => {
+      const listed = this.#config?.modelPreferences?.workers ?? [];
+      const named = namedModel(name, texts, catalog, owner.model?.provider, offered, listed);
       // One of the listed models keeps the thinking level it has there.
-      const picked = listedModels(this.#config?.modelPreferences, project.id).find(entry => sameModel(entry.model, named));
+      const picked = listed.find(entry => sameModel(entry.model, named));
       return start({ picked, named });
     });
   }
@@ -545,17 +561,19 @@ export class Dispatch {
     // The first model on the user's list does the work that none was picked for. A model set for
     // the role itself, as older hosts send it, comes before the general list.
     const standing = role !== "worker" || chosen ? undefined
-      : own?.workers?.[0] ?? (own?.worker || choice?.model ? undefined : preferences.workers[0]);
+      : own?.worker || choice?.model ? undefined : preferences.workers[0];
     const explicit = chosen ?? standing?.model ?? own?.[role] ?? choice?.model;
     if (!explicit && !choice && !preferences.fallback) return { model: preset };
     const requested = explicit ?? (choice ? current?.model : preset);
     const preferredLevels = [task?.picked?.thinking, standing?.thinking, choice?.thinking, explicit || choice ? current?.thinking : null];
-    return this.availableModels().then(catalog => {
+    // Only work for another agent waits, and only for that one.
+    return this.availableModels(externalAgent(requested)?.id ?? false).then(catalog => {
       const find = selected => selected && catalog.find(entry => sameModel(entry, selected));
       const available = find(requested);
       const selection = explicit ?? (available ? requested : preset);
       const selected = available ?? find(selection);
-      const resolveThinking = entry => preferredLevels.find(level => entry?.thinkingLevels?.includes(level)) ?? "off";
+      const resolveThinking = entry => preferredLevels.find(level => entry?.thinkingLevels?.includes(level))
+        ?? nearestLevel(entry, preferredLevels.find(Boolean));
       const alternate = !sameModel(selection, preferences.fallback) && find(preferences.fallback);
       const fallback = alternate ? { model: preferences.fallback, thinking: resolveThinking(alternate) } : undefined;
       if (!selected && fallback) {
@@ -621,8 +639,9 @@ export class Dispatch {
     }
     const root = this.#config.workspaceRoot;
     return { role: "你是 Filo 中控。用 propose_requirement 选择登记的项目，核心按用户设置决定是否需要确认。"
-        + (root ? "没有合适的项目时可用 propose_new_project，等待用户确认目录和需求。" : "设置工作区后才可提议新建项目。")
-        + "每条消息都重新判断意图和目标。普通讨论直接回答。查询进度或不清楚状态用 requirement_status。按项目和具体需求匹配，勿默认最近项目。指代不清或多个目标匹配先 ask_user。"
+        + (root ? "没有合适的项目时可用 propose_new_project，等待用户确认目录和需求。"
+          : projects.length ? "设置工作区后才可提议新建项目。" : "现在没有登记的项目，也没有工作区，只能对话。用户要求改动或新建时，请其先在设置的「工作区与项目」中选择工作区目录或添加项目。")
+        + "每条消息都重新判断意图和目标。提问、讨论和比较方案直接回答，不派发。要看项目里的内容才能回答的提问，用 propose_requirement 或 follow_up_requirement 并填 question=true。用户要求改动、新建或执行时才当作需求派发。查询进度或不清楚状态用 requirement_status。按项目和具体需求匹配，勿默认最近项目。指代不清或多个目标匹配先 ask_user。"
         + "同一项目切到独立模块或新任务用 propose_requirement，在标题开头写明模块或任务。回到原模块时按项目、模块和具体目标查找原需求编号，不能默认选最近一条。线索不足先用 requirement_status 按项目查，仍不唯一就 ask_user。"
         + "纠正或补充正在执行的需求用 steer_requirement，保留未冲突约束。已结束的同一需求或用户明确说做完再做才用 follow_up_requirement。明确停止整个需求才用 stop_requirement。跨项目逐项处理，不影响无关任务。送达不代表已执行。"
         + "需求完成后，核心把项目回报原文记在对话里，直接给用户看，不会请你回复。用户之后说话时，结合这些回报回答；如果回报满足了用户已经提出的下一步的前置条件，可以提出那一步，继续引用用户的原始消息。不要把项目回报当作用户新增的要求。"
@@ -631,14 +650,21 @@ export class Dispatch {
       "active-constraints": available.length ? "最近的需求（编号 · 项目 · 标题 · 状态 · 进行中的约束）\n" + available.join("\n") : "" };
   }
 
-  async hubInput(input) {
+  /** A hub whose model reads images gets them as they are; any other keeps them for display. */
+  async #seesImages(current, activeTurn) {
+    const model = activeTurn ? current?.model : (await this.#roleOptions(this.#config, "hub", current)).model;
+    return (await this.availableModels(false)).find(entry => sameModel(entry, model))?.input?.includes("image") === true;
+  }
+
+  async hubInput(input, current, activeTurn) {
     if (!Array.isArray(input)) return { input, hidden: "" };
-    const routed = input.map(part => part?.type === "image" ? { ...part, displayOnly: true } : part);
+    const hide = input.some(part => part?.type === "image") && !await this.#seesImages(current, activeTurn);
+    const routed = hide ? input.map(part => part?.type === "image" ? { ...part, displayOnly: true } : part) : input;
     const files = await describeAttachments([{ id: "current", input: routed }], this.#config.projects, undefined, [], this.#config.workspaceRoot);
     const text = visibleText(routed);
     const note = imageNote(routed, text);
-    return { input: routed, hidden: [note, hubInputReference(routed, note || text), pinNotes(splitPins(text)), attachmentNotes(files)]
-      .filter(Boolean).join("\n\n") };
+    return { input: routed, hidden: [note, hubInputReference(routed, note || text), pinNotes(splitPins(text)), attachmentNotes(files),
+      await attachmentTexts(files)].filter(Boolean).join("\n\n") };
   }
 
   async draft(thread, args, name = "propose_requirement") {
@@ -654,6 +680,9 @@ export class Dispatch {
     const targetId = follow ? text(args.id, "requirement id", 256) : null;
     const target = follow ? this.#rows.get(targetId) : null;
     const current = steering && this.#running(targetId);
+    if (current && answerOf(target, current.current.follow) === "question") {
+      throw invalid("这一轮只读回答提问，不能插话。要改动或继续提问请用 follow_up_requirement。");
+    }
     const selectedProject = newProject ? null : this.#config.projects.get(follow ? target?.project.id : args.project);
     const project = selectedProject && (!target || selectedProject.cwd === target.project.cwd) ? selectedProject : null;
     const message = text(follow ? args.message : args.requirement, "requirement", 8000);
@@ -694,6 +723,7 @@ export class Dispatch {
     return { hubThreadId: thread.threadId, project, title: target?.title ?? title(args.title, message), requirement: message,
       constraints, userMessages, files, warnings, capabilityWarnings, reason, confidence, ...pins,
       ...(steering && { steer:true, round:current.current.follow?.id ?? targetId }),
+      ...(args.question === true && !steering && !newProject && { question: true }),
       ...(follow && { target: targetId, replaceConstraints: args.constraints != null }),
       ...(follow && !steering && { roundTitle: args.title?.trim?.() ? title(args.title, message) : clauseTitle(message, target?.title ?? "") }),
       ...(newProject && { newProject }) };
@@ -710,12 +740,13 @@ export class Dispatch {
   }
 
   canAutoDispatch(draft, files = draft.files) {
-    if (this.#config?.hubDispatch !== "auto" || !draft.project || draft.newProject || draft.warnings?.length) return false;
+    if (!this.#config || (this.#config.hubDispatch !== "auto" && !draft.question) || !draft.project || draft.newProject || draft.warnings?.length) return false;
     const project = this.#config.projects.get(draft.project.id);
     if (project?.cwd !== draft.project.cwd || files.some(file => file.owner.kind === "missing" ||
       (file.requestedRole === "modify" && file.role !== "modify"))) return false;
     if (pinWarnings(draft, this.capabilities.forProject(project.cwd)).length) return false;
-    if (!draft.target) return draft.confidence === "high";
+    // A read-only look at the wrong project costs little, so a question needs less certainty.
+    if (!draft.target) return draft.confidence === "high" || (draft.question === true && draft.confidence === "medium");
     const target = this.#rows.get(draft.target);
     return Boolean(target && (this.#live.has(target.id) || this.leadSession?.(target.leadThreadId)));
   }
@@ -819,7 +850,7 @@ export class Dispatch {
     return this.#transition(run.row.id, async () => {
       const lead = await this.#leadForSteer(run,turn);
       this.heard(thread, visibleText(params.input));
-      return this.#sendSteer(lead, params.input, contextFor(turn.brief, this.#leadRole(run)), params.behavior);
+      return this.#sendSteer(lead, params.input, contextFor(turn.brief, this.#leadRole), params.behavior);
     });
   }
 
@@ -843,6 +874,20 @@ export class Dispatch {
       }
     }
     return copy;
+  }
+
+  /** The lead did more than look, so what began as a reply is a task after all. */
+  worked(thread) {
+    const run = this.#live.get(thread.requirementId);
+    if (run && thread.role === "lead" && !thread.direct && thread.threadId === run.row.leadThreadId) this.#worked(run);
+  }
+
+  #worked(run) {
+    const { row, current: { follow } } = run;
+    if (answerOf(row, follow) !== "reply") return;
+    if (follow) delete follow.answer;
+    else delete row.initialAnswer;
+    this.#changed(row);
   }
 
   #setPhase(run, phase) {
@@ -925,11 +970,11 @@ export class Dispatch {
     if (creation && this.#config.workspaceRoot !== creation.root) throw invalid("工作区已变化，请重新确认项目。");
     if (options.automatic) this.#recheckAutomaticDispatch(draft, files);
     const id = randomUUID();
-    const { newProject, capabilityWarnings, ...proposal } = draft;
+    const { newProject, capabilityWarnings, question, ...proposal } = draft;
     const warnings = [...draft.warnings.filter(warning => !capabilityWarnings?.includes(warning)),
       ...pinWarnings(draft, this.capabilities.forProject(project.cwd))];
     const row = { ...proposal, id, project, requirement, files, warnings, workerLimit, leadThreadId: "lead-" + id, status: "starting", phase: "plan",
-      workers: [], created: Date.now(), summary: "", delivery: null, ...(options.automatic && { automatic: true }) };
+      workers: [], created: Date.now(), summary: "", delivery: null, ...(question && { initialAnswer: "question" }), ...(options.automatic && { automatic: true }) };
     if (this.#config.requirementLimit) {
       row.status = "queued";
       row.started = null;
@@ -985,12 +1030,13 @@ export class Dispatch {
     const draft = { hubThreadId: hub.threadId, target: row.id, project: row.project, userMessages, warnings: [], ...pins,
       requirement: sourceReferences(splitPins(original).body).body.trim() || "查看附件。",
       files: await describeAttachments([item], this.#config.projects, row.project.id, undefined, this.#config.workspaceRoot),
-      roundTitle, quote, ...(!direct && { source: { itemId, ...(suggestion !== undefined && { suggestion }) } }) };
+      roundTitle, quote, ...(suggestion === undefined && { answer: "reply" }), ...(!direct && { source: { itemId, ...(suggestion !== undefined && { suggestion }) } }) };
     const send = change => this.append({ ...draft, ...change }, new AbortController().signal, {}, { items: new Map([[item.id, item]]) });
     const live = this.#live.get(row.id);
     const spoken = live ? live.current.follow : row.followUps?.at(-1);
     let result, joined = false;
-    if (suggestion === undefined && live && row.status === "running") {
+    // A read-only answer cannot take on work, so what the user adds waits for a round of its own.
+    if (suggestion === undefined && live && row.status === "running" && answerOf(row, live.current.follow) !== "question") {
       try {
         result = await send({ steer: true, round: live.current.follow?.id ?? row.id });
         joined = true;
@@ -1049,7 +1095,7 @@ export class Dispatch {
     const reason = plainText(result.summary ?? "").slice(0, 200);
     return this.append({ hubThreadId, target: row.id, project: row.project, userMessages: found ? userMessages : [], files, warnings: [],
       ...mergePins(follow ?? row), requirement: round.requirement, roundTitle: round.title ?? clauseTitle(round.requirement, row.title), anchorItemId,
-      retry: { round, status: result.status, reason, missing: !found && attached } },
+      answer: answerOf(row, follow), retry: { round, status: result.status, reason, missing: !found && attached } },
     new AbortController().signal, {}, hub);
   }
 
@@ -1093,7 +1139,7 @@ export class Dispatch {
         const brief = { userMessages:[...originals.values()],
           constraints:draft.replaceConstraints ? draft.constraints : turn.brief.constraints };
         await this.#sendSteer(lead, [{type:"text",text:delivery.text}, ...images],
-          contextFor(brief, this.#leadRole(live), delivery.notes));
+          contextFor(brief, this.#leadRole, delivery.notes));
         turn.brief = brief;
         turn.pins = mergePins(turn.pins, draft);
         const messages = new Map(row.userMessages.map(m=>[m.id,m]));
@@ -1123,6 +1169,8 @@ export class Dispatch {
         status: live || this.#config.requirementLimit ? "queued" : "starting", started: null,
         messageIds: draft.userMessages.map(message => message.id), ...(draft.anchorItemId && { anchorItemId: draft.anchorItemId }),
         ...mergePins(draft), ...(source && { source }), ...(draft.retry && { retry: true }), ...(options.automatic && { automatic: true }) };
+      const answer = draft.question ? "question" : draft.answer;
+      if (answer) follow.answer = answer;
       const constraints = draft.replaceConstraints ? draft.constraints : row.constraints;
       const originals = new Map(row.userMessages.map(message => [message.id, message]));
       for (const message of draft.userMessages) originals.set(message.id, message);
@@ -1238,8 +1286,11 @@ export class Dispatch {
       turn.ready = Promise.withResolvers();
       let result;
       try {
-        const delivery = deliveryPins(handoffMessage(retried(turn.retry, quoted(turn.quote, turn.requirement)), row.project, turn.files), turn.pins,
+        const answer = answerOf(row, turn.follow);
+        const words = retried(turn.retry, quoted(turn.quote, turn.requirement));
+        const delivery = deliveryPins(handoffMessage(answer ? `${words}\n\n${ANSWER_NOTE[answer]}` : words, row.project, turn.files), turn.pins,
           this.capabilities.forProject(row.project.cwd));
+        const readOnly = answer === "question";
         const { missingSkills, missingMcp } = delivery;
         Object.assign(turn, { missingSkills, missingMcp });
         row.missingSkills = [...new Set([...(row.missingSkills ?? []), ...missingSkills])];
@@ -1252,12 +1303,14 @@ export class Dispatch {
         result = await this.run({
           threadId: row.leadThreadId, cwd: row.project.cwd, ...(!turn.resume && { name: "需求 · " + row.title }),
           persist: true, ...await this.#projectRoleOptions(run, turn, "lead"),
+          tools: readOnly ? READ_ONLY_TOOLS : undefined,
           repeatFailureThreshold: run.config.repeatFailureThreshold,
           hostTools: [runWorker, collectWorker, readWorkerReport, LEAD_QUESTION, updatePlan, updateProjectMapTool],
           // The user may have talked to the lead since, so resume its latest session.
           resume: turn.resume, sessionRef: this.leadSession?.(row.leadThreadId) ?? row.sessionRef,
-        }, { role: "lead", requirementId: row.id, source: row.project.name, approval: this.#config?.approvalMode ?? "ask" }, delivery.text,
-        contextFor(turn.brief, this.#leadRole(run), delivery.notes), abort.signal, turn.images);
+        }, { role: "lead", requirementId: row.id, source: row.project.name, readOnly,
+          approval: readOnly ? "plan" : this.#config?.approvalMode ?? "ask" }, delivery.text,
+        contextFor(turn.brief, this.#leadRole, delivery.notes), abort.signal, turn.images);
       } catch (error) {
         result = { status: "failed", text: error instanceof UnavailableModel ? error.message : "项目主控执行失败。" };
       } finally {
@@ -1298,7 +1351,7 @@ export class Dispatch {
         throw new RpcError(-32001, "暂时无法保存需求步骤，请重试。");
       }
       this.publish(this.#view(run.row));
-      return this.planResult(args, run.row.project.id,
+      return this.planResult(args,
         run.row.workers.filter(worker => worker.followUpId === turn.follow?.id && worker.picked).map(worker => worker.picked));
     });
   }
@@ -1465,11 +1518,14 @@ export class Dispatch {
     if (args.kind === "modify" && this.#config?.approvalMode === "plan") {
       throw new RpcError(-32001, "只读规划模式只能派发只读任务。");
     }
+    if (args.kind === "modify" && answerOf(run.row, run.current.follow) === "question") {
+      throw new RpcError(-32001, "这轮只回答提问，只能派发只读任务。");
+    }
     this.#checkWorker(thread, args, signal);
     const task = text(args.task, "worker task", 8000);
     const turn = run.current;
     const said = [...turn.brief?.userMessages.map(message => message.text) ?? [], ...turn.heard ?? []];
-    return this.#assignment(args, run.row.project, said, thread, assignment => {
+    return this.#assignment(args, said, thread, assignment => {
       if (assignment.named && (signal.aborted || run.abort.signal.aborted || this.#live.get(run.row.id) !== run || run.current !== turn)) {
         throw new RpcError(-32001, "这轮需求已结束。");
       }
@@ -1483,6 +1539,7 @@ export class Dispatch {
       ...(run.current.follow && { followUpId: run.current.follow.id }),
       task, kind: args.kind, ...(assignment.picked && { picked: assignment.picked.model }), ...(assignment.named && { named: true }), title: title(args.title, task), status: "queued", summary: "" };
     row.workers.push(worker);
+    this.#worked(run);
     this.#setPhase(run, "exec");
     this.#changed(row);
     return this.#enqueueWorker(run, thread, worker, signal, { ...args, assignment }, run.current);
@@ -1505,7 +1562,7 @@ export class Dispatch {
     const spoken = [...thread.items.values()].filter(item => item.kind === "user").slice(-3).map(item => visibleText(item.input));
     this.#checkWorker(thread, args, signal);
     const task = text(args.task, "worker task", 8000);
-    return this.#assignment(args, project, spoken, thread, assignment => {
+    return this.#assignment(args, spoken, thread, assignment => {
       if (assignment.named) {
         if (signal.aborted) throw new RpcError(-32001, "当前主控回合已失效。");
         this.#checkWorker(thread, args, signal);
@@ -1601,7 +1658,7 @@ export class Dispatch {
     countChange(row.changedFiles ??= [], change, author);
     countChange(changesFor(row, entry?.turn ?? run.current), change, author);
     // Where models are offered for work, a lead that edits files itself shows with its own model.
-    if (!entry && thread.model && this.#offered(row.project.id).length) {
+    if (!entry && thread.model && this.#offered.length) {
       const { provider, id } = thread.model;
       if (run.current.follow) run.current.follow.leadModel = { provider, id };
       else row.initialLeadModel = { provider, id };
@@ -1642,12 +1699,13 @@ export class Dispatch {
     if (!direct) this.#changed(row);
     try {
       const requested = splitPins(worker.task);
-      const catalog = this.capabilities.forProject(row.project.cwd);
-      const delivery = deliveryPins(requested.body, mergePins(turn?.pins, requested), readOnly ? { ...catalog, mcp: [] } : catalog);
       const selection = direct ? this.#roleOptions(config, "worker", null, row.project, entry.assignment)
         : this.#projectRoleOptions(run, turn, "worker", entry.assignment);
       const options = selection instanceof Promise ? await selection : selection;
       combined.throwIfAborted();
+      const catalog = this.capabilities.forProject(row.project.cwd);
+      const deliver = model => deliveryPins(requested.body, mergePins(turn?.pins, requested),
+        readOnly || externalAgent(model) ? { ...catalog, mcp: [] } : catalog);
       if (!direct) {
         worker.model = options.model;
         if (options.fallback?.unavailablePrimary) worker.fallback = true;
@@ -1657,13 +1715,21 @@ export class Dispatch {
         ? { parentThreadId: owner.threadId, projectId: row.project.id, lockOwner: owner.threadId }
         : { requirementId: row.id };
       const approval = direct ? owner.approval ?? config.approvalMode : this.#config?.approvalMode ?? "ask";
-      result = await this.run({
+      const start = (options, delivery = deliver(options.model)) => this.run({
         threadId: worker.threadId, cwd: row.project.cwd, name: "执行 · " + worker.title, persist: true,
         ...options,
         tools: readOnly ? READ_ONLY_TOOLS : undefined,
         repeatFailureThreshold: config.repeatFailureThreshold,
       }, { role: "worker", ...identity, readOnly, approval: readOnly ? "plan" : approval }, delivery.text + checklist(entry.expectedKeys),
-      contextFor(brief, WORKER_ROLE, delivery.notes), combined);
+      contextFor(brief, externalAgent(options.model) ? EXTERNAL_ROLE : WORKER_ROLE, delivery.notes), combined);
+      result = await start(options);
+      // filo-agent changes to the fallback model by itself. Another agent cannot, so the work starts over.
+      if (result.modelError?.unavailable && options.fallback && !combined.aborted) {
+        const { model, thinking } = options.fallback;
+        Object.assign(worker, { threadId: worker.threadId + "-f", ...(!direct && { model, fallback: true }) });
+        if (!direct) this.#changed(row);
+        result = await start({ ...options, model, thinking, fallback: undefined });
+      }
       worker.status = combined.aborted ? "stopped" : result.status;
       if (!direct) {
         worker.summary = combined.aborted ? "" : bound(result.text || "", 4000, "\n[…节选，原文见执行会话…]\n");
@@ -1738,7 +1804,7 @@ export class Dispatch {
     const summary = bound(response || "项目主控已结束。", 4000, "\n[…完整汇报见项目主控会话…]\n");
     const changed = changesFor(row, current);
     const roundTitle = current.follow?.title ?? row.title;
-    if (status === "done" && this.#config?.approvalMode !== "plan") {
+    if (status === "done" && this.#config?.approvalMode !== "plan" && !answerOf(row, current.follow)) {
       const paths = changed.filter(file => file.add !== 0 || file.del !== 0).map(file => file.path);
       await this.recordTask(row.project.cwd, roundTitle, paths)
         .catch(() => this.onError("无法保存项目地图中的最近任务。"));

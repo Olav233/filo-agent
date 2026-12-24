@@ -81,6 +81,8 @@ filo-agent（一个进程，tokio 多线程运行时）
 
 图片在模型请求编码前统一适配，不改原始会话和工具结果。浏览器截图的模型副本最长边 2000 像素，Base64 上限 200 KiB，超限时等比缩放并尝试不同 JPEG 质量。每次请求的图片合计按编码后 40 MiB 控制，保护最新用户附件，再按从新到旧的顺序保留可容纳的图片。缺失图片以文字说明，保留工具调用和结果的配对。DeepSeek Flash 检查单边 8192 像素，15 张起收紧到 4096 像素，最多 600 张，请求体上限 48 MiB。图片错误只输出固定分类。重试、重开会话和新请求沿用同一逻辑。
 
+Agent 用回环请求头 `X-Filo-Session` 把会话 id 交给代理。代理只对 `https://opencode.ai` 转成它要求的 `x-opencode-session`，并附上 Filo 自己的 User-Agent。不属于任何对话的请求由代理补一个随机 id。其他供应商收不到会话 id。
+
 桌面主回合的请求通过回环请求头 `X-Filo-Turn: 1` 区分。该标记留在本机。宿主只对已适配的官方服务声明可选联网能力，用户无需配置 Exa。DeepSeek Flash 在没有函数工具时使用原生搜索和链接阅读。有函数工具时不混发原生工具。项目主控按当前官方 Flash 路由提供搜索和抓取函数，核心只转发模型选择的关键词或网址，桌面代理使用同一供应商凭据请求固定的 /v1/tools/search 或 /v1/tools/fetch，成功有结果时单独计费。官方 Pro 预设由同源 Responses 接入搜索。百炼支持的千问 Chat Completions 使用 `enable_search`。摘要和连接检查不带标记。服务端搜索记录只在同供应商、同模型、同协议回放，模型决定是否调用。
 
 桌面内置供应商按服务分组，首次选择由静态目录中的默认模型定位协议、地址及整组模型。普通服务先填 API Key。云服务只额外收集必要的资源信息。多协议服务默认包括同一服务的所有协议。在高级设置中可以选择单一协议。自定义服务直接显示完整表单。替换密钥沿用供应商标识、已保存的模型和角色选择。
@@ -109,7 +111,7 @@ GitHub Copilot、Kimi、xAI、Meta 和 Radius 的设备授权按供应商分别�
 
 用户用自己的 ChatGPT 账号登录，模型请求花他的套餐额度，不用 API key。依据是 OpenAI 的「Sign in with ChatGPT」里面向**开源、本机运行的 app** 的通道（[概览](https://developers.openai.com/siwc/token-sharing-open-source)、[注册与登录](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)、[模型与推理](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)）。Filo 开源、只在本机运行，**不用申请**，第一次登录时自助注册；收费或托管的 app 才要填 OpenAI 的意向表。
 
-**两种授权入口**（[2026-12-13 的决定](../decisions.md)）。「设置 → 模型与供应商 → 添加供应商」顶部同时列出 ChatGPT 和 ChatGPT · Codex。旧账号缺少 `route` 时按 `official` 加载。同一邮箱可分别添加，两条线路独立保存授权，重新授权沿用各自方式。前端只接收账号标识、显示信息和模型目录，凭据留在宿主。
+**两种授权入口**（[2026-12-13 的决定](../decisions.md)）。「设置 → 模型供应商 → 添加供应商」顶部同时列出 ChatGPT 和 ChatGPT · Codex。旧账号缺少 `route` 时按 `official` 加载。同一邮箱可分别添加，两条线路独立保存授权，重新授权沿用各自方式。前端只接收账号标识、显示信息和模型目录，凭据留在宿主。
 
 | 项目 | ChatGPT · 官方授权 | ChatGPT · Codex |
 |---|---|---|
@@ -164,7 +166,7 @@ Codex 方式沿用 pi 的兼容路径。它依赖非公开接口，可能变更�
 
 ### 思考等级、缓存、重试
 
-- **思考等级**：沿用 pi 的等级名（off、minimal、low、medium、high、xhigh、max），每种格式各自映射（Chat Completions 和 Responses 的 `reasoning_effort`，Anthropic 的思考预算）；按模型的映射表沿用 pi `models.json` 里的 `thinkingLevelMap` 写法，xhigh 和 max 只在映射表给出取值时才提供。模型不支持的等级不出现在 `model/list` 里。
+- **思考等级**：沿用 pi 的等级名（off、minimal、low、medium、high、xhigh、max），每种格式各自映射（Chat Completions 和 Responses 的 `reasoning_effort`，Anthropic 的思考预算）；按模型的映射表沿用 pi `models.json` 里的 `thinkingLevelMap` 写法，xhigh 和 max 只在映射表给出取值时才提供。模型不支持的等级不出现在 `model/list` 里。用密钥接入的模型从在线目录取等级，目录没有列出时用低、中、高。打开会话、修改设置和发请求时，不支持的等级换成相近一档，先高后低。`"off": null` 表示模型总在思考，`off` 换成离 `medium` 最近的一档（2026-12-24）。
 - **提示缓存**：Anthropic 在系统提示末尾和历史的最后一条上打缓存断点；OpenAI 两种格式带稳定的缓存键（线程的会话 id）。上下文片段只在文字变化时才改系统提示（协议文档的约定），这是缓存命中的前提。请求布局的规则见下面「前缀稳定」。
 - **重试**：可重试的错误（429、5xx、连接中断）按退避重试，发 `retry/started`、`retry/ended`；ChatGPT 套餐的额度错误（`subscription_sharing_*`）除外，不重试；上下文超长时先压缩再重试一次，规则同 pi（见「上下文管理」）。
 - **单次回复重复生成**。按主请求分别检查文字、思考和每个工具的参数流，最近 4,000 个 UTF-16 代码单元每前进 256 个检查一次，zlib 压缩后小于 UTF-8 字节数的 8% 时触发。同一回复中同工具同参数达到 5 次也触发。丢弃本次未执行的调用，不把残缺回复追加到历史，使用原请求立即重发。最多两次，之后放行。与网络重试独立，已收到的用量仍记账。
@@ -201,6 +203,8 @@ Codex 方式沿用 pi 的兼容路径。它依赖非公开接口，可能变更�
 会话文件继续放在 pi 的会话目录（`~/.pi/agent/sessions/`，遵守 `PI_CODING_AGENT_DIR`），路径和命名规则与 pi 相同。目录由核心通过 `initialize` 的 `sessionsDir` 告诉 agent，agent 不写死。
 
 每次追加后都把数据交给磁盘，再继续下一步。macOS 用 `F_BARRIERFSYNC` 保证先后顺序，不等硬盘清空缓存，磁盘不支持时退回 `F_FULLFSYNC`。其他系统用标准库的 `sync_data`。进程崩溃不丢已追加的记录。断电可能丢失最近几条，但不会缺中间的记录，否则后面的条目会找不到父条目。
+
+会话打开期间对文件持有独占锁，关闭时明确解锁。锁属于打开的文件，刚启动的子进程会短暂共享它，只关闭文件不能保证立即放开（2026-12-24）。
 
 ### 与其他 CLI 互通：只导入
 
@@ -308,8 +312,10 @@ Codex 方式沿用 pi 的兼容路径。它依赖非公开接口，可能变更�
 |---|---|
 | `read` | 文本按行号分页，图片转成图片内容；截断规则同 pi |
 | `write`、`edit` | `edit` 要求 `oldText` 在文件中唯一匹配，支持一次多处；执行前发 `tool/permission`（核心在那里判定批准、取锁、记原内容），完成后附上 `fileChange` |
-| `bash` | macOS/Linux 用系统 bash，Windows 用 Git Bash；输出流式发 `tool/progress`；完整输出超出上限时落盘 |
+| `bash` | macOS/Linux 用系统 bash，Windows 用 Git Bash；输出流式发 `tool/progress`；完整输出超出上限时落盘；模型没传 `timeout` 时 300 秒超时；shell 退出就返回，不等后台进程（见下） |
 | `grep`、`find`、`ls` | 用 ripgrep 的库在进程内实现，遵守 `.gitignore` |
+
+命令以 shell 退出为结束，不以输出管道关闭为结束，因为后台进程会一直占着管道。shell 退出后，后台进程连续 250 毫秒没有输出，或总共又过了 1 秒，就返回结果，并注明还有后台进程在运行、想看后续输出应重定向到文件。agent 继续读掉它的输出，否则它下次写管道时会被系统终止。超时和取消会结束整个进程组，已经返回的命令留下的后台进程不再管理：macOS 上会一直运行到自己结束，Windows 上随 agent 退出而结束。`!` 命令同样不等后台进程，但没有默认超时，由用户自己取消。
 
 ### 工具归类与路径提取
 
@@ -323,7 +329,7 @@ agent 在每次工具调用前给出 `kind` 和 `paths`，供核心判定：
 | 浏览器、电脑操作的 MCP 工具 | `browser`、`computer` | 无 |
 | 其他 MCP 工具 | `other` | 无 |
 
-路径一律转成绝对路径并解析符号链接（对还不存在的文件，解析它所在的目录）。命令的完整判定（只读命令识别、项目外修改、移动或删除项目文件夹）在核心里做，规则就是现在的 `approval.js`、`scope.js`、`windows-scope.js`，所以 agent 这里的路径提取只是辅助，提取不全不影响安全。
+路径一律转成绝对路径并解析符号链接（对还不存在的文件，解析它所在的目录）。命令的完整判定（只读命令识别、项目外修改、移动或删除项目文件夹）在核心里做，规则在 `core/command-policy.js`、`scope.js`、`windows-scope.js`，所以 agent 这里的路径提取只是辅助，提取不全不影响安全。
 
 ## 宿主工具、MCP 与技能
 
@@ -389,7 +395,7 @@ agent 在每次工具调用前给出 `kind` 和 `paths`，供核心判定：
 
 ## 里程碑
 
-每一步都能单独验证。在 M6 切换之前，现有的 app 继续直接用 pi，不动。
+每一步都能单独验证。M6 切换之前，app 直接用 pi。
 
 | 里程碑 | 内容 | 验证 |
 |---|---|---|
@@ -399,7 +405,7 @@ agent 在每次工具调用前给出 `kind` 和 `paths`，供核心判定：
 | M4 工具许可 | `kind` 归类、路径提取（含 Windows 路径）、`tool/permission` 往返（允许、拒绝、迟迟不答、被 `$/cancelRequest` 撤回）、`fileChange` | 用一个模拟核心的测试脚本覆盖这几种回答；拒绝的理由原样回到模型；撤回后工具不执行 |
 | M5 多线程 | 多线程并发、宿主工具、`user/input`、MCP 客户端（含按需加载和工具列表冻结）、技能（含目录预算）、steer/followUp 排队、`seed`、故障隔离 | 50 个线程并发的压力测试；单线程 panic 不影响其他线程；中止回合后无残留子进程 |
 | M6 切换 | app 侧按协议文档改造完成（核心进程、界面协议、每个线程一份状态、核心看管 `filo-agent`），一次切过去；不保留「使用 pi 引擎」开关，回退靠装回上一个版本 | 协议文档「验收」一节全部通过 |
-| M7 收尾 | 去掉 pi 路径、`prepare-pi.js` 和 `src-tauri/desktop/` 下的扩展；Claude Code、Codex 会话导入 | 安装包不含 pi；导入的会话能继续 |
+| M7 收尾 | 去掉 pi 路径、`prepare-pi.js` 和 `src-tauri/desktop/` 下的扩展；Claude Code、Codex 会话导入 | 安装包不含 pi；导入的会话能继续。pi 路径已于 2026-12-23 移除，其他 CLI 会话导入未做 |
 
 M6 的 app 侧改造与 agent 无关，可以和 M1～M5 并行，期间用只实现协议、不接模型的假 agent 开发和测试。新旧版本沿用同一会话格式。目录切换时复制旧会话，回退时按引用导回需要继续的新版会话，再装回上一个版本（协议文档「切换方式」）。
 

@@ -2,28 +2,25 @@ import { computed } from "vue";
 import { finalReplies, foldPlan } from "./steps.js";
 import { navTurns } from "./threadNav.js";
 
-function plan(messages, live, { compact, fold, results }) {
+function plan(messages, live, { compact, fold }) {
   const actions = finalReplies(messages, live);
   if (!compact && !fold) return { actions, turns: new Map(), fold: new Map() };
-  if (!results) {
-    results = {};
-    for (const message of messages) {
-      if (!Array.isArray(message.content)) continue;
-      for (const block of message.content) {
-        if (block?.type === "toolCall" && block.coreResult) results[block.id] = block.coreResult;
-      }
+  const results = {};
+  for (const message of messages) {
+    if (!Array.isArray(message.content)) continue;
+    for (const block of message.content) {
+      if (block?.type === "toolCall" && block.coreResult) results[block.id] = block.coreResult;
     }
   }
   return { ...foldPlan(messages, results, { live, compact }), actions };
 }
 
 // Work is isolated per user turn. A replacement snapshot invalidates only changed groups.
-// The legacy client keeps its shared tool-result map and continuous markup.
-export function useTranscript(visible, live, options, split = true) {
+export function useTranscript(visible, live, options) {
   return computed(previous => {
     const slices = [];
     for (const message of visible.value) {
-      if (!slices.length || (split && message.role === "user")) slices.push([]);
+      if (!slices.length || message.role === "user") slices.push([]);
       slices.at(-1).push(message);
     }
     // The hub's requirement cards follow its answer; the turn still running is the one before them.

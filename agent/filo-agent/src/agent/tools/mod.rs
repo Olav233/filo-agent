@@ -106,7 +106,7 @@ impl Builtin {
             ),
             Self::Bash => (
                 "Run a Bash command in the working directory.",
-                json!({"command":string,"timeout":{"type":"number","minimum":0,"description":"Seconds"}}),
+                json!({"command":string,"timeout":{"type":"number","minimum":0,"description":format!("Seconds, default {}", bash::DEFAULT_TIMEOUT_SECS)}}),
                 vec!["command"],
             ),
             Self::Grep => (

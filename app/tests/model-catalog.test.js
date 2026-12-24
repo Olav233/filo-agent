@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { hasOnlineModels, serviceOf, updateModels } from "../src/lib/modelCatalog.js";
+import { hasOnlineModels, outdatedLevels, serviceOf, updateModels } from "../src/lib/modelCatalog.js";
 import { presets, presetModels, providerChoices } from "../src/lib/providerPresets.js";
 
 const entry = (over = {}) => ({ name:"New", limit:{ context:200000, output:8000 }, modalities:{ input:["text"], output:["text"] }, toolCall:true, ...over });
@@ -38,7 +38,33 @@ test("an update adds what is new, drops what is gone and leaves the rest as the 
   // A second update finds nothing to do.
   expect(run("opencode-go", online, { served }, { models:result.models })).toMatchObject({ added:[], removed:[] });
   // An answer that would leave no model at all is not believed.
-  expect(run("opencode-go", {}, { served:["x"] }, { models:[mine[1]] })).toEqual({ models:[mine[1]], added:[], removed:[] });
+  expect(run("opencode-go", {}, { served:["x"] }, { models:[mine[1]] })).toEqual({ models:[mine[1]], added:[], releveled:[], removed:[] });
+});
+
+test("the thinking levels follow the online list, for listed models too", () => {
+  const model = { id:"glm-5.3", name:"My GLM", enabled:false, contextWindow:1234, maxTokens:99, vision:true, reasoning:true };
+  const online = { "glm-5.3":entry({ reasoning:true, levels:["low", "high", "max"] }), "toggled":entry({ reasoning:true, levels:null }) };
+  const result = run("opencode-go", online, {}, { models:[model] });
+  expect(result.models[0]).toEqual({ ...model, reasoningLevels:["low", "high", "max"] });
+  expect(result).toMatchObject({ releveled:["glm-5.3"], removed:[] });
+  expect(result.added[0]).not.toHaveProperty("reasoningLevels");
+  // A model that always thinks says so, until the list names a way to turn it off.
+  const always = run("opencode-go", { "glm-5.3":entry({ reasoning:true, always:true, levels:["low", "high", "max"] }), fresh:entry({ reasoning:true, always:true }) }, {}, { models:result.models.slice(0, 1) });
+  expect(always.models[0]).toEqual({ ...result.models[0], reasoningAlways:true });
+  expect(always).toMatchObject({ releveled:["glm-5.3"], added:[{ id:"fresh", reasoningAlways:true }] });
+  expect(run("opencode-go", online, {}, { models:always.models.slice(0, 1) }).models[0]).toEqual(result.models[0]);
+  // What is up to date, or not named online, stays as it is.
+  expect(run("opencode-go", online, {}, { models:result.models }).releveled).toEqual([]);
+  expect(run("opencode-go", { "glm-5.3":entry({ reasoning:true, levels:null }) }, {}, { models:[result.models[0]] }).models[0]).toBe(result.models[0]);
+});
+
+test("saved models take over the current thinking levels on their own", () => {
+  const models = [{ id:"kimi", reasoning:true }, { id:"glm", reasoning:true, reasoningLevels:["none", "high"] }, { id:"mine", reasoning:true }, { id:"stuck", reasoning:true, reasoningLevels:["low"], reasoningAlways:true }];
+  const online = { npm:"", served:["kimi"], models:{
+    kimi:entry({ reasoning:true, always:true, levels:["low", "high", "max"] }), glm:entry({ reasoning:true, levels:["high", "none", "turbo"] }),
+    stuck:entry({ reasoning:true, levels:["low"] }), added:entry({ reasoning:true, levels:["low"] }) } };
+  const outdated = outdatedLevels({ service:"opencode-go", models }, online);
+  expect(outdated).toEqual([{ id:"kimi", levels:["low", "high", "max"], always:true }, { id:"stuck", levels:["low"], always:false }]);
 });
 
 test("a provider set to one format gets only the models of that format", () => {

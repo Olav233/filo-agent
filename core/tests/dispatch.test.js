@@ -594,6 +594,34 @@ test.skipIf(!agent)("composer model selection is local to the conversation and s
       .toMatchObject({ model: second, thinking: "high" });
     expect((await view("hub")).model).toEqual(primary);
 
+    // An update of the provider's models can take a saved level away. The nearest one is used and kept.
+    const offering = thinkingLevelMap => ({ ...configuration, providers: configuration.providers.map(entry =>
+      entry.id === "second" ? { ...entry, models: [{ ...entry.models[0], thinkingLevelMap }] } : entry) });
+    await call("host/runtime/configure", offering({ low: "low", max: "max" }));
+    await send("chat", "Go on without that level");
+    await done("chat");
+    expect(requests.at(-1)).toMatchObject({ endpoint: "second", thinking: "max" });
+    await call("ui/thread/stop", { threadId: "chat" });
+    await call("host/runtime/configure", offering({ low: "low" }));
+    await call("ui/thread/resume", { threadId: "chat" });
+    await send("chat", "Go on after a restart");
+    expect(await done("chat")).toMatchObject({ model: second, thinking: "low" });
+    expect(requests.at(-1)).toMatchObject({ endpoint: "second", thinking: "low" });
+    // The same for a new chat that starts from the saved settings.
+    expect((await call("ui/thread/start", { ...chatDraft, threadId: "later", modelPreference: { model: second, thinking: "high" } })).thread)
+      .toMatchObject({ model: second, thinking: "low" });
+    // A model that always thinks has no "off", whether that was saved or nothing was ever chosen.
+    await call("host/runtime/configure", offering({ off: null, low: "low", high: "high", max: "max" }));
+    expect((await call("ui/model/list")).find(model => model.provider === "second").thinkingLevels).toEqual(["low", "high", "max"]);
+    for (const [threadId, thinking] of [["silent", "off"], ["unset", undefined]]) {
+      expect((await call("ui/thread/start", { ...chatDraft, threadId, modelPreference: { model: second, ...(thinking && { thinking }) } })).thread)
+        .toMatchObject({ model: second, thinking: "high" });
+      await send(threadId, "Think in " + threadId);
+      await done(threadId);
+      expect(requests.at(-1)).toMatchObject({ endpoint: "second", thinking: "high" });
+    }
+    await expect(set("silent", { thinking: "off" })).rejects.toThrow("不支持该思考等级");
+
     await call("ui/thread/stop", { threadId: "chat" });
     await call("host/runtime/configure", { ...configuration, providers: [configuration.providers[0]] });
     await expect(call("ui/thread/resume", { threadId: "chat" })).rejects.toThrow("Model is unavailable");
@@ -895,6 +923,8 @@ test.skipIf(!agent)("a confirmed project runs in the background and returns its 
 
 test.skipIf(!agent)("a project report and its lead are read together from either side", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "filo-dispatch-read-")));
+  // The report waits here until the hub is off screen; otherwise it can arrive while the hub is open and be read at once.
+  let hubClosed = Promise.withResolvers();
   const server = Bun.serve({
     hostname: "127.0.0.1", port: 0,
     async fetch(request) {
@@ -908,7 +938,10 @@ test.skipIf(!agent)("a project report and its lead are read together from either
             requirement: "Verify the example project", userMessageIds: [ref] });
         }
         case "lead":
-          if (latest.role === "tool" && messageText(latest).includes("Worker report")) return reply({ content: "Lead report" });
+          if (latest.role === "tool" && messageText(latest).includes("Worker report")) {
+            await hubClosed.promise;
+            return reply({ content: "Lead report" });
+          }
           return tool("run_worker", { kind: "readonly", task: "Inspect the sample" });
         case "worker":
           if (latest.role === "tool") return reply({ content: "Worker report" });
@@ -938,6 +971,7 @@ test.skipIf(!agent)("a project report and its lead are read together from either
     await call("ui/thread/start", { threadId: "hub", role: "hub", name: "Fixture hub" });
     // Runs one requirement to its report while nothing is on screen.
     const runOne = async round => {
+      hubClosed = Promise.withResolvers();
       await call("ui/thread/open", { threadId: "hub" });
       await call("ui/turn/start", { threadId: "hub", input: input("Please check the sample " + round), context: { sections: {} } });
       const pending = await waitFor(() => call("ui/subscribe"), state =>
@@ -948,6 +982,7 @@ test.skipIf(!agent)("a project report and its lead are read together from either
       // Polling subscribes again, which counts as leaving the screen: read the hub's own reply.
       await call("ui/thread/open", { threadId: "hub" });
       await call("ui/thread/close", { threadId: "hub" });
+      hubClosed.resolve();
       const done = await waitFor(() => call("ui/subscribe"), state => state.requirements.length === round &&
         state.requirements.at(-1).delivery === "submitted");
       return done.requirements.at(-1);
@@ -1184,7 +1219,8 @@ test.skipIf(!agent)("confirmed follow-ups wait in order and resume the original 
     expect(leadRequests()[1].messages.at(-1).content).toContainEqual({
       type: "image_url", image_url: { url: `data:image/png;base64,${image.data}` },
     });
-    expect(JSON.stringify(requests.filter(request => request.model === "hub"))).not.toContain(image.data);
+    // The hub's model reads images too, so it judges the request by the picture itself.
+    expect(JSON.stringify(requests.filter(request => request.model === "hub"))).toContain(image.data);
     await waitFor(() => select("follow"), view => view.status === "done" && view.items.some(item =>
       item.kind === "user" && item.input?.[0]?.text.startsWith("项目回报 ") &&
       item.input[0].text.includes("Lead finished: Add a short summary")));
@@ -1751,7 +1787,8 @@ test("a quoted report reaches its own requirement, and a suggestion is adopted o
     await waitFor(view, item => item.initialResult?.delivery === "submitted");
     await reply({ requirementId: other.id, input: input("再深一点") });
     await waitFor(() => jobs.length, n => n === 6);
-    expect(jobs[5].text).toBe("再深一点");
+    expect(jobs[5].text).toBe("再深一点\n\n如果用户只是提问，直接回答，不用列步骤，也不用写下一步建议。");
+    expect(view().followUps[0].answer).toBe("reply");
     jobs[5].finish("Darker.");
     await waitFor(view, item => item.followUps[0].delivery === "submitted");
     for (const [from, params] of [[{ ...hub, threadId: "elsewhere" }, { requirementId: other.id }], [hub, { requirementId: "gone" }],
@@ -1965,6 +2002,81 @@ test.skipIf(!agent)("replying to a report skips the hub model and survives a res
     expect(seen).toContain("回复需求 " + first.id);
     expect(seen).toContain("不要再次派发");
     expect(JSON.stringify(turn)).not.toContain(image.data);
+  } finally {
+    try { await core.stop(); } finally {
+      server.stop(true);
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+}, 20_000);
+
+test.skipIf(!agent)("a question is answered without becoming a task until the lead does more than look", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-answer-")));
+  const project = join(root, "project");
+  const requests = [], events = [];
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
+    const body = await request.json();
+    requests.push(body);
+    const latest = body.messages.at(-1);
+    const content = messageText(latest);
+    if (body.model === "lead") {
+      if (latest.role === "tool") return reply({ content: "Lead: " + content.slice(0, 80) });
+      // What this round asks, without the quote before it and the earlier messages after it.
+      const asks = content.split("」\n\n").at(-1).split("\n")[0];
+      if (asks === "Look around") return tool("bash", { command: "ls" });
+      if (asks.includes("Change the note")) return tool("write", { path: "note.txt", content: "new\n" });
+      if (asks === "Run the script") return tool("bash", { command: "node -e 1" });
+      return reply({ content: "Lead answered." });
+    }
+    if (latest.role === "tool") return reply({ content: "Acknowledged." });
+    const ref = content.match(/filo-user:[0-9a-f]{24}/)[0];
+    return tool("propose_requirement", { project: "example", requirement: content.split("\n")[0], confidence: "medium",
+      ...(content.startsWith("Question") && { question: true }), userMessageIds: [ref] });
+  } });
+  const core = new Core({ binary: agent, dataDir: join(root, "core"), sessionsDir: join(root, "sessions"),
+    emit: (method, params) => events.push({ method, params }) });
+  const call = (method, params = {}) => core.call(method, params);
+  const rows = async () => (await call("ui/subscribe")).requirements;
+  const say = text => call("ui/turn/start", { threadId: "hub", input: input(text), context: { sections: {} } });
+  try {
+    await mkdir(project);
+    await core.start();
+    await call("host/runtime/configure", { dispatch: { hub: { cwd: root, model: model("hub") }, leadModel: model("lead"),
+      workerModel: model("lead"), approvalMode: "full", hubDispatch: "confirm", projects: [{ id: "example", name: "Example", cwd: project }] },
+      providers: [{ id: "fixture", api: "openai-completions", baseUrl: server.url.toString(), token: "fixture", headers: {},
+        models: ["hub", "lead"].map(id => ({ id, name: id, contextWindow: 16000, maxTokens: 1024, input: ["text"],
+          cost: {}, thinkingLevelMap: {} })) }] });
+    await call("ui/thread/start", { threadId: "hub", role: "hub" });
+
+    // The hub passes a question on: no card to confirm, even where every requirement needs one.
+    await say("Question: Change the note?");
+    const [asked] = await waitFor(rows, list => list[0]?.initialResult?.delivery === "submitted");
+    expect(asked).toMatchObject({ initialAnswer: "question", status: "done" });
+    expect(asked.initialChanges ?? []).toEqual([]);
+    expect(events.some(event => event.method === "ui/requirement/auto-dispatched")).toBe(false);
+    // Full access does not reach a read-only round.
+    expect(await Bun.file(join(project, "note.txt")).exists()).toBe(false);
+    const offered = requests.find(body => body.model === "lead").tools.map(entry => entry.function.name);
+    expect(offered).not.toContain("write");
+
+    // A reply starts as an answer. Looking keeps it one; changing a file or running a program does not.
+    const itemId = asked.initialResult.reportItemId;
+    const follow = async (text, index) => {
+      await call("ui/requirement/reply", { threadId: "hub", itemId, input: input(text) });
+      return (await waitFor(rows, list => list[0].followUps?.[index]?.delivery === "submitted"))[0].followUps[index];
+    };
+    await waitFor(async () => (await call("ui/thread/open", { threadId: "hub" })).thread?.status ?? "done", status => status !== "running");
+    expect(await follow("What is it?", 0)).toMatchObject({ answer: "reply", status: "done" });
+    expect(await follow("Look around", 1)).toMatchObject({ answer: "reply" });
+    const changed = await follow("Change the note", 2);
+    expect(changed.answer).toBeUndefined();
+    expect(changed.changedFiles).toHaveLength(1);
+    expect((await follow("Run the script", 3)).answer).toBeUndefined();
+
+    // A plain requirement still waits for the user.
+    await say("Inspect it");
+    await waitFor(async () => (await call("ui/subscribe")).requests, list => list.some(item => item.draft));
+    expect(await rows()).toHaveLength(1);
   } finally {
     try { await core.stop(); } finally {
       server.stop(true);
@@ -2812,7 +2924,7 @@ test.skipIf(!agent)("native web turns keep local tools and never tell the model 
   const root = await realpath(await mkdtemp(join(tmpdir(), "filo-native-web-")));
   const requests = [];
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
-    requests.push({ path: new URL(request.url).pathname, turn: request.headers.get("x-filo-turn"), body: await request.json() });
+    requests.push({ path: new URL(request.url).pathname, turn: request.headers.get("x-filo-turn"), session: request.headers.get("x-filo-session"), body: await request.json() });
     if (requests.length !== 1) return reply({ content: "No search needed" });
     return reply({ content: "Search answer", server_tool_calls: [{ index: 0, calls: [{
       type: "deepseek_web_search", status: "completed", sources: [{ url: "https://example.org/" }],
@@ -2843,6 +2955,11 @@ test.skipIf(!agent)("native web turns keep local tools and never tell the model 
       expect((body.tools ?? []).some(t => t.function.name.startsWith("web_"))).toBe(false);
       expect(JSON.stringify(body)).not.toContain("Web search tools are disabled");
     }
+    // One id per conversation, for services that route by it.
+    expect(requests[0].session).toMatch(/^[\w-]{8,}$/);
+    expect(requests[1].session).toBe(requests[0].session);
+    expect(requests[2].session).toMatch(/^[\w-]{8,}$/);
+    expect(requests[2].session).not.toBe(requests[0].session);
     expect(requests[0].body.tools.length).toBeGreaterThan(0);
     expect(requests[1].body.messages.some(m => m.server_tool_calls?.[0]?.calls[0].type === "deepseek_web_search")).toBe(true);
     expect(requests[2].body.tools ?? []).toHaveLength(0);

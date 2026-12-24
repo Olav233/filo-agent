@@ -1,10 +1,10 @@
 <script setup>
 import { tr } from "../lib/i18n.js";
 import { computed } from "vue";
-import { tokenRows, tokenRowsFor, count, short, shownStats } from "../lib/context.js";
-import { coreActiveUsage, coreDesktop } from "../lib/coreDesktop.js";
-const rows = computed(() => coreDesktop ? tokenRowsFor(coreActiveUsage.value) : tokenRows.value);
-const stats = computed(() => coreDesktop ? coreActiveUsage.value : shownStats.value);
+import { tokenRowsFor, count, short } from "../lib/context.js";
+import { coreActiveUsage } from "../lib/coreDesktop.js";
+const rows = computed(() => tokenRowsFor(coreActiveUsage.value));
+const stats = computed(() => coreActiveUsage.value);
 const chart = computed(() => rows.value.every(r => r.percent != null));
 </script>
 <template>

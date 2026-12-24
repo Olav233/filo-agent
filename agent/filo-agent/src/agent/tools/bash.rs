@@ -8,7 +8,11 @@ use std::{
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use serde::Deserialize;
 use serde_json::json;
-use tokio::{io::AsyncReadExt, sync::watch, time::sleep};
+use tokio::{
+    io::{AsyncReadExt, copy, sink},
+    sync::watch,
+    time::{Instant, sleep, sleep_until},
+};
 
 use super::{
     Output, ToolRun, abort, files,
@@ -18,10 +22,24 @@ use super::{
 use crate::rpc::Connection;
 use filo_protocol::events::{NotificationBody, ShellOutput, ThreadEvent, ToolProgress};
 
+/// Limit for a tool call that does not set its own, so an unattended turn cannot hang.
+pub(super) const DEFAULT_TIMEOUT_SECS: u32 = 300;
+/// After the shell exits, how long its background processes may stay quiet, and how long they may
+/// keep talking, before the call returns without them.
+const BACKGROUND_QUIET: Duration = Duration::from_millis(250);
+const BACKGROUND_MAX: Duration = Duration::from_secs(1);
+
 #[derive(Deserialize)]
 pub(super) struct Args {
     pub command: String,
     timeout: Option<f64>,
+}
+
+impl Args {
+    fn timeout(&self) -> io::Result<Duration> {
+        Duration::try_from_secs_f64(self.timeout.unwrap_or(DEFAULT_TIMEOUT_SECS.into()))
+            .map_err(io::Error::other)
+    }
 }
 
 pub(super) fn paths(cwd: &Path, command: &str) -> Vec<PathBuf> {
@@ -124,17 +142,13 @@ pub(super) async fn execute(
     scratch: &Path,
     call_id: &str,
 ) -> io::Result<Output> {
-    let timeout = args
-        .timeout
-        .map(Duration::try_from_secs_f64)
-        .transpose()
-        .map_err(io::Error::other)?;
+    let timeout = args.timeout()?;
     let (output, _) = run_command(
         run.cwd,
         &args.command,
         scratch,
         run.cancel.clone(),
-        timeout,
+        Some(timeout),
         Progress::Tool(run, call_id),
     )
     .await?;
@@ -185,11 +199,11 @@ async fn run_command(
     script: &str,
     scratch: &Path,
     mut cancel: watch::Receiver<bool>,
-    timeout: Option<Duration>,
+    limit: Option<Duration>,
     progress: Progress<'_>,
 ) -> io::Result<(Output, bool)> {
     let timeout = async {
-        match timeout {
+        match limit {
             Some(duration) => sleep(duration).await,
             None => std::future::pending::<()>().await,
         }
@@ -221,18 +235,38 @@ async fn run_command(
         let (mut out, mut err) = ([0; 8192], [0; 8192]);
         let (mut out_open, mut err_open) = (true, true);
         let mut progress_bytes = 0;
+        // Only the shell itself. The wrappers would also wait for every process it left behind.
+        let exited = job.child.inner_mut().wait();
+        tokio::pin!(exited);
+        let mut status = None;
+        let mut quiet = Instant::now();
+        let mut deadline = quiet;
+        // Background processes inherit the pipes, so end of file may come long after the shell exits.
         while out_open || err_open {
-            let bytes = tokio::select! {
-                count = stdout.read(&mut out), if out_open => {
-                    let count = count?;
-                    out_open = count != 0;
-                    &out[..count]
+            let read = async {
+                tokio::select! {
+                    count = stdout.read(&mut out), if out_open => (true, count),
+                    count = stderr.read(&mut err), if err_open => (false, count),
                 }
-                count = stderr.read(&mut err), if err_open => {
-                    let count = count?;
-                    err_open = count != 0;
-                    &err[..count]
+            };
+            let (from_stdout, count) = tokio::select! {
+                biased;
+                result = &mut exited, if status.is_none() => {
+                    status = Some(result?);
+                    deadline = Instant::now() + BACKGROUND_MAX;
+                    quiet = Instant::now() + BACKGROUND_QUIET;
+                    continue;
                 }
+                read = read => read,
+                _ = sleep_until(quiet), if status.is_some() => break,
+            };
+            let count = count?;
+            let bytes = if from_stdout {
+                out_open = count != 0;
+                &out[..count]
+            } else {
+                err_open = count != 0;
+                &err[..count]
             };
             output.append(bytes)?;
             if !bytes.is_empty() && progress_bytes < MAX_BYTES {
@@ -240,11 +274,21 @@ async fn run_command(
                 progress_bytes += bytes.len();
                 progress.send(text.into_owned()).await?;
             }
+            if status.is_some() {
+                quiet = Instant::now() + BACKGROUND_QUIET;
+                if Instant::now() >= deadline {
+                    break;
+                }
+            }
         }
-        job.child.wait().await
+        let status = match status {
+            Some(status) => status,
+            None => exited.await?,
+        };
+        Ok((status, out_open || err_open))
     };
     enum End {
-        Done(io::Result<ExitStatus>),
+        Done(io::Result<(ExitStatus, bool)>),
         Aborted,
         TimedOut,
     }
@@ -254,22 +298,49 @@ async fn run_command(
         _ = &mut timeout => End::TimedOut,
         result = drain => End::Done(result),
     };
+    let mut background = false;
     let (status, problem, cancelled) = match end {
-        End::Done(Ok(status)) => (status, None, false),
+        End::Done(Ok((status, open))) => {
+            background = open;
+            (status, None, false)
+        }
         End::Done(Err(error)) => {
             stop(&mut job).await?;
             return Err(error);
         }
-        End::Aborted => (stop(&mut job).await?, Some("Command was aborted"), true),
-        End::TimedOut => (stop(&mut job).await?, Some("Command timed out"), false),
+        End::Aborted => (
+            stop(&mut job).await?,
+            Some("Command was aborted".to_owned()),
+            true,
+        ),
+        End::TimedOut => {
+            let seconds = limit.unwrap_or_default().as_secs_f64();
+            let problem =
+                format!("Command timed out after {seconds} s. Set timeout to allow longer.");
+            (stop(&mut job).await?, Some(problem), false)
+        }
     };
     job.running = false;
+    if background {
+        // Keep reading, or the process would be killed by its next write to a closed pipe.
+        tokio::spawn(async move {
+            let (mut out, mut err) = (sink(), sink());
+            let _ = tokio::join!(copy(&mut stdout, &mut out), copy(&mut stderr, &mut err));
+        });
+    }
+    // Closing the job object ends every process in it, including ones the command left running on
+    // purpose. Leave it open; Windows closes it when the agent exits.
+    #[cfg(windows)]
+    std::mem::forget(job);
     let (mut text, mut details) = output.finish()?;
     details["exitCode"] = json!(status.code());
-    if let Some(problem) = problem {
+    if let Some(problem) = &problem {
         text.push_str(&format!("\n[{problem}]"));
     } else if !status.success() {
         text.push_str(&format!("\n[{status}]"));
+    }
+    if background {
+        text.push_str("\n[A background process is still running. Its later output is not shown; redirect it to a file to keep it.]");
     }
     let mut output = Output::with_details(text, details);
     output.is_error = problem.is_some() || !status.success();
@@ -294,6 +365,20 @@ async fn stop(job: &mut Job) -> io::Result<ExitStatus> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_command_always_has_a_time_limit() {
+        let limit = |args| serde_json::from_value::<Args>(args).unwrap().timeout();
+        assert_eq!(
+            limit(json!({"command":"make"})).unwrap(),
+            Duration::from_secs(300)
+        );
+        assert_eq!(
+            limit(json!({"command":"make","timeout":1200})).unwrap(),
+            Duration::from_secs(1200)
+        );
+        assert!(limit(json!({"command":"make","timeout":-1})).is_err());
+    }
 
     #[test]
     fn extracts_literal_operands_and_redirections_without_confusing_quoted_text() {

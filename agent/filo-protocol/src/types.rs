@@ -84,6 +84,8 @@ pub struct AvailableModel {
     pub name: String,
     pub context_window: u64,
     pub max_tokens: u64,
+    /// What a message to the model may hold, such as "text" and "image".
+    pub input: Vec<String>,
     pub thinking_levels: Vec<ThinkingLevel>,
 }
 

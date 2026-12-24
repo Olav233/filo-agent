@@ -1,10 +1,8 @@
 import { shallowReactive } from "vue";
 import { absolutePath, splitAttachments } from "./attachments.js";
-import { emptyPins, splitPins } from "../../src-tauri/desktop/pins.js";
+import { emptyPins, splitPins } from "./pins.js";
 
 // Unsent composer content (text, images, files, hub pins), kept per conversation for the app's run.
-// A conversation with no messages yet is "new" in its folder: a restart gives it another session id,
-// and a mode switch or a new conversation makes another one, yet each should find the same draft.
 // Only membership is needed by the sidebar. Leave file and image payloads untouched.
 export const drafts = shallowReactive(new Map());
 
@@ -31,11 +29,6 @@ export function reusableDraft(rows, role, projectId, selectedId, busy) {
   }
   return latest;
 }
-
-export const newDraftKey = cwd => JSON.stringify([cwd, "new"]);
-
-/** The draft key of the conversation on screen. */
-export const draftKeyOf = s => (s.messages?.length || (s.sessionId && s.sessionId === s.ideaDraftSession)) ? JSON.stringify([s.cwd, s.sessionId || s.sessionFile]) : newDraftKey(s.cwd);
 
 // A chat's inline files are snapshots. Only path references need the original
 // working directory. Skill and MCP prefixes are removable pins in the hub.

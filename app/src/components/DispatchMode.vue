@@ -1,10 +1,9 @@
 <script setup>
 import { computed, ref } from "vue";
 import { tr } from "../lib/i18n.js";
-// How the hub hands requirements over; the same setting as 设置 → 中控与派发 → 派发需求.
+// How the hub hands requirements over; the same setting as 设置 → 分工与派发 → 派发需求.
 import ModePicker from "./ModePicker.vue";
-import { preferences } from "../lib/preferences.js";
-import { core, coreDesktop, coreSavePreferences, coreToast } from "../lib/coreDesktop.js";
+import { core, coreSavePreferences, coreToast } from "../lib/coreDesktop.js";
 
 const modes = computed(() => [
   { id: "auto", name: tr('自动派发'), hint: tr('有把握的需求直接交给项目，追问直接交给原需求；没把握时仍会先问你') },
@@ -12,7 +11,6 @@ const modes = computed(() => [
 ]);
 const saving = ref(false);
 async function pick(mode) {
-  if (!coreDesktop) { preferences.hubDispatch = mode; return; }
   if (saving.value || mode === core.settings.hubDispatch) return;
   saving.value = true;
   try { await coreSavePreferences({ hubDispatch:mode }); }
@@ -22,5 +20,5 @@ async function pick(mode) {
 </script>
 
 <template>
-  <ModePicker :label="tr('派发需求')" :modes="modes" :value="coreDesktop ? core.settings.hubDispatch : preferences.hubDispatch" :pending="coreDesktop && saving" @pick="pick" />
+  <ModePicker :label="tr('派发需求')" :modes="modes" :value="core.settings.hubDispatch" :pending="saving" @pick="pick" />
 </template>

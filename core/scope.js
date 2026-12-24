@@ -8,7 +8,7 @@
 // edit/write are judged by their path. bash is judged roughly: only commands
 // that are not read-only, and only the path-like arguments written in the
 // command. A command can still reach other places (cd, variables, scripts).
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -34,15 +34,9 @@ export function real(p) {
 
 const inside = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
-/** Project folders known to the app: the session folder, workspace projects, the workspace root. */
-export function loadRoots(cwd, file = process.env.PI_DESKTOP_WORKSPACE_INDEX) {
-  let index = null;
-  try { index = file ? JSON.parse(readFileSync(file, "utf8")) : null; } catch {}
-  // Folders not registered yet (still waiting for a description) are projects too.
-  const listed = [...(Array.isArray(index?.projects) ? index.projects.map(p => p?.path) : []), ...(Array.isArray(index?.pending) ? index.pending : [])];
-  const projects = [...new Set(listed.filter(p => typeof p === "string").map(real))];
-  const workspace = typeof index?.root === "string" ? real(index.root) : null;
-  return { project: real(cwd), projects, workspace };
+/** The session's own folder. The caller adds the registered projects and the workspace root. */
+export function loadRoots(cwd) {
+  return { project: real(cwd), projects: [], workspace: null };
 }
 
 const TEMP = () => [...new Set(["/tmp", "/private/tmp", "/var/tmp", os.tmpdir()].map(real))];

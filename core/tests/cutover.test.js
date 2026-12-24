@@ -227,23 +227,22 @@ test.skipIf(!agent)("archiving a project waits for its active turn and then prot
     expect((await view()).projectArchived).toBe(false);
     resume.resolve();
     await waitFor(view, value => value.status === "done");
-    const search = mode => core.call("ui/sidebar/search", { query: "WAIT FOR", mode });
-    expect(await search("act")).toEqual([expect.objectContaining({
+    const search = () => core.call("ui/sidebar/search", { query: "WAIT FOR" });
+    expect(await search()).toEqual([expect.objectContaining({
       thread: expect.objectContaining({ threadId: "project" }), matchedText: "Wait for the fixture",
     })]);
-    expect(await search("chat")).toEqual([]);
     await configure(true);
     expect((await view()).projectArchived).toBe(true);
     await expect(turn()).rejects.toThrow("先恢复");
-    expect(await search("act")).toEqual([]);
+    expect(await search()).toEqual([]);
     const history = await core.call("ui/subscribe", {});
     expect(history.threads[0].archived).toBe(false);
     await configure(false);
     expect((await view()).items.some(item => item.kind === "user")).toBe(true);
     expect((await view()).projectArchived).toBe(false);
-    expect(await search("act")).toHaveLength(1);
+    expect(await search()).toHaveLength(1);
     await core.call("ui/session/archive", { threadId: "project", archived: true });
-    expect(await search("act")).toEqual([]);
+    expect(await search()).toEqual([]);
     const archived = await view();
     await expect(turn()).rejects.toThrow("先恢复该会话");
     expect((await view()).items).toEqual(archived.items);

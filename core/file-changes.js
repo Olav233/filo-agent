@@ -42,6 +42,38 @@ export function lineDelta(before, after) {
   return {add:y-i-shared,del:x-i-shared};
 }
 
+/** The changed lines with a little around them, as in a unified diff. The texts may be parts of a
+ *  file, so no line numbers are given. */
+export function linePatch(before, after, around = 3) {
+  if (before === after) return "";
+  const lines = text => text === "" ? [] : text.replace(/\r?\n$/, "").split(/\r?\n/);
+  const a = lines(before), b = lines(after), rows = [];
+  let i = 0, x = a.length, y = b.length;
+  while (i < x && i < y && a[i] === b[i]) i++;
+  while (x > i && y > i && a[x-1] === b[y-1]) { x--; y--; }
+  for (const line of a.slice(0, i)) rows.push(" " + line);
+  const n = x - i, m = y - i, width = m + 1;
+  if (n * m > 2000000) rows.push(...a.slice(i, x).map(line => "-" + line), ...b.slice(i, y).map(line => "+" + line));
+  else {
+    // Longest common subsequence of what is left, from the end, so it reads off from the start.
+    const best = new Uint32Array((n + 1) * width);
+    for (let p = n - 1; p >= 0; p--) for (let q = m - 1; q >= 0; q--) {
+      best[p*width+q] = a[i+p] === b[i+q] ? best[(p+1)*width+q+1] + 1 : Math.max(best[(p+1)*width+q], best[p*width+q+1]);
+    }
+    for (let p = 0, q = 0; p < n || q < m;) {
+      if (p < n && q < m && a[i+p] === b[i+q]) { rows.push(" " + a[i+p]); p++; q++; }
+      else if (p < n && (q === m || best[(p+1)*width+q] >= best[p*width+q+1])) rows.push("-" + a[i+p++]);
+      else rows.push("+" + b[i+q++]);
+    }
+  }
+  for (const line of a.slice(x)) rows.push(" " + line);
+  const kept = new Set();
+  rows.forEach((row, at) => { if (row[0] !== " ") for (let near = at - around; near <= at + around; near++) kept.add(near); });
+  const out = [];
+  rows.forEach((row, at) => { if (kept.has(at)) { if (!kept.has(at - 1) || !at) out.push("@@"); out.push(row); } });
+  return out.join("\n");
+}
+
 function legacyStats(details) {
   const diff = details?.patch || details?.diff;
   if (typeof diff !== "string" || !diff) return null;

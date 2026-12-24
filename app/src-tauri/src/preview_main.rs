@@ -35,8 +35,8 @@ use tempfile::NamedTempFile;
 use crate::{
     core_process::{CorePaths, CoreProcess},
     preview_settings::{
-        ApprovalMode, HubDispatchMode, ModelRole, PlanRoles, PreviewSettings, ProviderDraft,
-        RoleModel, SelectedModel, WorkerModel,
+        ApprovalMode, HubDispatchMode, ModelLevels, ModelRole, PlanRoles, PreviewSettings,
+        ProviderDraft, RoleModel, SelectedModel, WorkerModel,
     },
     preview_workspace::ProjectAction,
 };
@@ -268,13 +268,15 @@ async fn core_preview_request(
             json!({"threadId":params["threadId"],"archived":params["archived"]})
         }
         "ui/session/delete" => json!({"threadId":params["threadId"]}),
-        "ui/sidebar/search" => {
-            json!({"query":params["query"].as_str(),"mode":params["mode"].as_str()})
-        }
+        "ui/sidebar/search" => json!({"query":params["query"].as_str()}),
         "ui/turn/start" => preview_attachments::turn_params(&params)?,
         "ui/subscribe" => json!({"streamAck":params["streamAck"] == true}),
         "ui/stream/ack" => json!({"through":params["through"].as_u64()}),
-        "ui/model/list" => json!({}),
+        "ui/model/list" => match &params["wait"] {
+            wait @ (Value::Bool(_) | Value::Array(_)) => json!({"wait":wait}),
+            _ => json!({}),
+        },
+        "ui/agent/list" => json!({"id":params["id"].as_str(),"refresh":params["refresh"] == true}),
         "ui/requirement/start" => {
             let mut confirmation = json!({"requestId":params["requestId"]});
             for field in [
@@ -338,13 +340,12 @@ async fn preview_role_model_save(
 
 #[tauri::command]
 async fn preview_worker_models_save(
-    project_id: Option<String>,
-    workers: Option<Vec<WorkerModel>>,
+    workers: Vec<WorkerModel>,
     runtime: State<'_, Preview>,
 ) -> Result<Value, String> {
     runtime
         .settings
-        .save_worker_models(project_id.as_deref(), workers, Arc::clone(&runtime.process))
+        .save_worker_models(workers, Arc::clone(&runtime.process))
         .await
 }
 
@@ -462,6 +463,19 @@ async fn preview_provider_models(
     runtime: State<'_, Preview>,
 ) -> Result<Value, String> {
     runtime.models.get(&service).await
+}
+
+/// Takes over the thinking levels the online list names for saved models, and nothing else.
+#[tauri::command]
+async fn preview_provider_levels(
+    id: String,
+    models: Vec<ModelLevels>,
+    runtime: State<'_, Preview>,
+) -> Result<Value, String> {
+    runtime
+        .settings
+        .save_levels(&id, models, Arc::clone(&runtime.process))
+        .await
 }
 
 #[tauri::command]
@@ -1216,6 +1230,7 @@ fn main() {
             preview_mcp_oauth_logout,
             preview_provider_models,
             preview_provider_save,
+            preview_provider_levels,
             preview_provider_login,
             preview_provider_cancel,
             preview_provider_select,
@@ -1241,6 +1256,9 @@ fn main() {
             preview_project_files,
             preview_file_refs::preview_inspect_paths,
             preview_file_refs::preview_read_file_reference,
+            preview_file_refs::preview_read_file,
+            preview_file_refs::preview_read_pdf,
+            preview_file_refs::preview_inline_image,
             preview_file_refs::preview_save_file_reference,
             preview_requirement_create,
             preview_project_remove,

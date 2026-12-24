@@ -55,7 +55,7 @@ host_target=${FILO_PREVIEW_HOST_TARGET_DIR:-"$build_dir/host-target"}
 
 cd "$app_root"
 if [ "$preview_kind" != dispatch ]; then
-  node_modules/.bin/vite build --mode core-desktop --outDir "$build_dir/web" --base ./
+  node_modules/.bin/vite build --outDir "$build_dir/web" --base ./
 else
   node_modules/.bin/vite build preview --config vite.config.js --outDir "$build_dir/web" --base ./
 fi

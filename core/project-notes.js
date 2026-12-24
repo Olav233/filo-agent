@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
-import prompt from "../app/src-tauri/desktop/note-system-prompt.md" with { type: "text" };
+import prompt from "./note-system-prompt.md" with { type: "text" };
 import { RpcError } from "./rpc.js";
 
 const RETRY_FAILURE = 10 * 60_000;

@@ -5,9 +5,11 @@ use std::{
 };
 
 use serde_json::Value;
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tempfile::NamedTempFile;
+
+use crate::Preview;
 
 #[tauri::command]
 pub(crate) async fn preview_inspect_paths(paths: Vec<String>) -> Result<Value, String> {
@@ -21,6 +23,33 @@ pub(crate) async fn preview_read_file_reference(path: PathBuf) -> Result<String,
     tauri::async_runtime::spawn_blocking(move || filo_agent_lib::read_file_reference(&path))
         .await
         .map_err(|_| "无法读取文件。")?
+}
+
+#[tauri::command]
+pub(crate) async fn preview_read_file(path: PathBuf) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || filo_agent_lib::read_file_preview(&path))
+        .await
+        .map_err(|_| "无法读取文件。")?
+}
+
+/// Bytes rather than JSON: a PDF can be large, and pdf.js takes them as they are.
+#[tauri::command]
+pub(crate) async fn preview_read_pdf(path: PathBuf) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || filo_agent_lib::read_pdf_preview(&path))
+        .await
+        .map_err(|_| "无法读取文件。")?
+        .map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+pub(crate) async fn preview_inline_image(
+    path: PathBuf,
+    runtime: State<'_, Preview>,
+) -> Result<Value, String> {
+    let roots = runtime.settings.preview_roots().await;
+    tauri::async_runtime::spawn_blocking(move || filo_agent_lib::read_inline_image(&path, &roots))
+        .await
+        .map_err(|_| "无法读取图片。")?
 }
 
 #[tauri::command]

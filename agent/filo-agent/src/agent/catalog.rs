@@ -115,6 +115,7 @@ impl Catalog {
                         name: model.name.clone(),
                         context_window: model.context_window,
                         max_tokens: model.max_tokens,
+                        input: model.input.clone(),
                         thinking_levels: LEVELS
                             .into_iter()
                             .filter(|level| {
@@ -188,6 +189,24 @@ impl Entry {
         ))?;
         reasoning(self.endpoint.format(), model, level)
     }
+
+    /// The level to use where `wanted` is not on offer, as after an update of the provider's
+    /// models: the next higher one, else the next lower one. For a model that always thinks, "off"
+    /// has meant its own default. No catalog names that one, so the level nearest to medium it is.
+    pub(super) fn nearest(&self, id: &str, wanted: ThinkingLevel) -> ThinkingLevel {
+        let offers = |level: &ThinkingLevel| self.reasoning(id, *level).is_ok();
+        if offers(&wanted) {
+            return wanted;
+        }
+        let from = match wanted {
+            ThinkingLevel::Off => ThinkingLevel::Medium,
+            level => level,
+        };
+        let at = LEVELS.iter().position(|level| *level == from);
+        let (lower, higher) = LEVELS.split_at(at.unwrap_or_default());
+        let mut near = higher.iter().chain(lower[1..].iter().rev()).copied();
+        near.find(offers).unwrap_or(ThinkingLevel::Off)
+    }
 }
 
 pub(super) fn level_name(level: ThinkingLevel) -> &'static str {
@@ -229,7 +248,14 @@ fn reasoning(
     {
         return Ok(Some(Reasoning::Budget(budget)));
     }
-    if level == ThinkingLevel::Off {
+    // Like pi, a null says that the model cannot do without thinking.
+    let always = || {
+        option.is_some_and(serde_json::Value::is_null)
+            && LEVELS[1..]
+                .iter()
+                .any(|level| reasoning(format, model, *level).is_ok())
+    };
+    if level == ThinkingLevel::Off && !always() {
         return Ok(None);
     }
     Err(ModelError::InvalidConfiguration(
@@ -318,5 +344,42 @@ mod mixed_protocol_tests {
         assert_eq!(catalog.models().len(), 2);
         assert!(catalog.replace(vec![provider("main")]).is_err());
         assert_eq!(lookup("other"), ModelFormat::AnthropicMessages);
+    }
+    #[test]
+    fn a_level_that_is_gone_gives_way_to_the_nearest_one() {
+        use ThinkingLevel::{High, Low, Max, Medium, Minimal, Off};
+        let entry = |levels: serde_json::Value| {
+            let catalog = Catalog::default();
+            let provider = json!({"id":"one","api":"openai-completions","baseUrl":"http://127.0.0.1:8123/providers/one","headers":{},"token":"fixture","models":[
+                {"id":"m","name":"m","contextWindow":8192,"maxTokens":256,"input":["text"],"cost":{},"thinkingLevelMap":levels}]});
+            catalog
+                .replace(vec![serde_json::from_value(provider).unwrap()])
+                .unwrap();
+            catalog
+                .get(&ModelRef {
+                    provider: "one".into(),
+                    id: "m".into(),
+                })
+                .unwrap()
+        };
+        let kimi = entry(json!({"low":"low","high":"high","max":"max"}));
+        for (wanted, settled) in [
+            (Medium, High),
+            (Minimal, Low),
+            (Low, Low),
+            (Max, Max),
+            (Off, Off),
+        ] {
+            assert!(kimi.nearest("m", wanted) == settled);
+        }
+        assert!(entry(json!({"low":"low"})).nearest("m", Max) == Low);
+        // Always thinking: "off" is not on offer, unless nothing else is.
+        let always = entry(json!({"off":null,"low":"low","high":"high","max":"max"}));
+        assert!(always.reasoning("m", Off).is_err());
+        assert!(always.nearest("m", Off) == High);
+        assert!(always.nearest("m", Low) == Low);
+        assert!(entry(json!({"off":null})).nearest("m", Off) == Off);
+        assert!(entry(json!({"off":null})).reasoning("m", Off).is_ok());
+        assert!(entry(json!({})).nearest("m", High) == Off);
     }
 }

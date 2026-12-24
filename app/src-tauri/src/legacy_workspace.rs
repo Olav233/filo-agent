@@ -1,9 +1,28 @@
+use serde::Deserialize;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
     path::{Component, Path, PathBuf},
 };
 
-use crate::{archive::Archive, hub};
+use crate::hub;
+
+/// What an earlier Filo recorded as archived. Projects and session files stay where they are.
+#[derive(Default, Deserialize)]
+struct Archive {
+    projects: BTreeSet<String>,
+    sessions: BTreeMap<PathBuf, serde::de::IgnoredAny>,
+}
+
+impl Archive {
+    fn read(path: &Path) -> Result<Self, String> {
+        match fs::read(path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "归档索引格式无效。".into()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(_) => Err("无法读取归档索引。".into()),
+        }
+    }
+}
 
 pub struct LegacyProject {
     pub path: PathBuf,
@@ -227,7 +246,6 @@ pub fn legacy_archived_refs(data: &Path, sessions: &Path) -> Result<Vec<String>,
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::fs;
 
     #[test]
     fn reads_shared_registry_personal_notes_and_restorable_archives() {

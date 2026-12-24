@@ -1,6 +1,7 @@
 //! Reads model preferences as saved, also from the versions that assigned a model to each type of
 //! work (1223e to 1223g). Their models become the list of worker models: a preset type turns into
 //! a tag, the user's own into a note. A type without a model had no effect and is not kept.
+//! Up to 1224m a project could have a list of its own. Every project follows the general one now.
 //! Up to 1223i the default worker model was set apart from that list; it becomes its first entry.
 
 use std::collections::BTreeMap;
@@ -24,8 +25,6 @@ type Assigned = BTreeMap<String, RoleModel>;
 struct Project {
     lead: Option<SelectedModel>,
     worker: Option<SelectedModel>,
-    workers: Option<Vec<WorkerModel>>,
-    work: Assigned,
 }
 
 #[derive(Default, Deserialize)]
@@ -54,11 +53,10 @@ fn presets() -> Vec<WorkType> {
         .collect()
 }
 
-/// `own` choices come before the general ones, type by type, as they did when saved.
-fn convert(types: &[WorkType], own: &Assigned, general: &Assigned) -> Vec<WorkerModel> {
+fn convert(types: &[WorkType], assigned: &Assigned) -> Vec<WorkerModel> {
     let mut list: Vec<WorkerModel> = Vec::new();
     for kind in types {
-        let Some(choice) = own.get(&kind.id).or_else(|| general.get(&kind.id)) else {
+        let Some(choice) = assigned.get(&kind.id) else {
             continue;
         };
         let Some(model) = &choice.model else { continue };
@@ -97,21 +95,17 @@ fn convert(types: &[WorkType], own: &Assigned, general: &Assigned) -> Vec<Worker
 impl From<Preferences> for ModelPreferences {
     fn from(saved: Preferences) -> Self {
         let types = saved.work_types.unwrap_or_else(presets);
-        let general = saved.work;
         let projects = saved
             .projects
             .into_iter()
             .map(|(id, project)| {
-                let workers = project.workers.or_else(|| {
-                    (!project.work.is_empty()).then(|| convert(&types, &project.work, &general))
-                });
                 let models = ProjectModels {
                     lead: project.lead,
                     worker: project.worker,
-                    workers,
                 };
                 (id, models)
             })
+            .filter(|(_, models)| !models.is_empty())
             .collect();
         let mut preferences = Self {
             hub: saved.hub,
@@ -120,7 +114,7 @@ impl From<Preferences> for ModelPreferences {
             fallback: saved.fallback,
             workers: saved
                 .workers
-                .unwrap_or_else(|| convert(&types, &BTreeMap::new(), &general)),
+                .unwrap_or_else(|| convert(&types, &saved.work)),
             projects,
         };
         preferences.list_default_worker();
@@ -156,6 +150,7 @@ mod tests {
             "work":{"frontend":{"model":a,"thinking":"high"},"backend":{"model":b,"thinking":null},"work-1":{"model":a,"thinking":"low"}},
             "projects":{
                 "own":{"lead":null,"worker":null,"work":{"frontend":{"model":b,"thinking":null}}},
+                "listed":{"workers":[{"model":b,"thinking":null,"tags":["testing"],"note":""}]},
                 "plain":{"lead":a,"worker":null},
             },
         }));
@@ -167,15 +162,8 @@ mod tests {
                 {"model":b,"thinking":null,"tags":[],"note":"难的后端：接口、数据和服务端逻辑"},
             ])
         );
-        // A project chose type by type, so its list also holds what it took from the general one.
-        assert_eq!(
-            prefs["projects"]["own"]["workers"],
-            json!([
-                {"model":b,"thinking":null,"tags":["frontend"],"note":"难的后端：接口、数据和服务端逻辑"},
-                {"model":a,"thinking":"low","tags":[],"note":"论文写作：改正文"},
-            ])
-        );
-        assert!(prefs["projects"]["plain"]["workers"].is_null());
+        // What a project chose for itself is not kept, whichever version saved it.
+        assert_eq!(prefs["projects"], json!({"plain":{"lead":a,"worker":null}}));
         assert_eq!(prefs["lead"]["thinking"], "low");
         assert_eq!(read(prefs.clone()), prefs);
     }

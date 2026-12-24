@@ -953,6 +953,7 @@ async fn bounded_summary(
         ],
     );
     request.provider.clone_from(&settings.provider);
+    request.session.clone_from(&settings.session);
     let visible = (budget.summary() / 2).max(1);
     request.max_tokens = Some(budget.generation(visible));
     let (summary, measured) = summarize(entry, &request).await?;

@@ -27,20 +27,9 @@ fn exchange(channel: &mut BufReader<Channel>, request: Value) -> io::Result<Valu
     channel.read_line(&mut line)?;
     Ok(serde_json::from_str(&line)?)
 }
-pub fn run() -> io::Result<()> {
-    serve(false, io::stdin().lock().lines(), |tool, args| {
-        exchange(
-            &mut connect_channel()?,
-            json!({
-                "tool":tool,"args":args,"owner":var("FILO_BROWSER_OWNER")?,"token":var("FILO_BROWSER_TOKEN")?
-            }),
-        )
-    })
-}
-
 pub fn run_shared() -> io::Result<()> {
     let mut connection = None;
-    serve(true, io::stdin().lock().lines(), |tool, args| {
+    serve(io::stdin().lock().lines(), |tool, args| {
         if connection.is_none() {
             let mut channel = connect_channel()?;
             let result = exchange(
@@ -108,7 +97,6 @@ pub fn run_standalone(headless: bool) -> io::Result<()> {
         disconnect.send_replace(true);
     });
     let result = serve(
-        true,
         std::iter::from_fn(|| lines.blocking_recv()),
         |tool, args| {
             let result = tauri::async_runtime::block_on(async {
@@ -137,14 +125,11 @@ pub fn run_standalone(headless: bool) -> io::Result<()> {
 }
 
 fn serve(
-    standalone: bool,
     lines: impl Iterator<Item = io::Result<String>>,
     mut call: impl FnMut(&str, &Value) -> io::Result<Value>,
 ) -> io::Result<()> {
-    let mut tools: Vec<Value> =
-        serde_json::from_str(include_str!("../../desktop/browser-tools.json"))?;
-    if standalone {
-        tools.push(json!({
+    let mut tools: Vec<Value> = serde_json::from_str(include_str!("tools.json"))?;
+    tools.push(json!({
             "name":"locator",
             "description":"Find a unique exact role and name, or exact visible text when role is omitted, on the current page. Wait for appearance, click, or fill.",
             "inputSchema":{
@@ -162,7 +147,6 @@ fn serve(
                 "additionalProperties":false
             }
         }));
-    }
     let mut stdout = io::stdout().lock();
     for line in lines {
         let req: Value = serde_json::from_str(&line?)?;

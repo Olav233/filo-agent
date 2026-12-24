@@ -1,6 +1,8 @@
 // Brings a provider's model list up to date with the online one (host: preview_models.rs). What the
-// user has stays as it is. New models are added with the wire format their service uses for them,
-// and a listed model goes only when the service's own public list no longer has it.
+// user has stays as it is, except for the thinking levels, which the service decides. New models are
+// added with the wire format their service uses for them, and a listed model goes only when the
+// service's own public list no longer has it.
+import { LEVELS } from "../../../core/thinking-levels.js";
 import { presets, presetForProvider, presetModel } from "./providerPresets.js";
 
 // No public source lists these with the sizes Filo needs.
@@ -44,6 +46,31 @@ function nativeId(service, id) {
   return id.startsWith("workers-ai/") ? id : undefined;
 }
 
+/** What the online list says about thinking, by model ID: the efforts it names, in the order the
+ *  settings keep them, and whether the model always thinks. */
+function thinkingOf(service, online) {
+  return new Map(Object.entries(online.models).filter(([, model]) => model.reasoning).map(([name, model]) => {
+    const levels = ["none", ...LEVELS].filter(level => model.levels?.includes(level));
+    return [nativeId(service, name), { ...(levels.length && { reasoningLevels:levels }), ...(model.always && { reasoningAlways:true }) }];
+  }));
+}
+/** The model with the thinking levels of the online list, or the same object when nothing changes. */
+function relevel(model, thinking) {
+  const listed = thinking.get(model.id);
+  if (!listed) return model;
+  const { reasoningAlways, ...rest } = model, next = { ...rest, ...listed };
+  const shown = entry => String([entry.reasoningLevels ?? "", Boolean(entry.reasoningAlways)]);
+  return shown(next) === shown(model) ? model : next;
+}
+/** The listed models whose thinking levels are out of date, with the current ones. */
+export function outdatedLevels({ service, models }, online) {
+  const thinking = thinkingOf(service, online);
+  return models.flatMap(model => {
+    const next = relevel(model, thinking);
+    return next === model ? [] : [{ id:model.id, levels:next.reasoningLevels ?? [], always:Boolean(next.reasoningAlways) }];
+  });
+}
+
 /** `models` are the form's entries. `api` is the provider's own format: only models of another one
  *  carry theirs. `mixed` says whether the provider may hold models of other formats at all. */
 export function updateModels({ service, api, baseUrl, mixed, models }, online) {
@@ -54,7 +81,13 @@ export function updateModels({ service, api, baseUrl, mixed, models }, online) {
   const gone = id => served && id !== "auto" && !served.has(id) && !served.has(id.replace(/:[^:/]+$/, ""));
   // An ID from neither list is the user's own, perhaps a private one: that is not for us to judge.
   const listed = new Set([...all.flatMap(preset => preset.models.map(([id]) => id)), ...Object.keys(online.models)]);
-  const kept = models.filter(model => !listed.has(model.id) || !gone(model.id));
+  const thinking = thinkingOf(service, online);
+  const releveled = [];
+  const kept = models.filter(model => !listed.has(model.id) || !gone(model.id)).map(model => {
+    const next = relevel(model, thinking);
+    if (next !== model) releveled.push(model.id);
+    return next;
+  });
   const known = new Set(models.map(model => model.id));
   const added = [];
   for (const [name, model] of Object.entries(online.models)) {
@@ -67,10 +100,11 @@ export function updateModels({ service, api, baseUrl, mixed, models }, online) {
     if (!(context >= 1000) || !(most > 0)) continue;
     // Beyond this OpenAI charges a higher rate for the whole request, so the bundled list stops here too.
     if (service === "openai") context = Math.min(context, 272_000);
-    added.push(presetModel([id, model.name || id, Math.min(context, 10_000_000), most, model.modalities.input?.includes("image"), model.reasoning,
-      ...(route.api === api ? [] : [route.api])]));
+    added.push({ ...presetModel([id, model.name || id, Math.min(context, 10_000_000), most, model.modalities.input?.includes("image"), model.reasoning,
+      ...(route.api === api ? [] : [route.api])]), ...thinking.get(id) });
   }
   // Never leaves a provider without a model: such an answer is not believable.
   const next = kept.some(model => model.id) || added.length ? [...kept, ...added] : models;
-  return { models: next, added, removed: next === models ? [] : models.filter(model => !kept.includes(model)) };
+  const ids = new Set(next.map(model => model.id));
+  return { models: next, added, releveled, removed: models.filter(model => !ids.has(model.id)) };
 }

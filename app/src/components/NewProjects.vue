@@ -3,16 +3,13 @@ import { tr } from "../lib/i18n.js";
 // The registration prompt is shared by the conversation and workspace settings.
 import { computed, ref } from "vue";
 import Icon from "./Icon.vue";
-import { state, registerProjects as registerLegacy, dismissNewProjects as dismissLegacy } from "../lib/store.js";
-
-import { core, coreApplyProjects, coreDesktop, coreToast } from "../lib/coreDesktop.js";
+import { core, coreApplyProjects, coreToast } from "../lib/coreDesktop.js";
 
 const props = defineProps({ expanded: Boolean });
 const MAX = 5;
 const failed = ref(new Set());
-const disabled = computed(() => coreDesktop && !!core.workspaceAction);
+const disabled = computed(() => !!core.workspaceAction);
 const candidates = computed(() => {
-  if (!coreDesktop) return state.newProjects;
   const active = core.workspaceAction;
   return core.settings.pendingProjects.filter(p => !p.ignored && !p.settling).map(p => ({
     ...p, path: p.cwd,
@@ -25,7 +22,6 @@ const more = computed(() => candidates.value.length - rows.value.length);
 const asking = computed(() => candidates.value.filter(p => p.status === "ask").map(p => p.path));
 
 async function apply(paths, action) {
-  if (!coreDesktop) return action === "register" ? registerLegacy(paths) : dismissLegacy(paths);
   if (disabled.value) return;
   try {
     await coreApplyProjects(paths, action);
@@ -48,7 +44,7 @@ const dismissNewProjects = paths => apply(paths, "ignore");
     <ul>
       <li v-for="p in rows" :key="p.path" :class="p.status">
         <Icon name="folder" :size="14"/>
-        <span class="name" :title="p.path">{{ p.name }}<small v-if="coreDesktop && p.added"> · {{ p.path }}</small></span>
+        <span class="name" :title="p.path">{{ p.name }}<small v-if="p.added"> · {{ p.path }}</small></span>
         <template v-if="p.status === 'registering'">
           <span class="state"><Icon class="spin" name="refresh" :size="12"/>{{ tr('正在注册') }}</span>
         </template>

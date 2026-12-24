@@ -124,8 +124,8 @@ defineExpose({ focus });
 </template>
 
 <style scoped>
-/* Centered under the 46px title bar: clear of the header buttons and of the toasts at the top right. */
-.find { position:absolute;top:54px;left:50%;translate:-50% 0;z-index:6;display:flex;align-items:center;gap:4px;width:min(360px, calc(100% - 32px));padding:4px 4px 4px 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-elev);box-shadow:var(--shadow);color:var(--fg-3); }
+/* Centered under the 34px title bar: clear of the header buttons and of the toasts at the top right. */
+.find { position:absolute;top:42px;left:50%;translate:-50% 0;z-index:6;display:flex;align-items:center;gap:4px;width:min(360px, calc(100% - 32px));padding:4px 4px 4px 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-elev);box-shadow:var(--shadow);color:var(--fg-3); }
 input { flex:1;min-width:0;height:26px;border:0;outline:0;background:transparent;color:var(--fg);font-size:13px;user-select:text; }
 .count { flex:none;font-size:11.5px;font-variant-numeric:tabular-nums; }
 .icon-btn { width:26px;height:26px; }

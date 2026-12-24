@@ -1161,7 +1161,7 @@ fn composition(messages: &[Value]) -> Value {
         let length = value.encode_utf16().count();
         match key.strip_prefix(CONTEXT).unwrap_or(key) {
             "skills" => skills += length,
-            "project_context" | "project-map" => project += length,
+            "project_context" | "project-map" | "project-rules" => project += length,
             _ => system += length,
         }
     }

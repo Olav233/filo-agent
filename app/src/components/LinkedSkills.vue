@@ -1,22 +1,18 @@
 <script setup>
 import { tr } from "../lib/i18n.js";
-// Which other tools' skills project sessions load (src-tauri/src/capabilities.rs links them).
+// Which other tools' skills project sessions load (src-tauri/src/capabilities.rs finds them).
 import { computed, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
-import { linkedSkillSources, setLinkedSkillSource } from "../lib/pi.js";
-import { loadHubCapabilities, toast } from "../lib/store.js";
-
-import { coreDesktop, coreToast } from "../lib/coreDesktop.js";
+import { coreToast } from "../lib/coreDesktop.js";
 import { catalogs, loadCapabilities, setSkillSource } from "../lib/coreCapabilities.js";
 
-const legacy = ref([]);
-const sources = computed(() => coreDesktop ? catalogs.sources : legacy.value);
+const sources = computed(() => catalogs.sources);
 const saving = ref("");
 const loading = ref(true);
 
 onMounted(async () => {
-  try { if (coreDesktop) await loadCapabilities(); else legacy.value = await linkedSkillSources(); }
-  catch (e) { toast(String(e), "error"); }
+  try { await loadCapabilities(); }
+  catch (e) { coreToast(String(e), "error"); }
   finally { loading.value = false; }
 });
 
@@ -26,11 +22,8 @@ async function toggle(source, event) {
   if (saving.value) return;
   saving.value = source.id;
   try {
-    if (coreDesktop) return await setSkillSource(source.id, enabled);
-    legacy.value = await setLinkedSkillSource(source.id, enabled);
-    // The hub's / menu lists the linked skills too.
-    loadHubCapabilities({ force: true });
-  } catch (e) { (coreDesktop ? coreToast : toast)(String(e), "error"); }
+    return await setSkillSource(source.id, enabled);
+  } catch (e) { coreToast(String(e), "error"); }
   finally { saving.value = ""; }
 }
 const home = dir => dir.replace(/^\/Users\/[^/]+/, "~");
@@ -39,7 +32,7 @@ const home = dir => dir.replace(/^\/Users\/[^/]+/, "~");
 <template>
   <div class="sources">
     <p v-if="loading" class="empty">{{ tr('正在读取…') }}</p>
-    <p v-else-if="coreDesktop && catalogs.error" class="empty" role="alert">{{ catalogs.error }} <button type="button" class="btn" @click="loadCapabilities">{{ tr('重试') }}</button></p>
+    <p v-else-if="catalogs.error" class="empty" role="alert">{{ catalogs.error }} <button type="button" class="btn" @click="loadCapabilities">{{ tr('重试') }}</button></p>
     <label v-for="s in sources" :key="s.id" class="source" :class="{ off: !s.exists }">
       <span class="text">
         <strong>{{ s.name }}</strong>

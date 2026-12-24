@@ -3,17 +3,21 @@ import { statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { AgentHost } from "./agent-host.js";
+import { externalAgent } from "./external-agent.js";
+import { nearestLevel } from "./thinking-levels.js";
+import { AgentRouter, createExternalAgents } from "./external-agents.js";
 import { copySessions } from "./session-migration.js";
 import { RpcError } from "./rpc.js";
-import { Permissions } from "./permissions.js";
+import { harmless, Permissions } from "./permissions.js";
 import { changesByTurn, childFileChangesOf, fileChangeOf } from "./file-changes.js";
 import { ACT_HOST_TOOLS, ACT_ROLE, Dispatch, dispatchError, filed, planSteps, projectBuiltins, projectTools, sameModel } from "./dispatch.js";
 import { WEB_SEARCH_ROLES, WEB_SEARCH_TOOLS, projectSearchProviders, projectSearchTools, runWebSearch, webSearchProxy } from "./web-search.js";
 import { projectAlert, requestAlert, turnAlert } from "./notifications.js";
 import { prepareQuestion, questionResult } from "./questions.js";
 import { ProjectMaps } from "./project-maps.js";
+import { projectRules } from "./project-rules.js";
 import { ProjectNotes, noteContext, projectTranscript } from "./project-notes.js";
-import { IDEA_GUIDANCE, ideaHandoff } from "./idea-handoff.js";
+import { IDEA_GUIDANCE, ideaHandoff, ideaInPlace } from "./idea-handoff.js";
 import { Capabilities, expandCommand, splitPins } from "./capabilities.js";
 import { sourceReferences } from "./hub-attachments.js";
 
@@ -32,7 +36,7 @@ const HOST_REQUESTS = new Set(["tool/permission", "hostTool/call", "user/input"]
 const SESSION_QUERIES = new Map([
   ["ui/session/list", "thread/list"], ["ui/session/read", "thread/read"],
   ["ui/session/search", "thread/search"], ["ui/session/usage", "thread/usage"],
-  ["ui/model/list", "model/list"], ["ui/skill/list", "skill/list"],
+  ["ui/model/list", "model/list"], ["ui/agent/list", "agent/list"], ["ui/skill/list", "skill/list"],
 ]);
 const PERMISSION_KINDS = ["read", "write", "exec", "browser", "computer", "other"];
 
@@ -317,7 +321,7 @@ export class Core {
   #nativeWebSearch = false;
   #projectSearch = new Map();
 
-  constructor({ binary, dataDir, sessionsDir, emit = () => {}, commandLimit, browser, computer }) {
+  constructor({ binary, dataDir, sessionsDir, emit = () => {}, commandLimit, browser, computer, agents }) {
     this.#configureTools({ browser, computer });
     this.permissions = new Permissions({ limit: commandLimit });
     this.dataDir = dataDir;
@@ -342,16 +346,19 @@ export class Core {
       release: id => this.permissions.releaseRequirement(id),
       leadSession: id => this.#threads.get(id)?.sessionRef,
       sourceThread: id => this.#threads.get(id),
-      availableModels: () => this.agent.call("model/list", {}),
+      availableModels: wait => this.agent.call("model/list", { wait }),
       onError: detail => this.emit("ui/error", { message: typeof detail === "string" ? detail : "Could not save requirement data" }),
     });
-    this.agent = new AgentHost({ binary, dataDir: join(dataDir, "..", "agent"), sessionsDir }, {
+    const handlers = {
       onEvent: event => this.#agentEvent(event),
       onRequest: (request, reply) => this.#agentRequest(request, reply),
+    };
+    this.agent = new AgentRouter(new AgentHost({ binary, dataDir: join(dataDir, "..", "agent"), sessionsDir }, {
+      ...handlers,
       onExit: () => this.#agentLost(),
       onStatus: status => this.emit("ui/agent/status", status),
       onShutdown: peer => this.#closeThreads(peer),
-    });
+    }), createExternalAgents(dataDir, handlers, agents));
   }
 
   #configureTools({ browser, computer }) {
@@ -559,6 +566,7 @@ export class Core {
         const thread = this.#requireThread(params);
         if (thread.role === "lead") return this.#leadInput(thread, params);
         if (this.#assertUiControls(params).archived) throw new RpcError(-32004, "请先恢复该会话。");
+        if (thread.awaitingIdeaConfirmation === "turn" && !busyThread(thread)) delete thread.awaitingIdeaConfirmation;
         return this.#startTurn(params);
       }
       case "ui/shell/run": {
@@ -634,15 +642,14 @@ export class Core {
     return belongsToProject(thread) && this.#projectArchive.has(thread.cwd);
   }
 
-  async #searchVisibleSessions({ query, mode }) {
-    if (typeof query !== "string" || !["chat", "act"].includes(mode)) {
+  async #searchVisibleSessions({ query }) {
+    if (typeof query !== "string") {
       throw new RpcError(-32602, "搜索请求格式无效。");
     }
     const needle = query.trim().toLowerCase();
     if (!needle) return [];
     const visible = () => [...this.#threads.values()].filter(thread => thread.sessionRef &&
-      !thread.archived && !thread.deleting && thread.role !== "note" && !this.#projectArchived(thread) &&
-      ((thread.role ?? "chat") === "chat") === (mode === "chat"));
+      !thread.archived && !thread.deleting && thread.role !== "note" && !this.#projectArchived(thread));
     const cwds = [...new Set(visible().map(thread => thread.cwd).filter(cwd => typeof cwd === "string"))];
     if (!cwds.length) return [];
     const matches = new Map((await this.agent.call("thread/search", { cwds, query: needle }))
@@ -868,6 +875,7 @@ export class Core {
   }
 
   async #handoffMessage(params) {
+    if (params.newThreadId == null) return this.#ideaInPlace(params);
     const id = threadId({ threadId: params.newThreadId });
     if (this.#threads.has(id)) throw new RpcError(-32000, "Thread ID is already in use");
     return this.#withMessageAction(params, async (source, items) => {
@@ -882,6 +890,24 @@ export class Core {
         return { ...opened, ...turn };
       } catch {
         return { ...opened, draft: input, sendError: "中控会话已打开，发送未完成。可从草稿重试。" };
+      }
+    });
+  }
+
+  /** 动手 on a hub answer: the hub turns it into a requirement card in the same conversation. */
+  async #ideaInPlace(params) {
+    return this.#withMessageAction(params, async (thread, items) => {
+      const input = thread.role === "hub" && ideaInPlace(items, params.itemId);
+      if (!input) throw new RpcError(-32001, "请选择一条可以交给项目的回答。");
+      // The card waits for the user whatever the dispatch setting, until they answer it or move on.
+      const previous = thread.awaitingIdeaConfirmation;
+      thread.awaitingIdeaConfirmation = previous || "turn";
+      delete thread.messageAction;
+      try {
+        return await this.#startTurn({ threadId: thread.threadId, input, context: { sections: {} } }, thread);
+      } catch (error) {
+        thread.awaitingIdeaConfirmation = previous;
+        throw error;
       }
     });
   }
@@ -1067,7 +1093,7 @@ export class Core {
         expectedProjectCwd: previous?.cwd, current: previous });
       // A project session saved before it followed the lead preference ignores its own old choice.
       const modelPreference = role !== "chat" ? undefined : hasModelPreference
-        ? await this.#resolveModelPreference(params.modelPreference, options)
+        ? await this.#resolveModelPreference(params.modelPreference, options, true)
         : previous?.modelPreference ?? (seed && this.#threads.get(seed.fromThread)?.modelPreference);
       const source = previous ?? (seed && this.#threads.get(seed.fromThread));
       // Only direct replay clients can supply a reduced set. The desktop passes no override.
@@ -1099,7 +1125,11 @@ export class Core {
     try {
       const { cwd, name, persist, model, thinking, tools, compaction, basePrompt } = params;
       const localProject = PROJECT_MAP_ROLES.has(identity.role) && typeof cwd === "string" && !cwd.startsWith("ssh://");
-      const projectThread = localProject && !identity.readOnly;
+      // Another agent brings its own tools and MCP servers.
+      const external = externalAgent(model);
+      if (external && identity.role !== "worker") throw new RpcError(-32602, `${external.name} 只能作为执行 Agent 使用。`);
+      if (external) thread.webTools = false;
+      const projectThread = localProject && !identity.readOnly && !external;
       if (localProject) thread.capabilities = this.capabilities.forProject(cwd);
       const browser = this.browser && (projectThread || (!identity.role && params.browser === true)) &&
         (!thread.toolset || this.#toolAccess("browser"));
@@ -1110,7 +1140,7 @@ export class Core {
         ...(browser && { filo_browser: this.browser }),
         ...(computer && { filo_cua: this.computer }),
       };
-      if (localProject) {
+      if (localProject && !external) {
         thread.builtinMcp = builtinMcp;
         thread.mcpServers = this.#mcpServers(thread, thread.capabilities.mcp);
       }
@@ -1122,7 +1152,7 @@ export class Core {
       if (projectSession(thread) && this.#nativeWebSearch) hostTools.push(...projectSearchTools(this.#projectSearch));
       // Even a disabled project server may be enabled during this window.
       // Only reserve MCP discovery when there is a configured service.
-      const reserveMcp = localProject && (!thread.toolset || thread.capabilities.mcp.length > 0);
+      const reserveMcp = localProject && !external && (!thread.toolset || thread.capabilities.mcp.length > 0);
       const requested = { threadId:id, cwd, name: reopenEmpty ? thread.name : name, persist, model, thinking,
         tools: project?.tools ?? tools, compaction, basePrompt,
         repeatFailureThreshold: params.repeatFailureThreshold,
@@ -1130,6 +1160,7 @@ export class Core {
         ...(thread.capabilities && { skills: thread.capabilities.skills.map(skill => skill.path) }),
         ...(identity.role && { hostTools }),
         ...(seed && { seed }),
+        ...(external && { external: { readOnly: Boolean(identity.readOnly), approval: identity.approval } }),
         ...(openSavedSession && { sessionRef }), permissionKinds: PERMISSION_KINDS };
       // Only workspace roles obtain a trusted resume directory from the
       // dispatch catalog. Raw UI input cannot redirect a saved chat session.
@@ -1142,7 +1173,7 @@ export class Core {
       if (thread.status !== "opening") throw new RpcError(-32001, "Agent exited while opening the thread");
       Object.assign(thread, {
         sessionRef: outcome.sessionRef, model: outcome.model, thinking: outcome.thinking, opened: true,
-        journalPending: Boolean(outcome.sessionRef && !openSavedSession && !seed),
+        journalPending: Boolean(outcome.sessionRef && !openSavedSession && !seed && !external),
         status: "idle",
       });
       if (identity.role === "note" || MANAGED_ROLES.has(identity.role)) thread.fallback = params.fallback;
@@ -1172,10 +1203,14 @@ export class Core {
     if (!modelChanged && (thinking === undefined || thread.thinking === thinking)) return;
     await this.agent.call("thread/configure", { threadId: thread.threadId, model: defaults.model, thinking });
     thread.model = defaults.model;
-    if (thinking !== undefined) thread.thinking = thinking;
+    // The agent reports the level it took: the nearest one, where an update of the provider's models
+    // took this one away. A chat then keeps that. A change by the user was checked, and is not reported.
+    if (thread.modelChanging) thread.thinking = thinking;
+    if (thread.modelPreference?.thinking && thread.thinking) thread.modelPreference = { ...thread.modelPreference, thinking: thread.thinking };
   }
 
-  async #resolveModelPreference(selection, current) {
+  /** `saved`: the level comes from the settings, and the model may not offer it any more. */
+  async #resolveModelPreference(selection, current, saved = false) {
     const invalid = () => new RpcError(-32602, "请选择有效的模型或思考等级。");
     if (!selection || typeof selection !== "object" || Array.isArray(selection)) throw invalid();
     const hasModel = Object.hasOwn(selection, "model");
@@ -1185,12 +1220,12 @@ export class Core {
         (hasThinking && typeof selection.thinking !== "string")) throw invalid();
     const entry = (await this.agent.call("model/list", {})).find(model => sameModel(model, requested));
     if (!entry) throw new RpcError(-32004, "所选模型当前不可用，请重新选择。");
-    if (hasThinking && !entry.thinkingLevels.includes(selection.thinking)) {
+    if (hasThinking && !saved && !entry.thinkingLevels.includes(selection.thinking)) {
       throw new RpcError(-32602, "所选模型不支持该思考等级。");
     }
     const level = hasThinking ? selection.thinking : current.thinking;
     return { model: { provider: entry.provider, id: entry.id },
-      thinking: entry.thinkingLevels.includes(level) ? level : "off" };
+      thinking: nearestLevel(entry, level) };
   }
 
   async #selectThreadModel(params) {
@@ -1461,7 +1496,7 @@ export class Core {
         params = { ...params, input };
       }
       if (hub) {
-        const prepared = await this.dispatch.hubInput(params.input);
+        const prepared = await this.dispatch.hubInput(params.input, thread, activeTurn);
         const hidden = [params.context?.hidden, prepared.hidden].filter(Boolean).join("\n");
         params = { ...params, input: prepared.input, context: { ...params.context,
           ...(hidden && { hidden }), sections: { ...params.context?.sections, ...this.dispatch.hubContext(),
@@ -1469,8 +1504,13 @@ export class Core {
           } } };
       } else if (PROJECT_MAP_ROLES.has(thread.role) && typeof thread.cwd === "string" && !thread.cwd.startsWith("ssh://")) {
         const map = await (thread.projectMap ??= this.projectMaps.context(thread.cwd, thread.role).catch(() => ""));
+        // Read again for each turn, so an edited file applies from the next message on.
+        if (!activeTurn || thread.projectRules === undefined) {
+          thread.projectRules = await projectRules(thread.cwd).catch(() => thread.projectRules ?? "");
+        }
         params = { ...params, context: { ...params.context, sections: { ...params.context?.sections,
           ...(map && { "project-map": map }),
+          ...(thread.projectRules && { "project-rules": thread.projectRules }),
           ...(projectSession(thread) && { role: this.#projectRole(thread) }),
         } } };
       }
@@ -1677,7 +1717,7 @@ export class Core {
   // A session with a reduced tool list cannot hand work out, so assignments do not concern it.
   #projectRole(thread) {
     const role = thread.projectRole ?? ACT_ROLE;
-    return role === ACT_ROLE ? this.dispatch.actRole(thread.projectId) : role;
+    return role === ACT_ROLE ? this.dispatch.actRole() : role;
   }
 
   // The managed lead keeps its model, tools and reporting contract while steering.
@@ -2124,7 +2164,7 @@ export class Core {
       if (params.name === "update_plan" && projectSession(thread)) {
         thread.plan = planSteps(params.args);
         this.#saveAndPublish(thread);
-        reply.send({ id, result: this.dispatch.planResult(params.args, thread.projectId, thread.report?.handedOut) });
+        reply.send({ id, result: this.dispatch.planResult(params.args, thread.report?.handedOut) });
         return;
       }
       if (params.name === "update_plan") {
@@ -2201,7 +2241,7 @@ export class Core {
         row = draft.target ? await this.dispatch.append(draft, abort.signal, options, thread)
           : await this.dispatch.accept(draft, abort.signal, options, thread, creation);
         const outcome = automatic ? "已自动派发" : "已确认";
-        text = draft.steer ? "插话已送入当前需求 " + row.id : draft.target ? outcome + "追加到需求 " + row.id
+        text = draft.question ? `提问已转给项目主控，由它直接回答用户，需求编号 ${row.id}。` : draft.steer ? "插话已送入当前需求 " + row.id : draft.target ? outcome + "追加到需求 " + row.id
           : [outcome + "需求 " + row.id, "项目：" + row.project.name, "需求：" + row.requirement].join("\n");
       }
       try {
@@ -2210,7 +2250,7 @@ export class Core {
         this.#removeRequest(key);
         if (row) {
           this.#confirmIdea(thread);
-          if (automatic) this.emit("ui/requirement/auto-dispatched", { requirementId: row.id,
+          if (automatic && !draft.question) this.emit("ui/requirement/auto-dispatched", { requirementId: row.id,
             hubThreadId: draft.hubThreadId, projectName: row.project.name, title: row.title, followUp: Boolean(draft.target) });
           this.dispatch.launch(row.id)?.catch(() => this.emit("ui/error", { message: "Could not dispatch requirement" }));
         }
@@ -2242,6 +2282,7 @@ export class Core {
       }
     });
     if (result && !request.abort.signal.aborted) {
+      if (result.decision === "allow" && !harmless(request.params)) this.dispatch.worked(thread);
       if (remember && result.decision === "allow") {
         if (request.grantScope.kind === "directories") {
           for (const path of request.scope.grants) thread.grantedDirectories.add(path);

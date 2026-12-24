@@ -383,7 +383,10 @@ mod tests {
         bridge.send.send(Message::Kill).unwrap();
         let second = status();
         assert_ne!(first, second);
-        assert_eq!(call("ui/model/list", json!({}))[0]["id"], "sample");
+        assert_eq!(
+            call("ui/model/list", json!({"wait":false}))[0]["id"],
+            "sample"
+        );
         assert_eq!(
             call(
                 "ui/thread/start",

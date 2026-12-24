@@ -3,8 +3,7 @@ import { locale, tr } from "../lib/i18n.js";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { core, coreActiveRole, coreActiveThread, coreDesktop, coreModelProviderLabel, coreThreadModelRef } from "../lib/coreDesktop.js";
-import { state, providerLabel, sessionModel, retryQuota, navigationBusy } from "../lib/store.js";
+import { core, coreActiveRole, coreActiveThread, coreModelProviderLabel, coreThreadModelRef } from "../lib/coreDesktop.js";
 
 const names = computed(() => ({ 300:tr('5 小时'), 1440:tr('日'), 10080:tr('周'), month:tr('月') }));
 const number = new Intl.NumberFormat("zh-CN",{maximumFractionDigits:1});
@@ -21,7 +20,7 @@ const coreManaged = computed(() => coreActiveRole.value === "worker");
 // model of its latest reply (reported by whichever process last used that model).
 const live = ref(null);
 const modelRef = computed(() => {
-  if (!coreDesktop || core.connection !== "ready" || !core.settingsLoaded) return null;
+  if (core.connection !== "ready" || !core.settingsLoaded) return null;
   const thread = coreActiveThread.value;
   // A saved read-only thread without a model must not inherit the active default account.
   return coreManaged.value ? thread?.model : coreThreadModelRef(thread);
@@ -53,38 +52,23 @@ async function readQuota(force = false, fromEvent = false) {
     // A transient host error keeps the last known meters until their normal expiry.
   }
 }
-if (coreDesktop) {
-  let disposed = false, unlisten;
-  listen("filo-provider-quota-updated", () => readQuota(false, true)).then(stop => {
-    if (disposed) stop();
-    else unlisten = stop;
-  }).catch(() => { /* Turn completion and periodic polling remain available. */ });
-  watch(sampleKey, (key, _, cleanup) => {
-    live.value = null;
-    if (!key) return;
-    readQuota();
-    if (coreManaged.value) return;
-    const timer = setInterval(() => readQuota(), 15 * 60_000);
-    cleanup(() => clearInterval(timer));
-  }, { immediate: true });
-  watch(() => core.quotaRevision, () => readQuota());
-  onBeforeUnmount(() => { disposed = true; serial++; unlisten?.(); });
-}
+let disposed = false, unlisten;
+listen("filo-provider-quota-updated", () => readQuota(false, true)).then(stop => {
+  if (disposed) stop();
+  else unlisten = stop;
+}).catch(() => { /* Turn completion and periodic polling remain available. */ });
+watch(sampleKey, (key, _, cleanup) => {
+  live.value = null;
+  if (!key) return;
+  readQuota();
+  if (coreManaged.value) return;
+  const timer = setInterval(() => readQuota(), 15 * 60_000);
+  cleanup(() => clearInterval(timer));
+}, { immediate: true });
+watch(() => core.quotaRevision, () => readQuota());
+onBeforeUnmount(() => { disposed = true; serial++; unlisten?.(); });
 const sample = computed(() => {
-  if (coreDesktop) return live.value;
-  if (state.preview) {
-    const model = sessionModel(state.preview.messages);
-    if (!model) return null;
-    const exact = state.quotas[model.provider + "/" + model.id];
-    if (exact) return exact;
-    // Balances belong to the account, so another model of the same provider has the right one.
-    const other = Object.values(state.quotas).filter(q => q.provider === model.provider && q.balances?.length).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    return other ? { ...other, modelId: model.id, windows: [] } : null;
-  }
-  // Live: the newest report for this model from any process, so switching conversations or
-  // starting a new pi does not blank the row while that process asks again.
-  const model = state.model;
-  return state.running && !state.exited && model ? state.quotas[model.provider + "/" + model.id] || null : null;
+  return live.value;
 });
 watch(sample, (q, previous, cleanup) => {
   now.value = Date.now();
@@ -107,11 +91,11 @@ const issues = {
   unavailable:"暂时无法连接 OpenCode Go 额度服务。",
   "no-meters":"当前凭证未取得 OpenCode Go 的用量窗口。",
 };
-const issue = computed(() => (coreDesktop ? !coreManaged.value : !state.preview) && issues[sample.value?.issue]);
+const issue = computed(() => (!coreManaged.value) && issues[sample.value?.issue]);
 const retrying = ref(false);
 async function retry() {
   retrying.value = true;
-  try { if (coreDesktop) await readQuota(true); else await retryQuota(); } finally { retrying.value = false; }
+  try { await readQuota(true); } finally { retrying.value = false; }
 }
 const hasUsage = computed(() => !!issue.value || windows.value.length > 0 || balances.value.length > 0);
 function outside(e) { if (!details.value?.contains(e.target) && details.value) details.value.open=false; }
@@ -133,10 +117,10 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown",outside));
       <span v-for="(w,i) in windows" :key="i">{{ names[w.period ?? w.minutes] }}{{ windows.some(other => other !== w && (other.period ?? other.minutes) === (w.period ?? w.minutes)) ? tr(w.unit) : '' }} {{ number.format(w.percent) }}%</span>
     </summary>
     <div class="quota-detail">
-      <strong>{{ coreDesktop ? coreModelProviderLabel(sample.provider) : providerLabel(sample.provider) }}</strong>
+      <strong>{{ coreModelProviderLabel(sample.provider) }}</strong>
       <div v-if="issue" class="quota-row">
         <small>{{ tr(issue) }}</small>
-        <button type="button" class="link" :disabled="retrying || (!coreDesktop && navigationBusy)" @click="retry">{{ tr('重新查询') }}</button>
+        <button type="button" class="link" :disabled="retrying" @click="retry">{{ tr('重新查询') }}</button>
       </div>
       <div v-for="b in balances" :key="b.currency" class="quota-row">
         <span>{{ tr('账户余额') }}</span><b>{{ b.total }} {{ tr(b.currency) }}</b>

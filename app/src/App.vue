@@ -22,29 +22,35 @@ import Composer from "./components/Composer.vue";
 import UiDialog from "./components/UiDialog.vue";
 import ChangeSummary from "./components/ChangeSummary.vue";
 import FindBar from "./components/FindBar.vue";
+import PreviewPane from "./components/PreviewPane.vue";
+import { closePreview, preview } from "./lib/preview.js";
 import ApprovalCard from "./components/ApprovalCard.vue";
 import HubCard from "./components/HubCard.vue";
 import QuestionCard from "./components/QuestionCard.vue";
 import ContextRing from "./components/ContextRing.vue";
-import ModeSwitch from "./components/ModeSwitch.vue";
 import { isIdeaHandoff } from "./lib/makeReal.js";
 import AgentRequestCard from "./components/AgentRequestCard.vue";
-import { openWindowMonitor } from "./lib/pi.js";
-import AgentsPanel from "./components/AgentsPanel.vue";
-import { dispatch, agentSession, isBusySession, requirementOf } from "./lib/dispatch.js";
-import { state, isChat, isHub, activeProjects, projectArchived, sessionArchived, changeArchive, boot, restart, canCompact, changingSession, compact, forkAnswer, navigationBusy, agentBusy, newSessionForMode, toast,
-  shownMessages, toolResults, sessionTitle, closePreview, switchMode, openSession, retryMessage, editMessage, renameSession, trashSession } from "./lib/store.js";
-import { exportConversation } from "./lib/exporter.js";
-import { changesByTurn } from "./lib/changes.js";
+import { openWindowMonitor } from "./lib/computerUse.js";
 import { preferences } from "./lib/preferences.js";
 import StepsFold from "./components/StepsFold.vue";
 import SessionPlan from "./components/SessionPlan.vue";
 import CollarLoader from "./components/CollarLoader.vue";
+import CliHead from "./components/CliHead.vue";
+import CliWorking from "./components/CliWorking.vue";
+import { cliMark } from "./lib/cliView.js";
 import ThinkingLabel from "./components/ThinkingLabel.vue";
 import RequirementDock from "./components/RequirementDock.vue";
-import { slideIn } from "./lib/motion.js";
 import { watchCapabilities } from "./lib/coreCapabilities.js";
-import { bootCore, core, coreActiveCompacting, coreActiveUsage, coreCanCompactThread, coreCompactThread, coreActiveDraftRequests, coreActiveProject, coreActiveRequirements, coreRequirementHubId, coreActiveRole, coreActiveShell, coreActiveThread, coreActiveTurnError, coreArchiveProject, coreArchiveSession, coreArchivedProject, coreDeleteSession, coreDesktop, coreEditQuestion, coreExportSession, coreForkAnswer, coreHandoffAnswer, coreLeadQuestions, coreLoadComputerUse, coreLoadSettings, coreMessages, coreNewForMode, coreOpenThread, coreOpening, corePermissionRequests, coreProjectArchived, coreProjectUsable, coreReadOnly, coreReconnect, coreRefreshWorkspace, coreReload, coreRenameSession, coreRequestThreadName, coreRetryAnswer, coreRetryPending, coreRunning, coreSelectThread, coreSwitchMode, coreThreadMessageLocked, coreThreadWritable, coreToast, disposeCore, hasCoreBridge } from "./lib/coreDesktop.js";
+import {
+  bootCore, core, coreActableAnswers, coreActiveCompacting, coreActiveUsage, coreCanCompactThread, coreCompactThread,
+  coreActiveDraftRequests, coreActiveProject, coreActiveRequirements, coreRequirementHubId, coreActiveRole,
+  coreActiveShell, coreActiveThread, coreActiveTurnError, coreCliAgent, coreCliVersion, coreThreadModelName, coreArchiveProject, coreArchiveSession, coreArchivedProject,
+  coreDeleteSession, coreEditQuestion, coreExportSession, coreForkAnswer, coreHandoffAnswer, coreLeadQuestions,
+  coreLoadComputerUse, coreLoadSettings, coreMessages, coreNewHub, coreOpenThread, coreOpening,
+  corePermissionRequests, coreProjectArchived, coreProjectUsable, coreReadOnly, coreReconnect, coreRefreshWorkspace,
+  coreReload, coreRenameSession, coreRequestThreadName, coreRetryAnswer, coreRetryPending, coreRunning,
+  coreSelectThread, coreThreadMessageLocked, coreThreadWritable, coreToast, disposeCore, hasCoreBridge,
+} from "./lib/coreDesktop.js";
 import { loadBrowser } from "./lib/browserSettings.js";
 
 const sidebar = ref(null);
@@ -54,29 +60,24 @@ const settingsSection = ref("appearance");
 function openSettings(section = "appearance") {
   settingsSection.value = section;
   settingsOpen.value = true;
-  if (coreDesktop) coreLoadSettings();
+  coreLoadSettings();
 }
 const archivedHere = computed(() => {
-  if (coreDesktop) {
-    const thread = coreActiveThread.value;
-    if (!thread) return null;
-    // A whole archived project is restored from its registration; a single session inside it stays
-    // archived until the project is back.
-    if (coreProjectArchived(thread)) return { kind:"project", projectId:coreArchivedProject(thread)?.id ?? thread.projectId ?? null };
-    return thread.archived ? { kind:"session", threadId:thread.threadId } : null;
-  }
-  if (projectArchived(state.cwd)) return {kind:"project",path:state.cwd};
-  if (sessionArchived(state.sessionFile)) return {kind:"session",path:state.sessionFile,...state.archive.sessions[state.sessionFile]};
-  return null;
+  const thread = coreActiveThread.value;
+  if (!thread) return null;
+  // A whole archived project is restored from its registration; a single session inside it stays
+  // archived until the project is back.
+  if (coreProjectArchived(thread)) return { kind:"project", projectId:coreArchivedProject(thread)?.id ?? thread.projectId ?? null };
+  return thread.archived ? { kind:"session", threadId:thread.threadId } : null;
 });
 const restoreDisabled = computed(() => {
-  if (!coreDesktop) return state.updatingArchive;
   const here = archivedHere.value;
   if (!here) return true;
   return here.kind === "project"
     ? here.projectId == null || core.projectArchiveBusy.has(String(here.projectId))
     : !coreActiveThread.value?.sessionRef || core.sessionBusy.has(core.selectedId);
 });
+const dropActive = ref(false); // files are being dragged over the window
 const contextAnchor = ref(null);
 const saved = (key, fallback) => { try { const v = localStorage.getItem(key); return v === null ? fallback : v === "open"; } catch { return fallback; } };
 const keep = (key, open) => { try { localStorage.setItem(key, open ? "open" : "closed"); } catch {} };
@@ -103,7 +104,7 @@ function toggleContext(open = !contextOpen.value, restoreFocus = false) {
 }
 function contextOutside(e) { if (!contextAnchor.value?.contains(e.target)) contextOpen.value = false; }
 watch(contextOpen, on => on ? document.addEventListener("pointerdown", contextOutside, true) : document.removeEventListener("pointerdown", contextOutside, true));
-watch(() => [core.selectedId, state.sessionFile, state.preview?.path], () => { contextOpen.value = false; });
+watch(() => core.selectedId, () => { contextOpen.value = false; });
 function toggleSide() {
   if (sideDocked.value) { sideOpen.value = false; keep("sidebar", false); }
   else if (sideFloat.value) sideFloat.value = false;
@@ -111,7 +112,7 @@ function toggleSide() {
   else sideFloat.value = true;
 }
 // A conversation picked in the floating sidebar replaces it.
-watch(() => [state.cwd, state.sessionFile, state.preview?.path, state.mode, core.selectedId], () => { sideFloat.value = false; });
+watch(() => core.selectedId, () => { sideFloat.value = false; });
 
 // The sidebar's width: drag its right edge, arrow keys on the edge, double-click to reset.
 function savedSideWidth() {
@@ -124,11 +125,45 @@ const sideWant = computed(() => sideWidth.value ?? Math.round(Math.min(260, Math
 const sideW = computed(() => sideDocked.value
   ? Math.max(SIDE_MIN, Math.min(sideWant.value, winW.value - MAIN_MIN))
   : Math.min(Math.max(sideWant.value, 260), winW.value - 48)); // floating: wide enough to cover the title bar's own toggle and switch
+// The file card takes what the conversation can spare, and lies over it when that is too little.
+const PREVIEW_MIN = 320;
+const previewWidth = ref((() => { try { return Number(localStorage.getItem("previewWidth")) || null; } catch { return null; } })());
+const previewOpen = computed(() => preview.tabs.length > 0);
+const previewRoom = computed(() => winW.value - (sideDocked.value ? sideW.value : 0) - MAIN_MIN);
+const previewDocked = computed(() => previewOpen.value && previewRoom.value >= PREVIEW_MIN);
+const previewW = computed(() => Math.max(PREVIEW_MIN, Math.min(previewWidth.value ?? Math.round(winW.value * .36), previewRoom.value)));
 const layoutStyle = computed(() => ({
   "--sidebar-width": sideW.value + "px",
-  gridTemplateColumns: [sideDocked.value && sideW.value + "px", "minmax(0, 1fr)"].filter(Boolean).join(" "),
-  gridTemplateAreas: '"' + [sideDocked.value && "sidebar", "conversation"].filter(Boolean).join(" ") + '"',
+  "--preview-width": previewW.value + "px",
+  gridTemplateColumns: [sideDocked.value && sideW.value + "px", "minmax(0, 1fr)", previewDocked.value && previewW.value + "px"].filter(Boolean).join(" "),
+  gridTemplateAreas: '"' + [sideDocked.value && "sidebar", "conversation", previewDocked.value && "preview"].filter(Boolean).join(" ") + '"',
 }));
+function setPreviewWidth(w, save = true) {
+  previewWidth.value = w == null ? null : Math.round(Math.max(PREVIEW_MIN, Math.min(previewRoom.value, w)));
+  if (!save) return;
+  try { previewWidth.value ? localStorage.setItem("previewWidth", previewWidth.value) : localStorage.removeItem("previewWidth"); } catch {}
+}
+function startPreviewDrag(e) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const handle = e.currentTarget;
+  handle.setPointerCapture(e.pointerId);
+  sideDragging.value = true;
+  const move = ev => setPreviewWidth(innerWidth - ev.clientX, false);
+  const end = () => {
+    sideDragging.value = false;
+    for (const [type, listener] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) handle.removeEventListener(type, listener);
+    setPreviewWidth(previewWidth.value);
+  };
+  for (const [type, listener] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) handle.addEventListener(type, listener);
+}
+function previewKey(e) {
+  const step = e.shiftKey ? 48 : 16;
+  if (e.key === "ArrowLeft") setPreviewWidth(previewW.value + step);
+  else if (e.key === "ArrowRight") setPreviewWidth(previewW.value - step);
+  else return;
+  e.preventDefault();
+}
 const sideBox = () => document.querySelector(".app > .side")?.getBoundingClientRect();
 function setSideWidth(w, save = true) {
   sideWidth.value = w == null ? null : Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
@@ -164,7 +199,6 @@ function sideKey(e) {
   e.preventDefault();
 }
 
-const deferredConfirm = ref(null);
 const deferredInputs = reactive(new Set());
 const inputRequests = computed(() => core.requests.filter(entry => entry.method === "user/input"));
 watch(inputRequests, entries => {
@@ -173,7 +207,6 @@ watch(inputRequests, entries => {
   }
 });
 const activeDialog = computed(() => {
-  if (!coreDesktop) return state.dialogs.find(d => d.id !== deferredConfirm.value);
   if (settingsOpen.value) return null;
   const entry = inputRequests.value.find(item => !deferredInputs.has(item.id));
   if (!entry) return null;
@@ -185,12 +218,10 @@ const activeDialog = computed(() => {
   };
 });
 function deferDialog() {
-  if (coreDesktop) deferredInputs.add(activeDialog.value.id);
-  else deferredConfirm.value = activeDialog.value.id;
+  deferredInputs.add(activeDialog.value.id);
 }
 function reviewDialog() {
-  if (coreDesktop) deferredInputs.delete(deferredInputs.values().next().value);
-  else deferredConfirm.value = null;
+  deferredInputs.delete(deferredInputs.values().next().value);
 }
 
 const scroller = ref(null);
@@ -218,10 +249,7 @@ function returnTo(root, place) {
   if (message) root.scrollTop += message.getBoundingClientRect().top - root.getBoundingClientRect().top - place.offset;
 }
 const sessionKey = computed(() => {
-  if (coreDesktop) return core.selectedId ? JSON.stringify(["core", core.selectedId]) : null;
-  if (state.preview) return JSON.stringify(["preview", state.preview.path]);
-  const id = state.sessionId || state.sessionFile;
-  return id ? JSON.stringify([state.cwd, id]) : null;
+  return core.selectedId ? JSON.stringify(["core", core.selectedId]) : null;
 });
 watch(sessionKey, async (key, previous) => {
   const el = scroller.value;
@@ -241,88 +269,62 @@ watch(sessionKey, async (key, previous) => {
   checkArrivals();
 });
 
-const waitingForSession = ref(false);
-watch(changingSession, (pending, _, cleanup) => {
-  waitingForSession.value = false;
-  if (pending && state.running) {
-    const timer = setTimeout(() => { waitingForSession.value = true; }, 250);
-    cleanup(() => clearTimeout(timer));
-  }
-});
-
-const liveTitle = computed(() => coreDesktop ? coreActiveThread.value?.name || tr('新对话') : sessionTitle());
+const title = computed(() => coreActiveThread.value?.name || tr('新对话'));
 // Keep the composer anchored to the displayed conversation while the next one loads.
-// A 动手 handoff's message stays out of the hub thread (makeReal.js).
-const inHub = computed(() => coreDesktop ? coreActiveRole.value === "hub" : !!state.hubDir && (state.preview?.cwd || state.cwd) === state.hubDir);
+// A hub opened from an older chat starts with that chat's text, which stays out of view (makeReal.js).
+const inHub = computed(() => coreActiveRole.value === "hub");
 const roundCache = new Map();
-const placed = computed(() => coreDesktop && inHub.value
+const placed = computed(() => inHub.value
   ? placeRounds(coreMessages.value, coreActiveRequirements.value, core.selectedId, roundCache)
   : { messages: coreMessages.value, targets: new Map() });
-const visible = computed(() => coreDesktop
-  ? placed.value.messages.filter(m => m.role !== "system" && m.role !== "toolResult" && !(inHub.value && isIdeaHandoff(m)))
-  : shownMessages.value.filter((m) => m.role !== "system" && m.role !== "toolResult" && !(inHub.value && isIdeaHandoff(m))));
+const openingHandoff = computed(() => {
+  const first = inHub.value && coreMessages.value.find(m => m.role === "user");
+  return first && isIdeaHandoff(first) && first.itemId === coreMessages.value.find(m => m.itemId)?.itemId ? first : null;
+});
+const visible = computed(() => placed.value.messages.filter(m => m.role !== "system" && m.role !== "toolResult" && !(m === openingHandoff.value)));
 // Empty means nothing was said yet, hidden handoff included, and no handoff is on its way.
-const emptySession = computed(() => coreDesktop
-  ? !coreRunning.value && !coreActiveDraftRequests.value.length && (!inHub.value || !coreActiveRequirements.value.length) && !coreMessages.value.some(m => m.role === "user" || m.role === "assistant")
-  : state.running && !state.exited && !state.preview && !state.ideaOpening && !state.streaming &&
-    !shownMessages.value.some(m => m.role === "user" || m.role === "assistant"));
-const title = computed(() => coreDesktop ? liveTitle.value : state.preview ? state.preview.name : liveTitle.value);
+const emptySession = computed(() => !coreRunning.value && !coreActiveDraftRequests.value.length && (!inHub.value || !coreActiveRequirements.value.length) && !coreMessages.value.some(m => m.role === "user" || m.role === "assistant"));
 // Re-picked when the empty chat appears and when the window comes back, so a time slot change shows up.
 const greetingTime = ref(new Date());
 const greeting = computed(() => locale.value === "en" ? pickEnglishGreeting(greetingTime.value) : pickGreeting(greetingTime.value));
 const refreshGreeting = () => { greetingTime.value = new Date(); };
 function onWindowFocus() {
   refreshGreeting();
-  if (coreDesktop) {
-    coreLoadComputerUse();
-    coreRefreshWorkspace();
-    loadBrowser();
-  }
+  coreLoadComputerUse();
+  coreRefreshWorkspace();
+  loadBrowser();
 }
 watch(emptySession, (shown) => { if (shown) refreshGreeting(); });
 
 // One entry per question asked, for the navigation rail of long conversations.
 const turns = computed(() => transcript.value.groups.flatMap(group => group.navigation.value));
 const NAV_MIN = 5; // rounds before the left rail appears; the thread then keeps room for it
-const lastAnswer = computed(() => [...state.messages].reverse().find(m => m.role === "assistant"));
 // Core's retry belongs to the trailing item of the conversation on screen when that item is a
 // failed answer: a newer question has already superseded it. Only while that conversation may be
 // written to and nothing else is going on in it.
-const coreLastItem = computed(() => coreDesktop
-  ? [...coreMessages.value].reverse().find(m => m.itemId != null && (m.role === "user" || m.role === "assistant"))
-  : null);
-const coreMessageWritable = computed(() => coreDesktop && coreThreadWritable(core.selectedId));
-const coreMessageLocked = computed(() => coreDesktop && coreThreadMessageLocked(core.selectedId));
-const retryable = m => coreDesktop
-  ? m === coreLastItem.value && m.role === "assistant" && m.stopReason === "error" && !coreRunning.value &&
-    coreMessageWritable.value && !coreRetryPending(m.threadId, m.itemId)
-  : !state.preview && !state.streaming && m === lastAnswer.value && m.stopReason === "error";
+const coreLastItem = computed(() => [...coreMessages.value].reverse().find(m => m.itemId != null && (m.role === "user" || m.role === "assistant")));
+const coreMessageWritable = computed(() => coreThreadWritable(core.selectedId));
+const coreMessageLocked = computed(() => coreThreadMessageLocked(core.selectedId));
+const retryable = m => m === coreLastItem.value && m.role === "assistant" && m.stopReason === "error" && !coreRunning.value &&
+    coreMessageWritable.value && !coreRetryPending(m.threadId, m.itemId);
 // Changed files per finished turn; the turn still running is summarized once it settles.
 const changes = computed(() => {
-  if (coreDesktop) {
-    // Core reports what a turn changed on its own answer; the summary follows that item.
-    const turns = new Map();
-    for (const m of visible.value) if (m.fileChanges?.length) turns.set(m, m.fileChanges);
-    return turns;
-  }
-  const turns = changesByTurn(shownMessages.value, toolResults.value, { cwd: state.preview?.cwd || state.cwd, home: state.home });
-  if (!state.preview && state.streaming) turns.delete(lastAnswer.value);
+  // Core reports what a turn changed on its own answer; the summary follows that item.
+  const turns = new Map();
+  for (const m of visible.value) if (m.fileChanges?.length) turns.set(m, m.fileChanges);
   return turns;
 });
 // The directory the changed files of a message are shown relative to.
-const changesCwd = computed(() => coreDesktop
-  ? coreActiveThread.value?.cwd || coreActiveProject.value?.cwd || ''
-  : state.preview?.cwd || state.cwd);
+const changesCwd = computed(() => coreActiveThread.value?.cwd || coreActiveProject.value?.cwd || '');
 
 // Finished turns fold their working steps into one row (lib/steps.js), unless the setting keeps them open.
-const liveTurn = computed(() => coreDesktop ? coreRunning.value : state.preview ? isBusySession(state.preview.path) : state.streaming);
+const liveTurn = computed(() => coreRunning.value);
 const transcript = useTranscript(visible, liveTurn, () => ({
   compact: preferences.transcript === "compact",
   fold: preferences.steps !== "open",
-  results: coreDesktop ? undefined : toolResults.value,
-}), coreDesktop);
+}));
 // A card that grows above the reader must not move what is being read; TurnWindow sees to that.
-const virtualHistory = computed(() => coreDesktop && (inHub.value || transcript.value.groups.length >= 20));
+const virtualHistory = computed(() => inHub.value || transcript.value.groups.length >= 20);
 const reportLinks = computed(() => inHub.value
   ? new Map([...reportTargets(coreActiveRequirements.value.filter(card => !placed.value.targets.has(card.cardKey)), visible.value), ...placed.value.targets])
   : new Map());
@@ -339,7 +341,7 @@ onBeforeUnmount(clearLocatedReport);
 const arrivals = ref([]);
 const arrival = computed(() => arrivals.value.find(entry => entry.hubId === core.selectedId && entry.direction));
 const arrivalState = computed(() => arrival.value && ({ done: tr('已完成'), interrupted: tr('已中断') }[arrival.value.status] ?? tr('失败')));
-if (coreDesktop) watch(() => roundStates(core.requirements), (now, before) => {
+watch(() => roundStates(core.requirements), (now, before) => {
   const ended = endedRounds(before, now);
   if (!ended.length) return;
   arrivals.value = [...arrivals.value, ...ended];
@@ -405,14 +407,16 @@ async function locateReport(cardKey) {
   reportTimer = setTimeout(clearLocatedReport, 1800);
 }
 const planFor = m => transcript.value.byMessage.get(m)?.plan.value;
-const openTurns = reactive(new Set()); // turns the user unfolded, by their first answer's key
-const foldOf = m => { const f = planFor(m)?.fold.get(m); return f && !openTurns.has(f.turn) ? f : null; };
-const toggleTurn = key => { if (!openTurns.delete(key)) openTurns.add(key); };
+// Turns the user switched, by their first answer's key. They start folded, but open in a terminal.
+const switchedTurns = reactive(new Set());
+const turnOpen = key => switchedTurns.has(key) !== !!coreCliAgent.value;
+const foldOf = m => { const f = planFor(m)?.fold.get(m); return f && !turnOpen(f.turn) ? f : null; };
+const toggleTurn = key => { if (!switchedTurns.delete(key)) switchedTurns.add(key); };
 
 // A failed answer already shows core's own error and offers its retry, so the generic turn error
 // stays the fallback for a failure of this round that left no message of its own to show it.
 const coreTurnError = computed(() => {
-  if (!coreDesktop || !coreActiveTurnError.value) return null;
+  if (!coreActiveTurnError.value) return null;
   const list = visible.value;
   let from = 0;
   for (let i = list.length - 1; i >= 0; i--) {
@@ -423,51 +427,33 @@ const coreTurnError = computed(() => {
 });
 
 // The session the title bar acts on: the live one or the one being previewed.
-const shownSession = computed(() => coreDesktop
-  ? coreActiveThread.value ? {
+const shownSession = computed(() => coreActiveThread.value ? {
     threadId:coreActiveThread.value.threadId,
     sessionRef:coreActiveThread.value.sessionRef,
     path:coreActiveThread.value.threadId,
     cwd:coreActiveThread.value.cwd || "",
     name:coreActiveThread.value.name,
-  } : null
-  : state.preview
-    ? { path: state.preview.path, cwd: state.preview.cwd, name: state.preview.name }
-    : state.sessionFile ? { path: state.sessionFile, cwd: state.cwd, name: state.sessionName, preview: liveTitle.value } : null);
+  } : null);
 // A session a hub requirement started links back: a project lead to its hub conversation, a worker to its lead.
 const origin = computed(() => {
-  if (coreDesktop) {
-    const id = core.selectedId;
-    if (!id || !["lead", "worker"].includes(coreActiveRole.value)) return null;
-    const requirement = core.requirements.find(r => r.leadThreadId === id || (r.workers || []).some(w => w.threadId === id));
-    const worker = coreActiveRole.value === "worker";
-    const to = worker ? requirement?.leadThreadId : coreRequirementHubId.value;
-    if (!to || !core.threads.some(thread => thread.threadId === to && thread.role === (worker ? "lead" : "hub"))) return null;
-    return { label: worker ? tr('项目主控') : tr('中控对话'), to };
-  }
-  const id = state.preview ? state.preview.id : state.sessionId;
-  const path = state.preview ? state.preview.path : state.sessionFile;
-  const r = requirementOf({ id, path });
-  if (!r) return null;
-  const worker = agentSession(id)?.worker != null || (path !== r.sessionFile && r.workers.some(w => w.sessionFile === path));
-  if (worker) return r.sessionFile ? { label: tr('项目主控'), to: { path: r.sessionFile, cwd: r.project.path, name: tr('需求 · {0}', r.title), id: r.sessionId } } : null;
-  return r.hubSession ? { label: tr('中控对话'), to: { path: r.hubSession, cwd: state.hubDir } } : null;
+  const id = core.selectedId;
+  if (!id || !["lead", "worker"].includes(coreActiveRole.value)) return null;
+  const requirement = core.requirements.find(r => r.leadThreadId === id || (r.workers || []).some(w => w.threadId === id));
+  const worker = coreActiveRole.value === "worker";
+  const to = worker ? requirement?.leadThreadId : coreRequirementHubId.value;
+  if (!to || !core.threads.some(thread => thread.threadId === to && thread.role === (worker ? "lead" : "hub"))) return null;
+  return { label: worker ? tr('项目主控') : tr('中控对话'), to };
 });
 function openOrigin() {
-  if (coreDesktop) { if (origin.value?.to) coreSelectThread(origin.value.to); return; }
-  if (origin.value?.to) openSession(origin.value.to);
+  if (origin.value?.to) coreSelectThread(origin.value.to);
 }
 const menuOpen = ref(false), confirmTrash = ref(false), renaming = ref(false), titleDraft = ref(""), titleInput = ref(null), menuRoot = ref(null);
 const menuButton = ref(null), menuPanel = ref(null);
 let menuReturnFocus = null, titleReturnFocus = null, renameThreadId = "", renameSelectionId = "", savingTitle = false;
 const coreManageable = computed(() => !!coreActiveThread.value?.sessionRef && !coreActiveThread.value?.local);
-const renameDisabled = computed(() => coreDesktop && (!coreManageable.value || coreRunning.value || coreOpening.value || core.sessionBusy.has(core.selectedId)));
-const exportDisabled = computed(() => coreDesktop
-  ? !coreManageable.value || core.sessionBusy.has(core.selectedId)
-  : !!state.preview || !state.running);
-const deleteDisabled = computed(() => coreDesktop
-  ? !coreManageable.value || coreRunning.value || coreOpening.value || core.sessionBusy.has(core.selectedId)
-  : navigationBusy.value);
+const renameDisabled = computed(() => !coreManageable.value || coreRunning.value || coreOpening.value || core.sessionBusy.has(core.selectedId));
+const exportDisabled = computed(() => !coreManageable.value || core.sessionBusy.has(core.selectedId));
+const deleteDisabled = computed(() => !coreManageable.value || coreRunning.value || coreOpening.value || core.sessionBusy.has(core.selectedId));
 const menuItems = () => [...(menuPanel.value?.querySelectorAll('[role="menuitem"]') || [])].filter(item => !item.disabled);
 function closeMenu(restore = false) {
   const target = menuReturnFocus;
@@ -522,39 +508,35 @@ async function startRename() {
 }
 async function commitRename() {
   if (!renaming.value || savingTitle) return;
-  if (coreDesktop && (shownSession.value?.threadId !== renameThreadId || core.selectedId !== renameSelectionId)) { renaming.value = false; return; }
+  if (shownSession.value?.threadId !== renameThreadId || core.selectedId !== renameSelectionId) { renaming.value = false; return; }
   const name = titleDraft.value.trim();
   if (!name || name === title.value || !shownSession.value) { renaming.value = false; return; }
   savingTitle = true;
   try {
-    if (coreDesktop) await coreRenameSession(renameThreadId, name);
-    else await renameSession(shownSession.value, name);
+    await coreRenameSession(renameThreadId, name);
   } finally { savingTitle = false; renaming.value = false; titleReturnFocus = null; }
 }
 function cancelTitleRename(restore = false) {
   if (savingTitle) return;
   const target = titleReturnFocus;
-  const same = !coreDesktop || shownSession.value?.threadId === renameThreadId && core.selectedId === renameSelectionId;
+  const same = shownSession.value?.threadId === renameThreadId && core.selectedId === renameSelectionId;
   renaming.value = false; titleReturnFocus = null;
   if (restore && same) nextTick(() => target?.isConnected && target.focus({ preventScroll:true }));
 }
 async function exportAs(format) {
   closeMenu();
-  if (coreDesktop) await coreExportSession(shownSession.value?.threadId, format);
-  else await exportConversation(format, title.value);
+  await coreExportSession(shownSession.value?.threadId, format);
 }
 async function trashShown() {
   if (deleteDisabled.value) return;
   if (!confirmTrash.value) { confirmTrash.value = true; return; }
   closeMenu();
   if (!shownSession.value) return;
-  if (coreDesktop) await coreDeleteSession(shownSession.value.threadId);
-  else await trashSession(shownSession.value);
+  await coreDeleteSession(shownSession.value.threadId);
 }
 async function restoreArchived() {
   const here = archivedHere.value;
   if (!here || restoreDisabled.value) return;
-  if (!coreDesktop) return void await changeArchive(here, false);
   if (here.kind === "project") await coreArchiveProject(here.projectId, false);
   else await coreArchiveSession(here.threadId, false);
 }
@@ -567,35 +549,32 @@ function revealMatch(messageKey) {
   if (messageKey == null) return;
   const message = visible.value.find(m => String(m._k) === messageKey);
   const fold = planFor(message)?.fold.get(message);
-  if (fold) openTurns.add(fold.turn);
+  if (fold && !turnOpen(fold.turn)) toggleTurn(fold.turn);
 }
 function openFind() { if (findOpen.value) findBar.value?.focus(); else findOpen.value = true; }
 function closeFind() { findActive.value = false; findOpen.value = false; composer.value?.focus(); }
 
 const thinkingDots = computed(() => {
-  if (coreDesktop) {
-    if (!coreRunning.value) return false;
-    const last = visible.value.findLast(m => !m.round);
-    return !last || last.role !== "assistant" || !(last.content || []).some(block => block?.type === "text" && block.text);
-  }
-  if (state.preview) return false;
-  if (!state.streaming) return state.ideaOpening && isHub.value; // the handoff is on its way to the hub
-  const last = state.messages[state.messages.length - 1];
-  if (!last || last.role !== "assistant") return true;
-  return !(last.content || []).some((b) => (b?.type === "text" && b.text) || b?.type === "toolCall");
+  if (!coreRunning.value) return false;
+  const last = visible.value.findLast(m => !m.round);
+  return !last || last.role !== "assistant" || !(last.content || []).some(block => block?.type === "text" && block.text);
+});
+
+// The box a terminal opens with: who is at work, on what model and where.
+const cli = computed(() => {
+  const agent = coreCliAgent.value, thread = coreActiveThread.value;
+  if (!agent || !thread) return null;
+  const prefix = agent.name + " · ", name = coreThreadModelName(thread), home = core.settings.homeDir, cwd = thread.cwd || "";
+  return { name: agent.name, mark: cliMark(agent), version: coreCliVersion.value, model: [name.startsWith(prefix) ? name.slice(prefix.length) : name, thread.thinking !== "off" && thread.thinking].filter(Boolean).join(" "),
+    cwd: home && (cwd === home || cwd.startsWith(home + "/")) ? "~" + cwd.slice(home.length) : cwd,
+    since: visible.value.findLast(message => message.role === "user")?.timestamp || 0 };
 });
 
 const ctx = computed(() => {
-  if (coreDesktop) {
-    const usage = coreActiveUsage.value?.contextUsage;
-    return usage?.contextWindow > 0 && Number.isFinite(usage.tokens)
-      ? { pct:Math.round(usage.tokens / usage.contextWindow * 100) } : null;
-  }
-  const u = state.stats?.contextUsage;
-  if (!u || u.percent == null) return null;
-  return { pct: Math.round(u.percent) };
+  const usage = coreActiveUsage.value?.contextUsage;
+  return usage?.contextWindow > 0 && Number.isFinite(usage.tokens)
+    ? { pct:Math.round(usage.tokens / usage.contextWindow * 100) } : null;
 });
-const statuses = computed(() => coreDesktop ? [] : Object.values(state.statuses));
 watchCapabilities();
 const coreHubCard = computed(() => {
   const request = coreActiveDraftRequests.value[0];
@@ -645,15 +624,13 @@ const coreQuestion = computed(() => {
     coreRequest: request,
   };
 });
-// A project lead's question is a background one and shows in every view, as in the pi branch.
+// A project lead's question is a background one and shows in every view.
 const coreLeadQuestion = computed(() => {
   const request = coreLeadQuestions.value[0];
   if (!request) return null;
   const question = request.question;
   return {
     key: `core:${String(request.id)}`,
-    kind: "ask",
-    method: "input",
     question: question.text,
     options: (question.options || []).map(option => option.label),
     source: question.source ? tr('{0} · 项目主控', question.source) : coreRequestThreadName(request),
@@ -666,12 +643,9 @@ const coreConnectionLabel = computed(() => {
   if (core.connection === "error") return tr('核心连接失败');
   return tr('正在连接核心');
 });
-const shownToasts = computed(() => coreDesktop ? core.toasts : state.toasts);
 function showWindowMonitor() {
   openWindowMonitor().catch(error => {
-    const message = String(error);
-    if (coreDesktop) coreToast(message, "error");
-    else toast(message);
+    coreToast(String(error), "error");
   });
 }
 
@@ -701,64 +675,42 @@ function toBottom(behavior = "smooth") {
   followedHeight = el.scrollHeight;
   el.scrollTo({ top: el.scrollHeight, behavior: virtualHistory.value ? "instant" : behavior });
 }
-// Mode switch: the thread and composer dim on click (.mode-leaving) and slide in once the new mode is open.
-watch(() => coreDesktop ? core.mode : state.mode, mode => slideIn([scroller.value, foot.value], mode === "code" || mode === "act"), { flush: "post" });
-// Sending always brings the thread to its end, where the reply will appear.
-watch(() => state.sent, () => toBottom());
 // Only an explicit send resumes following. Streaming chunks, tool results and history
 // snapshots can all add messages while the user is reading earlier turns.
-watch(() => coreDesktop && (core.pendingSends.has(core.selectedId) || core.pendingShellRuns.has(core.selectedId)),
+watch(() => core.pendingSends.has(core.selectedId) || core.pendingShellRuns.has(core.selectedId),
   sending => { if (sending) toBottom(); });
 function focusNewComposer() {
   sideFloat.value = false;
   nextTick(() => composer.value?.focus());
 }
 watch(() => core.selectedId, id => {
-  if (!coreDesktop) return;
   if (renaming.value && id !== renameSelectionId) { renaming.value = false; titleReturnFocus = null; }
   nextTick(() => composer.value?.focus());
 });
 // Shown while reading earlier messages: the collar turns while a reply is still coming, an arrow once it is done.
-const showJump = computed(() => !stick.value && !state.preview && visible.value.length > 0);
+const showJump = computed(() => !stick.value && visible.value.length > 0);
 
 async function editFrom(message) {
-  if (coreDesktop) {
-    const branch = await coreEditQuestion(message);
-    // Only a branch the user is still here to enter gets the ordinary scroll.
-    if (!branch?.entered) return;
-    await nextTick();
-    if (core.selectedId !== branch.threadId) return;
-    scroller.value.scrollTop = scroller.value.scrollHeight;
-    return;
-  }
-  if (!await editMessage(message)) return;
+  const branch = await coreEditQuestion(message);
+  // Only a branch the user is still here to enter gets the ordinary scroll.
+  if (!branch?.entered) return;
   await nextTick();
+  if (core.selectedId !== branch.threadId) return;
   scroller.value.scrollTop = scroller.value.scrollHeight;
-}
-async function openPreviewed() {
-  const p = state.preview;
-  if (p) await openSession({ path: p.path, cwd: p.cwd });
 }
 
 async function branchFrom(message) {
-  if (coreDesktop) {
-    const branch = await coreForkAnswer(message);
-    // Only a branch the user is still here to enter gets the ordinary scroll and focus.
-    if (!branch?.entered) return;
-    await nextTick();
-    if (core.selectedId !== branch.threadId) return;
-    scroller.value.scrollTop = scroller.value.scrollHeight;
-    composer.value?.focus();
-    return;
-  }
-  if (!await forkAnswer(message)) return;
+  const branch = await coreForkAnswer(message);
+  // Only a branch the user is still here to enter gets the ordinary scroll and focus.
+  if (!branch?.entered) return;
   await nextTick();
+  if (core.selectedId !== branch.threadId) return;
   scroller.value.scrollTop = scroller.value.scrollHeight;
   composer.value?.focus();
 }
 
-const retryFrom = message => coreDesktop ? coreRetryAnswer(message) : retryMessage(message);
-const actFrom = message => coreDesktop ? coreHandoffAnswer(message) : undefined;
+const retryFrom = message => coreRetryAnswer(message);
+const actFrom = message => coreHandoffAnswer(message);
 
 let ro, workspaceTimer;
 onMounted(() => {
@@ -775,18 +727,15 @@ onMounted(() => {
   new ResizeObserver(([e]) => { footHeight.value = e.target.offsetHeight; }).observe(foot.value);
   window.addEventListener("keydown", onGlobalKey);
   window.addEventListener("focus", onWindowFocus);
-  if (coreDesktop) {
-    bootCore().catch(() => {});
-    workspaceTimer = setInterval(() => {
-      if (document.visibilityState === "visible") coreRefreshWorkspace();
-    }, 10000);
-  }
-  else boot().catch((e) => toast(e?.message || String(e), "error"));
+  bootCore().catch(() => {});
+  workspaceTimer = setInterval(() => {
+    if (document.visibilityState === "visible") coreRefreshWorkspace();
+  }, 10000);
 });
 onBeforeUnmount(() => {
   closeMenu();
   clearInterval(workspaceTimer);
-  if (coreDesktop) disposeCore();
+  disposeCore();
   ro?.disconnect();
   window.removeEventListener("keydown", onGlobalKey);
   window.removeEventListener("focus", onWindowFocus);
@@ -810,24 +759,22 @@ function onGlobalKey(e) {
     sidebar.value?.focusSearch();
     return;
   }
-  if (e.key === "Escape" && sideFloat.value && !state.dialogs.length && !e.defaultPrevented) {
+  if (e.key === "Escape" && sideFloat.value && !e.defaultPrevented) {
     sideFloat.value = false;
     return;
   }
-  if (e.key === "Escape" && contextOpen.value && !state.dialogs.length && !e.defaultPrevented) {
-    toggleContext(false, true);
+  if (e.key === "Escape" && previewOpen.value && !previewDocked.value && !settingsOpen.value && !e.defaultPrevented) {
+    closePreview();
     return;
   }
-  if ((e.metaKey || e.ctrlKey) && (e.key === "1" || e.key === "2")) {
-    e.preventDefault();
-    if (coreDesktop) coreSwitchMode(e.key === "1" ? "chat" : "act");
-    else switchMode(e.key === "1" ? "chat" : "code");
+  if (e.key === "Escape" && contextOpen.value && !e.defaultPrevented) {
+    toggleContext(false, true);
     return;
   }
   if (primaryKey(e) && e.key.toLowerCase() === "n") {
     e.preventDefault();
-    if (coreDesktop) { if (coreNewForMode()) focusNewComposer(); else openSettings(core.settings.modelReady ? "workspace" : "models"); }
-    else if (!navigationBusy.value) newSessionForMode().then(() => composer.value?.focus());
+    coreNewHub();
+    focusNewComposer();
   }
 }
 
@@ -858,30 +805,28 @@ function onClick(e) {
       @pointerdown="startSideDrag" @dblclick="setSideWidth(null)" @keydown="sideKey"></div>
     <FileRefs />
 
-    <main class="main" :class="{ centered: emptySession, 'mode-leaving': state.nextMode }" :inert="settingsOpen || null">
-      <header class="bar" :class="{ 'windows-bar': windows }" :data-tauri-drag-region="windows ? undefined : ''">
+    <main class="main surface" :class="{ centered: emptySession, alone: !sideDocked }" :inert="settingsOpen || null">
+      <header class="bar" :data-tauri-drag-region="windows ? undefined : ''">
         <!-- The sidebar's top row moves here while the sidebar is folded away. -->
         <div v-if="!sideDocked" class="lead">
           <span v-if="!windows" class="lights" data-tauri-drag-region></span>
           <button class="icon-btn" type="button" :title="tr('展开侧栏')" :aria-label="tr('展开侧栏')" :aria-expanded="sideFloat" @click="toggleSide"><Icon name="sidebar" :size="16" /></button>
-          <ModeSwitch />
         </div>
         <input v-if="renaming" ref="titleInput" v-model="titleDraft" class="title-input" :aria-label="tr('会话名称')" maxlength="120"
           @keydown.enter.prevent="commitRename" @keydown.esc.prevent.stop="cancelTitleRename(true)" @blur="commitRename" />
         <div v-else class="title" :data-tauri-drag-region="windows ? undefined : ''">
-          <span v-if="coreReadOnly || state.preview" class="badge">{{ tr('只读预览') }}</span>{{ title }}
+          <span v-if="coreReadOnly" class="badge">{{ tr('只读预览') }}</span>{{ title }}
         </div>
+        <span v-if="cli" class="cli-name"><span aria-hidden="true">&gt;_</span> {{ cli.name }}</span>
         <button v-if="origin" class="origin" type="button" @click="openOrigin"><Icon name="hub" :size="13"/>{{ origin.label }}</button>
         <button v-if="archivedHere" class="archive-restore" type="button" :disabled="restoreDisabled" @click="restoreArchived">{{ archivedHere.kind === 'project' ? tr('项目已归档') : tr('会话已归档') }} {{ tr('· 恢复') }}</button>
         <div class="controls">
-          <button v-if="coreDesktop ? core.mode === 'act' && core.settings.computerUseEnabled && core.settings.computerUseProvider : state.computerUseEnabled && state.computerUseProvider && !isChat" class="icon-btn" type="button" :title="tr('窗口监视')" :aria-label="tr('窗口监视')" @click="showWindowMonitor"><Icon name="appearance" :size="17" /></button>
-          <!-- The core desktop shows requirements in the hub's dock and agents in the sidebar. -->
-          <AgentsPanel v-if="!coreDesktop" />
+          <button v-if="core.settings.computerUseEnabled && core.settings.computerUseProvider" class="icon-btn" type="button" :title="tr('窗口监视')" :aria-label="tr('窗口监视')" @click="showWindowMonitor"><Icon name="appearance" :size="17" /></button>
           <div v-if="shownSession" ref="menuRoot" class="session-menu" @keydown="menuKeydown">
             <button ref="menuButton" class="icon-btn" type="button" :aria-label="tr('会话操作')" :title="tr('会话操作')" aria-haspopup="menu" :aria-expanded="menuOpen" @keydown.down.prevent.stop="openMenuFromKeyboard" @keydown.up.prevent.stop="openMenuFromKeyboard" @click="toggleMenu"><Icon name="more" :size="17" /></button>
             <div v-if="menuOpen" ref="menuPanel" class="menu" role="menu" :aria-label="tr('会话操作')" @pointermove="hoverMenuItem">
               <button type="button" role="menuitem" @click="closeMenu(); openFind()"><Icon name="search" :size="14"/>{{ tr('查找') }}<kbd>{{ shortcut('⌘F') }}</kbd></button>
-              <button v-if="coreDesktop" type="button" role="menuitem" @click="closeMenu(); coreReload()"><Icon name="refresh" :size="14"/>{{ tr('重新加载界面') }}</button>
+              <button type="button" role="menuitem" @click="closeMenu(); coreReload()"><Icon name="refresh" :size="14"/>{{ tr('重新加载界面') }}</button>
               <button type="button" role="menuitem" :disabled="renameDisabled" @click="startRename"><Icon name="pencil" :size="14"/>{{ tr('重命名') }}</button>
               <button type="button" role="menuitem" :disabled="exportDisabled" @click="exportAs('html')"><Icon name="export" :size="14"/>{{ tr('导出 HTML') }}</button>
               <button type="button" role="menuitem" :disabled="exportDisabled" @click="exportAs('md')"><Icon name="export" :size="14"/>{{ tr('导出 Markdown') }}</button>
@@ -892,65 +837,51 @@ function onClick(e) {
       </header>
 
       <FindBar v-if="findOpen" ref="findBar" :root="inner" :session="sessionKey" :running="liveTurn" @active="findActive = $event" @reveal="revealMatch" @close="closeFind" />
-      <div ref="scroller" class="scroll" :class="{ 'with-nav': turns.length >= NAV_MIN }" @scroll.passive="onScroll" @wheel.passive="release" @touchstart.passive="release">
-        <div ref="inner" class="thread" :aria-busy="coreDesktop ? coreOpening : changingSession">
-          <div v-if="coreDesktop && !hasCoreBridge" class="fatal">
+      <div ref="scroller" class="scroll" :class="{ 'with-nav': turns.length >= NAV_MIN, terminal: cli }" @scroll.passive="onScroll" @wheel.passive="release" @touchstart.passive="release">
+        <div ref="inner" class="thread" :aria-busy="coreOpening">
+          <div v-if="!hasCoreBridge" class="fatal">
             <h3>{{ tr('核心连接失败') }}</h3><p>{{ tr('当前界面没有 Tauri 连接，无法连接新核心。') }}</p>
             <button class="btn primary" type="button" @click="coreReload">{{ tr('重新加载界面') }}</button>
           </div>
-          <div v-else-if="coreDesktop && core.connection === 'error' && !visible.length" class="fatal">
+          <div v-else-if="core.connection === 'error' && !visible.length" class="fatal">
             <h3>{{ tr('核心连接失败') }}</h3><p class="selectable">{{ core.errorText }}</p>
             <button class="btn primary reconnect" type="button" @click="coreReconnect">{{ tr('重新连接') }}</button>
           </div>
-          <div v-else-if="coreDesktop && coreOpening && !visible.length" class="hello"><span class="loading">{{ tr('正在读取会话…') }}</span></div>
-          <div v-else-if="!coreDesktop && state.exited" class="fatal">
-            <h3>{{ state.exited.error ? tr('pi 未能启动') : tr('pi 已退出{0}', state.exited.code != null ? tr('（代码 {0}）', state.exited.code) : "") }}</h3>
-            <p v-if="state.exited.error" class="selectable">{{ state.exited.error }}</p>
-            <pre v-if="state.stderr.length" class="selectable">{{ state.stderr.slice(-12).join("\n") }}</pre>
-            <button class="btn primary" type="button" @click="restart()">{{ tr('重新启动') }}</button>
-          </div>
+          <div v-else-if="coreOpening && !visible.length" class="hello"><span class="loading">{{ tr('正在读取会话…') }}</span></div>
 
-          <div v-else-if="!coreDesktop && state.home && !state.running && !changingSession && !isChat && !activeProjects.length" class="hello">
-            <div class="no-project"><p>{{ tr('暂无活动项目') }}</p><button class="btn" type="button" @click="sidebar?.pickFolder()">{{ tr('打开项目') }}</button>
-              <button class="btn" type="button" @click="sidebar?.showArchive()">{{ tr('查看归档') }}</button></div>
-          </div>
-          <div v-else-if="state.preview?.loading" class="hello"><span class="loading">{{ tr('正在读取会话…') }}</span></div>
-
+          <CliHead v-if="cli" v-bind="cli" />
           <TurnWindow v-for="(group, index) in transcript.groups" :key="group.key"
             :anchor="group.key" :scroller="scroller" :virtual="virtualHistory" :following="stick" :tail="index >= transcript.groups.length - 10"
             :pinned="findActive || group.key === locatedReport || index === transcript.groups.length - 1">
             <template v-for="m in group.messages" :key="m._k">
-              <StepsFold v-if="group.plan.value.turns.get(m)" :summary="group.plan.value.turns.get(m)" :open="openTurns.has(group.plan.value.turns.get(m).key)" @toggle="toggleTurn(group.plan.value.turns.get(m).key)" />
-              <MessageView v-if="!foldOf(m)?.empty || changes.get(m) || findActive" :located="locatedReport === m._k" :hidden="foldOf(m)?.empty && !changes.get(m)" :finding="findActive" :data-msg="m._k" :msg="m" :show-actions="group.plan.value.actions.has(m)" :settled="!liveTurn" :readonly="coreDesktop ? !coreMessageWritable : !!state.preview" :locked="coreMessageLocked" :chat="coreDesktop && coreActiveRole === 'chat'" :retryable="retryable(m)"
-                :cwd="coreDesktop ? coreActiveThread?.cwd || coreActiveProject?.cwd || '' : state.preview?.cwd || state.cwd" :fold="foldOf(m)?.mode || ''" @fork="branchFrom" @edit="editFrom" @retry="retryFrom" @real="actFrom" @quote="composer?.focus()">
+              <StepsFold v-if="group.plan.value.turns.get(m)" :summary="group.plan.value.turns.get(m)" :open="turnOpen(group.plan.value.turns.get(m).key)" @toggle="toggleTurn(group.plan.value.turns.get(m).key)" />
+              <MessageView v-if="!foldOf(m)?.empty || changes.get(m) || findActive" :located="locatedReport === m._k" :hidden="foldOf(m)?.empty && !changes.get(m)" :finding="findActive" :data-msg="m._k" :msg="m" :show-actions="group.plan.value.actions.has(m)" :settled="!liveTurn" :readonly="!coreMessageWritable" :locked="coreMessageLocked" :actable="coreActableAnswers.has(String(m.itemId))" :retryable="retryable(m)"
+                :cwd="coreActiveThread?.cwd || coreActiveProject?.cwd || ''" :fold="foldOf(m)?.mode || ''" @fork="branchFrom" @edit="editFrom" @retry="retryFrom" @real="actFrom" @quote="composer?.focus()">
                 <ChangeSummary v-if="changes.get(m)" :files="changes.get(m)" :cwd="changesCwd" />
               </MessageView>
             </template>
           </TurnWindow>
 
-          <p v-if="coreDesktop && core.noticeText" class="core-request-notice" role="status">{{ core.noticeText }}</p>
+          <p v-if="core.noticeText" class="core-request-notice" role="status">{{ core.noticeText }}</p>
 
-          <div v-if="!coreDesktop && state.shell && !state.preview" class="shell-live selectable">
-            <div class="cmdline">$ {{ state.shell.command }}<span class="spinner" :aria-label="tr('运行中')"/></div>
-            <pre v-if="state.shell.output">{{ state.shell.output }}</pre>
-          </div>
 
           <!-- The manual command of the selected thread, as core reports it: waiting for a slot, or
                running with the output it has produced so far. -->
-          <div v-if="coreDesktop && coreActiveShell" class="shell-live selectable">
+          <div v-if="coreActiveShell" class="shell-live selectable">
             <div class="cmdline">$ {{ coreActiveShell.command }}<span v-if="coreActiveShell.state === 'waiting'">{{ tr('排队中') }}</span><span v-else class="spinner" :aria-label="tr('运行中')"/></div>
             <pre v-if="coreActiveShell.output">{{ coreActiveShell.output }}</pre>
           </div>
 
-          <div v-if="coreDesktop && coreTurnError" class="core-turn-error selectable" role="alert">
+          <div v-if="coreTurnError" class="core-turn-error selectable" role="alert">
             <strong>{{ tr('本轮请求失败') }}</strong><p v-if="coreTurnError.text">{{ coreTurnError.text }}</p>
           </div>
-          <div v-if="thinkingDots" class="thinking"><CollarLoader /><ThinkingLabel /></div>
+          <CliWorking v-if="cli && coreRunning" :since="cli.since" />
+          <div v-else-if="thinkingDots" class="thinking"><CollarLoader /><ThinkingLabel /></div>
         </div>
       </div>
 
       <!-- Move the same instance so selection, read markers and timers follow the view. -->
-      <Teleport v-if="coreDesktop" :to="requirementHost || 'body'" :disabled="!requirementHost">
+      <Teleport :to="requirementHost || 'body'" :disabled="!requirementHost">
         <RequirementDock :cards="coreActiveRequirements" :embedded="!!requirementHost" :report-links="reportLinks" @locate="locateReport" />
       </Teleport>
       <ThreadNav @navigate="revealMatch()" :turns="turns" :scroller="scroller" :min="NAV_MIN" />
@@ -969,73 +900,62 @@ function onClick(e) {
 
       <footer ref="foot" class="foot" :class="{ 'with-nav': turns.length >= NAV_MIN }" :style="{ paddingRight: scrollbarWidth + 'px' }">
         <div class="composer-width">
-          <AgentRequestCard v-if="coreDesktop ? coreLeadQuestion : dispatch.requests[0]" :key="coreDesktop ? coreLeadQuestion.key : dispatch.requests[0].key" :request="coreDesktop ? coreLeadQuestion : dispatch.requests[0]" />
-          <QuestionCard v-if="coreDesktop && coreQuestion" :key="coreQuestion.id" :card="coreQuestion" />
-          <HubCard v-else-if="coreDesktop && coreHubCard" :key="coreHubCard.id" :card="coreHubCard" />
-          <template v-if="!coreDesktop && state.hubCards.length && !state.preview">
-            <QuestionCard v-if="state.hubCards[0].piDesktopHub === 'question'" :key="state.hubCards[0].id" :card="state.hubCards[0]" />
-            <HubCard v-else :key="state.hubCards[0].id" :card="state.hubCards[0]" />
-          </template>
-          <ApprovalCard v-if="coreDesktop && coreApproval" :key="String(coreApproval.id)" :request="coreApproval" />
-          <ApprovalCard v-else-if="!coreDesktop && state.approvals.length" :key="state.approvals[0].id" :request="state.approvals[0]" />
-          <SessionPlan v-if="coreDesktop && coreSessionPlan" :plan="coreSessionPlan" :running="coreRunning" />
+          <AgentRequestCard v-if="coreLeadQuestion" :key="coreLeadQuestion.key" :request="coreLeadQuestion" />
+          <QuestionCard v-if="coreQuestion" :key="coreQuestion.id" :card="coreQuestion" />
+          <HubCard v-else-if="coreHubCard" :key="coreHubCard.id" :card="coreHubCard" />
+          <ApprovalCard v-if="coreApproval" :key="String(coreApproval.id)" :request="coreApproval" />
+          <SessionPlan v-if="coreSessionPlan" :plan="coreSessionPlan" :running="coreRunning" />
           <div v-if="emptySession" class="greet">{{ greeting }}</div>
-          <Composer v-show="coreDesktop ? !coreReadOnly : !state.preview" ref="composer" :pending-inputs="deferredInputs.size" @review-approval="reviewDialog" @settings="openSettings" />
+          <Composer v-show="!coreReadOnly" ref="composer" :pending-inputs="deferredInputs.size" @review-approval="reviewDialog" @settings="openSettings" @drag="dropActive = $event" />
         </div>
-        <div v-if="coreDesktop && coreReadOnly" class="preview-bar" role="status">
+        <div v-if="coreReadOnly" class="preview-bar" role="status">
           <span class="preview-text">{{ tr('执行线程为只读会话，请在项目主控里追加。') }}</span>
           <button v-if="deferredInputs.size" class="btn" type="button" @click="reviewDialog">{{ tr('待确认 ·') }} {{ deferredInputs.size }}</button>
           <button v-if="origin" class="btn" type="button" @click="openOrigin">{{ tr('返回') }}</button>
         </div>
-        <div v-else-if="!coreDesktop && state.preview" class="preview-bar" role="status">
-          <span class="preview-text">{{ agentBusy ? tr('「{0}」运行中，此处只读', liveTitle.length > 16 ? liveTitle.slice(0, 16) + '…' : liveTitle) : tr('只读预览') }}</span>
-          <button class="btn" type="button" @click="closePreview()">{{ agentBusy ? tr('回到运行中的会话') : tr('返回') }}</button>
-          <button class="btn primary" type="button" :disabled="navigationBusy" :title="agentBusy ? tr('当前任务结束后可打开') : ''" @click="openPreviewed">{{ tr('打开此会话') }}</button>
-        </div>
         <div class="status">
-          <template v-if="coreDesktop && core.connection !== 'ready'">
+          <template v-if="core.connection !== 'ready'">
             <span role="status">{{ coreConnectionLabel }}</span>
             <button v-if="hasCoreBridge && core.connection === 'error' && visible.length" class="link reconnect" type="button" @click="coreReconnect">{{ tr('重新连接') }}</button>
           </template>
-          <span v-else-if="coreDesktop && coreActiveThread?.retry" class="live warn" role="status">{{ tr('正在重试（第 {0} 次）', coreActiveThread.retry.attempt) }}</span>
-          <span v-else-if="coreDesktop && (coreActiveCompacting || coreActiveThread?.compactionMode)" class="live" role="status">{{ tr('正在压缩上下文…') }}</span>
-          <span v-else-if="coreDesktop && coreOpening" role="status">{{ tr('正在打开会话…') }}</span>
+          <span v-else-if="coreActiveThread?.retry" class="live warn" role="status">{{ tr('正在重试（第 {0} 次）', coreActiveThread.retry.attempt) }}</span>
+          <span v-else-if="coreActiveCompacting || coreActiveThread?.compactionMode" class="live" role="status">{{ tr('正在压缩上下文…') }}</span>
+          <span v-else-if="coreOpening" role="status">{{ tr('正在打开会话…') }}</span>
           <!-- A working connection says nothing; only a starting Agent is worth a word. -->
-          <span v-else-if="coreDesktop && core.agentState === 'connecting'" role="status">{{ coreConnectionLabel }}</span>
-          <span v-if="coreDesktop && core.pendingSends.has(core.selectedId)" class="live">{{ tr('正在发送…') }}</span>
-          <span v-if="!coreDesktop && state.starting && !state.running">{{ tr('正在启动…') }}</span>
-          <span v-else-if="!coreDesktop && waitingForSession" role="status">{{ tr('正在打开会话…') }}</span>
-          <span v-if="!coreDesktop && state.compacting" class="live">{{ tr('正在压缩上下文…') }}</span>
-          <span v-if="!coreDesktop && state.retry" class="live warn">{{ tr('重试') }} {{ state.retry.attempt }}/{{ state.retry.max }} · {{ state.retry.error }}</span>
-          <span v-for="(s, i) in statuses" :key="i">{{ s }}</span>
+          <span v-else-if="core.agentState === 'connecting'" role="status">{{ coreConnectionLabel }}</span>
+          <span v-if="core.pendingSends.has(core.selectedId)" class="live">{{ tr('正在发送…') }}</span>
           <span class="grow" />
           <template v-if="ctx">
-            <button v-if="ctx.pct >= 50 && (coreDesktop ? !coreActiveThread?.compactionMode && coreCanCompactThread() : canCompact)" class="link" type="button" :inert="!coreDesktop && changingSession" @click="coreDesktop ? coreCompactThread() : compact()">{{ tr('压缩') }}</button>
+            <button v-if="ctx.pct >= 50 && !coreActiveThread?.compactionMode && coreCanCompactThread()" class="link" type="button" @click="coreCompactThread()">{{ tr('压缩') }}</button>
           </template>
           <ProviderQuota/>
-          <div v-if="coreDesktop || !state.preview" ref="contextAnchor" class="context-anchor">
+          <div ref="contextAnchor" class="context-anchor">
             <ContextRing :expanded="contextOpen" @open="toggleContext()" />
             <ContextPanel v-if="contextOpen" class="context-pop" @settings="toggleContext(false); openSettings('context')" />
           </div>
         </div>
-        <TokenActivity v-if="emptySession && (coreDesktop ? core.mode === 'act' : !isChat)" class="start-activity" compact @open="openSettings('usage')" />
+        <TokenActivity v-if="emptySession" class="start-activity" compact @open="openSettings('usage')" />
       </footer>
-      <NewProjects v-if="coreDesktop ? core.mode === 'act' && !settingsOpen && !coreActiveDraftRequests.length && !coreApproval && !coreLeadQuestion : !isChat" class="corner" :style="{ bottom: (emptySession ? 16 : footHeight + 8) + 'px' }" />
+      <NewProjects v-if="!settingsOpen && !coreActiveDraftRequests.length && !coreApproval && !coreLeadQuestion" class="corner" :style="{ bottom: (emptySession ? 16 : footHeight + 8) + 'px' }" />
       <!-- Top right of the conversation, clear of the composer and its send button. -->
       <div class="toasts">
-        <div v-for="t in shownToasts" :key="t.id" class="toast selectable" :class="t.kind">{{ t.text }}</div>
+        <div v-for="t in core.toasts" :key="t.id" class="toast selectable" :class="t.kind">{{ t.text }}</div>
       </div>
     </main>
+    <PreviewPane v-if="previewOpen" :class="{ over: !previewDocked }" :inert="settingsOpen || null" />
+    <div v-if="previewDocked" class="side-resize preview-resize" role="separator" aria-orientation="vertical" :aria-label="tr('调整预览宽度')" tabindex="0"
+      :aria-valuemin="PREVIEW_MIN" :aria-valuemax="previewRoom" :aria-valuenow="previewW"
+      @pointerdown="startPreviewDrag" @dblclick="setPreviewWidth(null)" @keydown="previewKey"></div>
     <div class="panel-backdrop" :class="{ shown: sideFloat, blurred: sideFloat }" aria-hidden="true" @pointerdown="sideFloat = false"></div>
 
     <SettingsDialog v-if="settingsOpen" :initial-section="settingsSection" @close="settingsOpen = false" />
     <UiDialog v-if="activeDialog" :key="activeDialog.id" :req="activeDialog" @defer="deferDialog" />
 
-    <div v-if="state.dropActive" class="drop-overlay" aria-hidden="true">
+    <div v-if="dropActive" class="drop-overlay" aria-hidden="true">
       <div class="drop-card">
         <span class="drop-icon"><Icon name="attach" :size="26" /></span>
         <strong>{{ tr('松开即可添加') }}</strong>
-        <span>{{ (coreDesktop ? coreActiveRole === 'chat' : isChat) ? tr('图片和文本文件会作为附件') : tr('图片作为附件，其他文件和文件夹会附上路径') }}</span>
+        <span>{{ coreActiveRole === 'chat' ? tr('图片和文本文件会作为附件') : tr('图片作为附件，其他文件和文件夹会附上路径') }}</span>
       </div>
     </div>
   </div>
@@ -1058,6 +978,10 @@ function onClick(e) {
 .side-resize:focus-visible::after { background:var(--focus-ring);width:2px;left:2px; }
 .app.resizing { cursor:col-resize;user-select:none; }
 .app.resizing :deep(*) { cursor:col-resize !important; }
+/* The handle lies in the gap between the two cards. */
+.preview-resize { left:auto;right:calc(var(--preview-width) - 1px); }
+/* Beside the window buttons and a strip of the conversation, so both stay in reach. */
+.app > .preview.over { position:absolute;z-index:22;top:0;right:0;bottom:0;width:min(600px,100% - 92px);box-shadow:0 12px 40px rgb(0 0 0 / 22%); }
 /* In a window too narrow to dock it, the sidebar floats over the conversation. */
 .app > .side.floating { position:absolute;z-index:30;top:0;bottom:0; }
 /* It slides in as one solid panel. Fading it would show its text over the conversation before its
@@ -1098,7 +1022,7 @@ function onClick(e) {
   .app > .side.floating, .panel-backdrop { transition: none; }
 }
 .lead { display:flex;align-items:center;gap:6px;flex:none;min-width:0; }
-.lead .lights { width:60px;align-self:stretch; } /* with the bar's 20px padding: the toggle at 86, as in the sidebar */
+.lead .lights { width:53px;align-self:stretch; } /* with the card's edge and the bar's padding: the toggle at 86, as in the sidebar */
 .lead .icon-btn { width:28px;height:28px; }
 .main {
   --panel-inset: 16px;
@@ -1110,12 +1034,10 @@ function onClick(e) {
   min-width: 0;
   min-height: 0;
   z-index: 1;
-  background: var(--bg);
-  box-shadow: var(--main-raise);
 }
-.windows-bar { border-top: 1px solid var(--line); }
+/* Centred on the window buttons, which stand 23px below the edge of the window. */
 .bar {
-  height: 46px;
+  height: 34px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1152,6 +1074,7 @@ function onClick(e) {
 .preview-bar { max-width:800px;margin:0 auto;padding:10px 24px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
 .preview-bar .preview-text { flex:1;min-width:0;padding:9px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px;background:var(--bg-soft);color:var(--fg-2);font-size:13px; }
 .preview-bar .btn { height:34px;font-size:13px;border-radius:10px; }
+.cli-name { flex:none;padding:2px 8px;border-radius:5px;background:var(--bg-soft);color:var(--fg);font:600 12px/18px var(--mono); }
 .origin { display:inline-flex;align-items:center;gap:5px;flex:none;color:var(--fg-2);font-size:12px;padding:3px 8px;border-radius:6px;background:var(--bg-soft); }
 .origin:hover { color:var(--fg); }
 .archive-restore { color:var(--fg-2);font-size:12px;padding:3px 7px;border-radius:6px;background:var(--bg-soft); }
@@ -1200,7 +1123,6 @@ function onClick(e) {
 }
 .corner { position: absolute; right: 16px; z-index: 20; }
 .main > .scroll, .main > .foot { transition: opacity .15s ease-out; }
-.main.mode-leaving > .scroll, .main.mode-leaving > .foot { opacity: .3; }
 .jump { position: absolute; left: 50%; z-index: 15; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: 50%;
   background: var(--bg-elev); color: var(--fg); box-shadow: var(--shadow); translate: -50% 0; transition: box-shadow .15s, background-color .15s; }
 .jump:hover { background: color-mix(in srgb, var(--fg) 4%, var(--bg-elev)); box-shadow: var(--shadow-lift); }
@@ -1287,7 +1209,7 @@ function onClick(e) {
 @keyframes fade { from { opacity:0; } }
 .toasts {
   position: absolute;
-  top: 54px; /* below the 46px title bar */
+  top: 42px; /* below the 34px title bar */
   right: 16px;
   display: flex;
   flex-direction: column;
@@ -1296,7 +1218,7 @@ function onClick(e) {
   z-index: 60;
   max-width: min(380px, calc(100% - 32px));
 }
-.main:has(> .find) .toasts { top: 98px; } /* below the find bar, which can reach the right edge in a narrow window */
+.main:has(> .find) .toasts { top: 86px; } /* below the find bar, which can reach the right edge in a narrow window */
 .toast {
   padding: 9px 13px;
   border-radius: 10px;

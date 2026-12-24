@@ -1,9 +1,4 @@
-// The skills and MCP servers a project lead can use, so the user can name them in the hub (中控).
-//
-// The hub itself runs pi without skills or MCP. When the user picks one in the hub's composer,
-// the card carries the name and the project lead, a normal pi in the project, loads it. This
-// listing follows pi's own discovery (docs/skills.md, docs/mcp.md) closely enough to offer and
-// check names; the lead's `get_commands` at startup is the final word on which skills loaded.
+// Skills and MCP servers the user already has, offered in Filo without copying them.
 //
 // - Skills: ~/.pi/agent/skills and ~/.agents/skills (user); <project>/.pi/skills and
 //   .agents/skills in the project and its ancestors up to the repository root (project).
@@ -14,28 +9,37 @@
 //   the same name (an entry without command, url or type only overrides `enabled`).
 // Project skills and servers load only in a trusted project.
 //
-// Skills from Codex (~/.codex/skills) and Claude Code (~/.claude/skills) are linked into a folder
-// of Filo's own (sync_linked_skills), which project processes load with `pi --skill <dir>`. A
-// skill is linked once: names pi already loads from the user folders, and folders already linked
-// under another name (the same skill symlinked into several tools), are left out; Codex wins over
-// Claude Code on a name clash. Only symlinks in that folder are ever removed. Which tools to take
-// skills from is a setting (<app config>/linked-skills.json); both are on until the user turns one off.
+// Skills from Codex (~/.codex/skills) and Claude Code (~/.claude/skills) come after those: a name
+// or folder already found is left out, and Codex wins over Claude Code on a name clash.
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
 
-#[cfg(feature = "desktop-preview")]
 mod preview;
-#[cfg(feature = "desktop-preview")]
 pub use preview::{McpExposure, McpPreference, McpPreferences, PreviewCapabilities};
 
-/// Several processes start at once (a lead and its workers): link one at a time.
-static SYNC: Mutex<()> = Mutex::new(());
+/// Where pi keeps the user's skills, prompts, packages and MCP servers, which Filo also offers.
+fn agent_dir() -> PathBuf {
+    let home = crate::home();
+    let dir = match std::env::var("PI_CODING_AGENT_DIR")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
+        Some(v) if v == "~" => home,
+        Some(v) if v.starts_with("~/") => home.join(&v[2..]),
+        Some(v) => PathBuf::from(v),
+        None => home.join(".pi/agent"),
+    };
+    if dir.is_absolute() {
+        dir
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| crate::home())
+            .join(dir)
+    }
+}
 
 /// Which tools' skills to link: tool id ("codex", "claude") → on. Missing ids are on.
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
@@ -49,115 +53,6 @@ impl SourceSettings {
             .filter(|id| self.0.get(*id).copied().unwrap_or(true))
             .collect()
     }
-}
-
-fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_config_dir()
-        .map_err(|e| format!("无法定位配置目录：{e}"))?
-        .join("linked-skills.json"))
-}
-
-fn read_settings(app: &AppHandle) -> SourceSettings {
-    settings_path(app)
-        .ok()
-        .and_then(|p| fs::read(p).ok())
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
-}
-
-fn linked_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("无法定位技能链接目录：{e}"))?
-        .join("linked-skills"))
-}
-
-fn sync_app(app: &AppHandle) -> Result<(PathBuf, BTreeMap<&'static str, usize>), String> {
-    let dir = linked_dir(app)?;
-    let _guard = SYNC.lock().unwrap_or_else(|e| e.into_inner());
-    let counts = sync_linked_skills(
-        &dir,
-        &crate::credentials::agent_dir(),
-        &crate::home(),
-        &read_settings(app).enabled(),
-    )?;
-    Ok((dir, counts))
-}
-
-/// Filo's folder of linked skills, refreshed: every project process loads it with `--skill`.
-pub(crate) fn linked_skills(app: &AppHandle) -> Result<PathBuf, String> {
-    sync_app(app).map(|(dir, _)| dir)
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct LinkedSource {
-    id: &'static str,
-    name: &'static str,
-    dir: String,
-    exists: bool,
-    enabled: bool,
-    /// Skills linked from it now.
-    linked: usize,
-}
-
-fn source_list(app: &AppHandle) -> Result<Vec<LinkedSource>, String> {
-    let (_, counts) = sync_app(app)?;
-    let enabled = read_settings(app).enabled();
-    let home = crate::home();
-    Ok(SOURCES
-        .iter()
-        .map(|(id, name, rel)| {
-            let dir = home.join(rel);
-            LinkedSource {
-                id,
-                name,
-                exists: dir.is_dir(),
-                dir: dir.to_string_lossy().into_owned(),
-                enabled: enabled.contains(id),
-                linked: counts.get(id).copied().unwrap_or(0),
-            }
-        })
-        .collect())
-}
-
-/// The tools Filo can take skills from, whether each is on and how many skills it adds.
-#[tauri::command]
-pub(crate) async fn linked_skill_sources(app: AppHandle) -> Result<Vec<LinkedSource>, String> {
-    tauri::async_runtime::spawn_blocking(move || source_list(&app))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-/// Turn one tool's skills on or off; the links change at once, sessions load them when they start.
-#[tauri::command]
-pub(crate) async fn set_linked_skill_source(
-    app: AppHandle,
-    id: String,
-    enabled: bool,
-) -> Result<Vec<LinkedSource>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if !SOURCES.iter().any(|(s, _, _)| *s == id) {
-            return Err(format!("未知的技能来源：{id}"));
-        }
-        let mut settings = read_settings(&app);
-        settings.0.insert(id, enabled);
-        let path = settings_path(&app)?;
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(
-            &path,
-            serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| format!("无法保存技能来源设置：{e}"))?;
-        source_list(&app)
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 const MAX_DEPTH: usize = 6;
@@ -174,22 +69,6 @@ pub(crate) struct Skill {
     /// Where a linked skill comes from: "codex" or "claude"; empty for pi's own folders.
     #[serde(skip_serializing_if = "str::is_empty")]
     pub origin: &'static str,
-}
-
-#[derive(Clone, Serialize, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct McpServer {
-    pub name: String,
-    pub description: String,
-    pub enabled: bool,
-    /// "user" or "project" (a project entry or override).
-    pub scope: &'static str,
-}
-
-#[derive(Clone, Serialize, Debug, Default, PartialEq)]
-pub(crate) struct Capabilities {
-    pub skills: Vec<Skill>,
-    pub mcp: Vec<McpServer>,
 }
 
 fn read_head(path: &Path, limit: usize) -> Option<String> {
@@ -332,7 +211,7 @@ fn scan_skills(
         if name.starts_with('.') || name == "node_modules" {
             continue;
         }
-        // metadata() follows symlinks, as pi does.
+        // metadata() follows symlinks.
         let Ok(meta) = fs::metadata(&path) else {
             continue;
         };
@@ -346,18 +225,7 @@ fn scan_skills(
     }
 }
 
-fn add_skills(dir: &Path, scope: &'static str, out: &mut Vec<Skill>) {
-    let mut found = Vec::new();
-    scan_skills(dir, true, scope, 0, &mut found);
-    for s in found {
-        // The first skill of a name wins; pi reports the others as collisions.
-        if !out.iter().any(|o| o.name == s.name) {
-            out.push(s);
-        }
-    }
-}
-
-/// `.agents/skills` folders pi finds for a project: the project and its ancestors, up to the
+/// `.agents/skills` folders of a project: the project and its ancestors, up to the
 /// repository root when there is one. The home folder's is a user folder, not a project one.
 fn agents_skill_dirs(project: &Path, home: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -374,120 +242,11 @@ fn agents_skill_dirs(project: &Path, home: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn read_mcp(file: &Path, scope: &'static str, servers: &mut Vec<McpServer>) {
-    let Some(map) = fs::read(file)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        .and_then(|v| v.get("mcpServers").and_then(Value::as_object).cloned())
-    else {
-        return;
-    };
-    for (name, entry) in map {
-        let enabled = entry.get("enabled").and_then(Value::as_bool);
-        let description = entry
-            .get("description")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let defines = ["command", "url", "type"]
-            .iter()
-            .any(|k| entry.get(k).is_some());
-        if let Some(existing) = servers.iter_mut().find(|s| s.name == name) {
-            if !defines {
-                // An override: keeps the user server, changes whether it is on.
-                if let Some(e) = enabled {
-                    existing.enabled = e;
-                }
-                existing.scope = scope;
-                continue;
-            }
-            *existing = McpServer {
-                name,
-                description,
-                enabled: enabled.unwrap_or(true),
-                scope,
-            };
-        } else if defines {
-            servers.push(McpServer {
-                name,
-                description,
-                enabled: enabled.unwrap_or(true),
-                scope,
-            });
-        }
-    }
-}
-
 /// The tools Filo can take skills from, in order of preference: id, name, folder under home.
 const SOURCES: [(&str, &str, &str); 2] = [
     ("codex", "Codex", ".codex/skills"),
     ("claude", "Claude Code", ".claude/skills"),
 ];
-
-fn origin_of(target: &Path, home: &Path) -> &'static str {
-    SOURCES
-        .iter()
-        .find(|(_, _, rel)| target.starts_with(home.join(rel)))
-        .map(|(id, _, _)| *id)
-        .unwrap_or("")
-}
-
-#[cfg(windows)]
-use junction::create as link_skill;
-#[cfg(unix)]
-use std::os::unix::fs::symlink as link_skill;
-
-fn skill_target(path: &Path) -> std::io::Result<PathBuf> {
-    #[cfg(windows)]
-    if let Ok(target) = junction::get_target(path) {
-        return Ok(target);
-    }
-    fs::read_link(path)
-}
-
-/// Link the skills of the `enabled` tools into `linked` (one symlink per skill, named after it) and
-/// drop links that are no longer wanted. Returns how many skills each tool adds.
-pub(crate) fn sync_linked_skills(
-    linked: &Path,
-    agent_dir: &Path,
-    home: &Path,
-    enabled: &[&str],
-) -> Result<BTreeMap<&'static str, usize>, String> {
-    let mut taken = Vec::new();
-    add_skills(&agent_dir.join("skills"), "user", &mut taken);
-    add_skills(&home.join(".agents/skills"), "user", &mut taken);
-    let (chosen, counts) = linked_candidates(&taken, home, enabled);
-    let wanted: Vec<_> = chosen
-        .into_iter()
-        .filter_map(|s| {
-            let target = Path::new(&s.path).parent()?.to_owned();
-            Some((s.name, target))
-        })
-        .collect();
-    fs::create_dir_all(linked).map_err(|e| format!("无法创建技能链接目录：{e}"))?;
-    for entry in fs::read_dir(linked).map_err(|e| e.to_string())?.flatten() {
-        let path = entry.path();
-        let Ok(target) = skill_target(&path) else {
-            continue;
-        }; // not a symlink: leave it alone
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !wanted.iter().any(|(n, t)| *n == name && *t == target) {
-            #[cfg(windows)]
-            fs::remove_dir(&path).map_err(|e| format!("无法移除技能链接 {name}：{e}"))?;
-            #[cfg(not(windows))]
-            fs::remove_file(&path).ok();
-        }
-    }
-    for (name, target) in &wanted {
-        let link = linked.join(name);
-        if fs::symlink_metadata(&link).is_ok() {
-            continue;
-        }
-        link_skill(target, &link).map_err(|e| format!("无法链接技能 {name}：{e}"))?;
-    }
-    Ok(counts)
-}
 
 fn linked_candidates(
     taken: &[Skill],
@@ -511,7 +270,7 @@ fn linked_candidates(
             let Ok(r) = skill_dir.canonicalize() else {
                 continue;
             };
-            // A name pi uses as a folder name must be one path segment.
+            // The name must be one path segment.
             let valid =
                 !s.name.is_empty() && !s.name.starts_with('.') && !s.name.contains(['/', '\\']);
             if !valid || names.contains(&s.name) || real.contains(&r) {
@@ -525,48 +284,6 @@ fn linked_candidates(
         }
     }
     (wanted, counts)
-}
-
-/// Skills and servers every project gets from the user's own folders, and the linked ones.
-pub(crate) fn user_capabilities(
-    agent_dir: &Path,
-    home: &Path,
-    linked: Option<&Path>,
-) -> Capabilities {
-    let mut skills = Vec::new();
-    add_skills(&agent_dir.join("skills"), "user", &mut skills);
-    add_skills(&home.join(".agents/skills"), "user", &mut skills);
-    if let Some(linked) = linked {
-        let before = skills.len();
-        add_skills(linked, "user", &mut skills);
-        for s in &mut skills[before..] {
-            let link = Path::new(&s.path)
-                .parent()
-                .and_then(|d| skill_target(d).ok());
-            s.origin = link.map(|t| origin_of(&t, home)).unwrap_or("");
-        }
-    }
-    let mut mcp = Vec::new();
-    read_mcp(&agent_dir.join("mcp.json"), "user", &mut mcp);
-    Capabilities { skills, mcp }
-}
-
-/// What a project adds: its own skills (names the user level already has are left out) and
-/// the MCP servers it ends up with, user ones included.
-pub(crate) fn project_capabilities(
-    project: &Path,
-    user: &Capabilities,
-    home: &Path,
-) -> Capabilities {
-    let mut all = user.skills.clone();
-    add_skills(&project.join(".pi/skills"), "project", &mut all);
-    for dir in agents_skill_dirs(project, home) {
-        add_skills(&dir, "project", &mut all);
-    }
-    let skills = all.into_iter().filter(|s| s.scope == "project").collect();
-    let mut mcp = user.mcp.clone();
-    read_mcp(&project.join(".pi/mcp.json"), "project", &mut mcp);
-    Capabilities { skills, mcp }
 }
 
 #[cfg(test)]
@@ -592,173 +309,70 @@ mod tests {
     }
 
     #[test]
-    fn finds_user_and_project_skills_and_servers() {
-        let home = tempdir("home");
-        let agent = home.join(".pi/agent");
-        write(
-            &agent.join("skills/pdf/SKILL.md"),
-            "---\ndescription: PDFs\n---\n",
-        );
-        write(
-            &agent.join("skills/pdf/nested/SKILL.md"),
-            "---\nname: hidden\ndescription: inside a skill\n---\n",
-        );
-        write(
-            &home.join(".agents/skills/group/docx/SKILL.md"),
-            "---\nname: docx\ndescription: Word\n---\n",
-        );
-        write(
-            &home.join(".agents/skills/nodesc/SKILL.md"),
-            "---\nname: nodesc\n---\n",
-        );
-        write(
-            &agent.join("mcp.json"),
-            r#"{"mcpServers":{"docs":{"url":"https://x","description":"Docs"},"jira":{"command":"jira-mcp"}}}"#,
-        );
-
-        let user = user_capabilities(&agent, &home, None);
-        let names: Vec<&str> = user.skills.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["pdf", "docx"]);
-        assert_eq!(user.mcp.len(), 2);
-
-        let project = home.join("work/app");
-        fs::create_dir_all(project.join(".git")).unwrap();
-        write(
-            &project.join(".pi/skills/deploy/SKILL.md"),
-            "---\ndescription: Ship it\n---\n",
-        );
-        write(
-            &project.join(".agents/skills/pdf/SKILL.md"),
-            "---\ndescription: shadowed\n---\n",
-        );
-        write(
-            &home.join("work/.agents/skills/outside/SKILL.md"),
-            "---\ndescription: above the repo\n---\n",
-        );
-        write(
-            &project.join(".pi/mcp.json"),
-            r#"{"mcpServers":{"jira":{"enabled":false},"db":{"command":"db-mcp"}}}"#,
-        );
-
-        let caps = project_capabilities(&project, &user, &home);
-        let names: Vec<&str> = caps.skills.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["deploy"]);
-        let jira = caps.mcp.iter().find(|s| s.name == "jira").unwrap();
-        assert!(!jira.enabled);
-        assert!(
-            caps.mcp
-                .iter()
-                .any(|s| s.name == "db" && s.scope == "project")
-        );
-        assert!(
-            caps.mcp
-                .iter()
-                .any(|s| s.name == "docs" && s.description == "Docs")
-        );
-        fs::remove_dir_all(&home).ok();
-    }
-
-    #[test]
-    fn links_codex_and_claude_skills_once() {
+    fn takes_codex_and_claude_skills_once() {
+        #[cfg(windows)]
+        use junction::create as link;
+        #[cfg(unix)]
+        use std::os::unix::fs::symlink as link;
         let home = tempdir("link");
-        let agent = home.join(".pi/agent");
-        write(
-            &home.join(".agents/skills/docx/SKILL.md"),
-            "---\ndescription: Word\n---\n",
-        );
-        write(
-            &home.join("shared/pdf/SKILL.md"),
-            "---\ndescription: PDFs\n---\n",
-        );
-        write(
-            &home.join(".codex/skills/vue/SKILL.md"),
-            "---\ndescription: Vue\n---\n",
-        );
-        write(
-            &home.join(".codex/skills/docx/SKILL.md"),
-            "---\ndescription: another Word\n---\n",
-        );
-        write(
-            &home.join(".codex/skills/.system/hidden/SKILL.md"),
-            "---\ndescription: system\n---\n",
-        );
-        write(
-            &home.join(".claude/skills/vue/SKILL.md"),
-            "---\ndescription: Claude's Vue\n---\n",
-        );
-        write(
-            &home.join(".claude/skills/api/SKILL.md"),
-            "---\ndescription: API\n---\n",
-        );
-        fs::create_dir_all(home.join(".codex/skills")).unwrap();
-        link_skill(home.join("shared/pdf"), home.join(".codex/skills/pdf")).unwrap();
-        link_skill(
+        for (path, description) in [
+            ("shared/pdf", "PDFs"),
+            (".agents/skills/docx", "Word"),
+            (".codex/skills/vue", "Vue"),
+            (".codex/skills/docx", "another Word"),
+            (".codex/skills/.system/hidden", "system"),
+            (".claude/skills/vue", "Claude's Vue"),
+            (".claude/skills/api", "API"),
+        ] {
+            write(
+                &home.join(path).join("SKILL.md"),
+                &format!("---\ndescription: {description}\n---\n"),
+            );
+        }
+        link(home.join("shared/pdf"), home.join(".codex/skills/pdf")).unwrap();
+        link(
             home.join("shared/pdf"),
             home.join(".claude/skills/pdf-copy"),
         )
         .unwrap();
 
-        let linked = home.join("linked");
-        fs::create_dir_all(&linked).unwrap();
-        fs::create_dir_all(home.join("gone")).unwrap();
-        link_skill(home.join("gone"), linked.join("stale")).unwrap();
-        fs::remove_dir(home.join("gone")).unwrap();
-        write(
-            &linked.join("mine/SKILL.md"),
-            "---\ndescription: kept\n---\n",
-        );
+        let mut own = Vec::new();
+        scan_skills(&home.join(".agents/skills"), true, "user", 0, &mut own);
+        assert_eq!(own.len(), 1);
+        let take = |enabled: &[&str]| {
+            let (skills, counts) = linked_candidates(&own, &home, enabled);
+            let rows: Vec<_> = skills
+                .into_iter()
+                .map(|s| (s.name, s.origin, s.description))
+                .collect();
+            (rows, counts)
+        };
+        let row = |name: &str, origin, description: &str| {
+            (name.to_string(), origin, description.to_string())
+        };
 
-        let both = ["codex", "claude"];
-        let counts = sync_linked_skills(&linked, &agent, &home, &both).unwrap();
+        let (rows, counts) = take(&["codex", "claude"]);
+        assert_eq!(
+            rows,
+            [
+                row("pdf", "codex", "PDFs"),
+                row("vue", "codex", "Vue"),
+                row("api", "claude", "API"),
+            ]
+        );
         assert_eq!((counts["codex"], counts["claude"]), (2, 1));
-        let mut names: Vec<String> = fs::read_dir(&linked)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        assert_eq!(names, ["api", "mine", "pdf", "vue"]);
+        // With Codex off, Claude Code's own copies take their place.
+        let (rows, counts) = take(&["claude"]);
         assert_eq!(
-            skill_target(&linked.join("vue")).unwrap(),
-            home.join(".codex/skills/vue")
+            rows,
+            [
+                row("api", "claude", "API"),
+                row("pdf-copy", "claude", "PDFs"),
+                row("vue", "claude", "Claude's Vue"),
+            ]
         );
-
-        let user = user_capabilities(&agent, &home, Some(&linked));
-        let vue = user.skills.iter().find(|s| s.name == "vue").unwrap();
-        assert_eq!((vue.origin, vue.description.as_str()), ("codex", "Vue"));
-        assert_eq!(
-            user.skills.iter().find(|s| s.name == "api").unwrap().origin,
-            "claude"
-        );
-        // Running again changes nothing.
-        assert_eq!(
-            sync_linked_skills(&linked, &agent, &home, &both).unwrap(),
-            counts
-        );
-        // With Codex off its links go, and Claude Code's own copies take their place.
-        let counts = sync_linked_skills(&linked, &agent, &home, &["claude"]).unwrap();
         assert_eq!((counts.get("codex"), counts["claude"]), (None, 3));
-        assert_eq!(
-            skill_target(&linked.join("vue")).unwrap(),
-            home.join(".claude/skills/vue")
-        );
-        assert_eq!(
-            skill_target(&linked.join("pdf-copy")).unwrap(),
-            home.join(".claude/skills/pdf-copy")
-        );
-        assert!(fs::symlink_metadata(linked.join("pdf")).is_err());
-        // Both off: only the user's own folder is left.
-        assert!(
-            sync_linked_skills(&linked, &agent, &home, &[])
-                .unwrap()
-                .is_empty()
-        );
-        let left: Vec<String> = fs::read_dir(&linked)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(left, ["mine"]);
+        assert!(take(&[]).0.is_empty());
         fs::remove_dir_all(&home).ok();
     }
 }

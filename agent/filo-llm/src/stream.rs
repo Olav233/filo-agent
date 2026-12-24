@@ -71,6 +71,8 @@ pub enum ModelError {
     Http {
         status: u16,
         retry_after_seconds: Option<u64>,
+        /// What the provider calls this error, such as `MissingSessionID`.
+        code: Option<String>,
     },
     ContextOverflow,
     ImageInput,
@@ -94,6 +96,21 @@ pub enum QuotaFailure {
 }
 
 impl ModelError {
+    /// The provider's name for an error. Anything that is not a plain identifier is left out,
+    /// because it could be text from the request.
+    pub(crate) fn code(payload: &Value) -> Option<String> {
+        [&payload["code"], &payload["type"]]
+            .into_iter()
+            .filter_map(Value::as_str)
+            .find(|code| {
+                (1..=64).contains(&code.len())
+                    && code.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')
+                    })
+            })
+            .map(str::to_owned)
+    }
+
     pub(crate) fn from_provider(payload: &Value, status: Option<u16>) -> Option<Self> {
         for code in [payload["code"].as_str(), payload["type"].as_str()]
             .into_iter()
@@ -167,7 +184,13 @@ impl fmt::Display for ModelError {
             Self::InvalidConfiguration(message) => {
                 write!(formatter, "Invalid model configuration: {message}")
             }
-            Self::Http { status, .. } => write!(formatter, "Model endpoint returned HTTP {status}"),
+            Self::Http { status, code, .. } => {
+                write!(formatter, "Model endpoint returned HTTP {status}")?;
+                match code {
+                    Some(code) => write!(formatter, " ({code})"),
+                    None => Ok(()),
+                }
+            }
             Self::ContextOverflow => formatter.write_str("Model context window exceeded"),
             Self::ImageInput => {
                 formatter.write_str("图片尺寸或格式无法处理，请缩小图片或改用局部截图。")
@@ -569,4 +592,37 @@ fn normalize_mistral(data: &str) -> Result<Value, ModelError> {
         }
     }
     Ok(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_http_error_names_the_provider_code_but_never_its_text() {
+        let shown = |payload: Value| {
+            ModelError::Http {
+                status: 400,
+                retry_after_seconds: None,
+                code: ModelError::code(&payload),
+            }
+            .to_string()
+        };
+        assert_eq!(
+            shown(json!({"type":"MissingSessionID","message":"private text"})),
+            "Model endpoint returned HTTP 400 (MissingSessionID)"
+        );
+        assert_eq!(
+            shown(json!({"code":null,"type":"invalid_request_error"})),
+            "Model endpoint returned HTTP 400 (invalid_request_error)"
+        );
+        for payload in [
+            json!({"type":"private text"}),
+            json!({"code":400}),
+            Value::Null,
+        ] {
+            assert_eq!(shown(payload), "Model endpoint returned HTTP 400");
+        }
+    }
 }

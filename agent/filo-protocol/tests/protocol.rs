@@ -205,7 +205,7 @@ fn documented_command_table_has_typed_requests_and_results() {
         (
             "model/list",
             json!({}),
-            json!([{"provider":"p","id":"m","name":"Local","contextWindow":8192,"maxTokens":256,"thinkingLevels":["off"]}]),
+            json!([{"provider":"p","id":"m","name":"Local","contextWindow":8192,"maxTokens":256,"input":["text"],"thinkingLevels":["off"]}]),
         ),
         (
             "model/complete",

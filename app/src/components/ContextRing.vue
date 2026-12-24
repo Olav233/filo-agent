@@ -4,26 +4,22 @@ import { tr } from "../lib/i18n.js";
 // amber as it fills, red close to where compaction starts. Clicking it opens the context card;
 // before the first reading it is an empty grey ring, so the card stays reachable.
 import { computed } from "vue";
-import { state } from "../lib/store.js";
-import { preferences } from "../lib/preferences.js";
 import { contextLevel } from "../lib/contextLevel.js";
-import { coreActiveCompacting, coreActiveUsage, coreDesktop } from "../lib/coreDesktop.js";
+import { coreActiveCompacting, coreActiveUsage } from "../lib/coreDesktop.js";
 
 defineProps({ expanded: Boolean });
 defineEmits(["open"]);
 const R = 6, C = 2 * Math.PI * R;
 // Core reports tokens and the window only, so the share in use is computed here; a reading that
-// is not known yet stays unknown and the ring stays out. The desktop early limit belongs to pi,
-// so core keeps the engine tone.
+// is not known yet stays unknown and the ring stays out.
 const usage = computed(() => {
-  if (!coreDesktop) return state.stats?.contextUsage;
   const contextUsage = coreActiveUsage.value?.contextUsage;
   return contextUsage?.contextWindow > 0 && Number.isFinite(contextUsage.tokens)
     ? { ...contextUsage, percent: contextUsage.tokens / contextUsage.contextWindow * 100 }
     : null;
 });
-const level = computed(() => contextLevel(usage.value, coreDesktop ? "engine" : preferences.earlyLimit));
-const compacting = computed(() => coreDesktop ? coreActiveCompacting.value : state.compacting);
+const level = computed(() => contextLevel(usage.value, "engine"));
+const compacting = computed(() => coreActiveCompacting.value);
 const k = n => n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "k" : String(n);
 const label = computed(() => {
   const l = level.value;
@@ -31,7 +27,7 @@ const label = computed(() => {
   const used = Number.isFinite(l.tokens) ? ` · ${k(l.tokens)} / ${k(l.window)}` : "";
   const share = tr('上下文 {0}%', Math.round(l.percent)) + used;
   // Core sends no trigger share, so its tip states what is used and what is left, nothing more.
-  return coreDesktop ? share : share + " · " + tr('约 {0}% 时自动压缩', Math.round(l.trigger));
+  return share;
 });
 </script>
 

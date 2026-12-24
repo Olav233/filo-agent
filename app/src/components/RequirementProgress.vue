@@ -6,9 +6,10 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import Icon from "./Icon.vue";
 import ChangeSummary from "./ChangeSummary.vue";
 import StepList from "./StepList.vue";
-import { openSession } from "../lib/store.js";
-import { dispatch, stopRequirement } from "../lib/dispatch.js";
-import { core, coreDesktop, coreOpenRelatedThread, coreRetryRequirement, coreStopRequirement, coreThreadShowsReport, coreWorkerModel, coreWorkerType } from "../lib/coreDesktop.js";
+import {
+  core, coreOpenRelatedThread, coreRetryRequirement, coreStopRequirement, coreThreadShowsReport, coreWorkerModel,
+  coreWorkerType,
+} from "../lib/coreDesktop.js";
 import { operationLabel, planStates, requirementStatusLine, requirementWait } from "../lib/coreActivity.js";
 
 // compact: a later card in this conversation (a follow-up) carries the details.
@@ -18,7 +19,7 @@ import { operationLabel, planStates, requirementStatusLine, requirementWait } fr
 const props = defineProps({ id: String, project: Object, requirement: String, follow: Boolean, compact: Boolean, bare: Boolean, elapsed: String, coreRequirement: Object, locatable: Boolean });
 defineEmits(["locate"]);
 
-const r = computed(() => coreDesktop ? props.coreRequirement || null : dispatch.requirements[props.id] || null);
+const r = computed(() => props.coreRequirement || null);
 const statusText = computed(() => ({ queued: tr('排队中'), starting: tr('启动中'), running: tr('进行中'), done: tr('已完成'), failed: tr('失败'), stopped: tr('已停止'), interrupted: tr('已中断') }));
 const isActive = s => s === "starting" || s === "running" || s === "queued";
 const active = computed(() => isActive(r.value?.status));
@@ -35,20 +36,13 @@ const firstLine = t => String(t || "").trim().split("\n")[0];
 const now = ref(Date.now());
 const clock = setInterval(() => { now.value = Date.now(); }, 30000);
 onBeforeUnmount(() => clearInterval(clock));
-const waiting = computed(() => coreDesktop ? !!requirementWait(r.value, core.requests) : !!r.value && dispatch.requests.some(q => q.requirementId === r.value.id));
+const waiting = computed(() => !!requirementWait(r.value, core.requests));
 const workerStatus = worker => isActive(worker.status) && worker.activity
-  ? coreDesktop ? operationLabel(worker.activity, tr) : worker.activity
+  ? operationLabel(worker.activity, tr)
   : statusText.value[worker.status] || worker.status;
 const activityLine = computed(() => {
   if (!active.value) return "";
-  if (coreDesktop) return requirementStatusLine(r.value, core.requests, core.requirements, tr, now.value);
-  if (waiting.value) return tr('等待你确认');
-  // Another requirement holds a file this one wants to change (fileLocks.js): quiet on purpose.
-  const lock = r.value.lockWait?.[0];
-  if (lock) return tr('等待「{0}」改完 {1}', lock.title, lock.path);
-  const quiet = Math.floor((now.value - (r.value.lastEventAt || now.value)) / 60000);
-  const base = r.value.activity || "";
-  return quiet >= 3 ? tr('{0}{1} 分钟没有新动作', base ? base + " · " : "", quiet) : base;
+  return requirementStatusLine(r.value, core.requests, core.requirements, tr, now.value);
 });
 
 // The checklist: the lead's own steps (update_plan) when it published them, else the stages.
@@ -77,11 +71,9 @@ const stages = computed(() => {
   return list.filter(s => s.label);
 });
 
-const canView = computed(() => coreDesktop
-  ? !!r.value?.leadThreadId && core.selectedId !== r.value.leadThreadId && core.threads.some(thread => thread.threadId === r.value.leadThreadId)
-  : !!r.value?.sessionFile);
-const stopping = computed(() => coreDesktop && core.pendingRequirementStops.has(String(r.value?.id)));
-const retrying = computed(() => coreDesktop && core.pendingRequirementRetries.has(String(r.value?.id)));
+const canView = computed(() => !!r.value?.leadThreadId && core.selectedId !== r.value.leadThreadId && core.threads.some(thread => thread.threadId === r.value.leadThreadId));
+const stopping = computed(() => core.pendingRequirementStops.has(String(r.value?.id)));
+const retrying = computed(() => core.pendingRequirementRetries.has(String(r.value?.id)));
 const reportText = computed(() => typeof r.value?.summary === "string"
   ? r.value.summary
   : r.value?.summary == null ? "" : JSON.stringify(r.value.summary, null, 2));
@@ -90,33 +82,22 @@ const deliveryText = computed(() => {
   if (delivery === "submitted" && status.value === "done") return "";
   return { pending: tr('回报待提交'), submitted: tr('主控已回报'), unavailable: tr('主控回报不可用') }[delivery] || "";
 });
-// Core reports what each card changed on its own; a pi requirement keeps its own list.
-const changedFiles = computed(() => (coreDesktop ? r.value?.changes : r.value?.files) || []);
-const projectCwd = computed(() => (coreDesktop ? r.value?.project?.cwd : r.value?.project?.path) || "");
+// Core reports what each card changed on its own.
+const changedFiles = computed(() => r.value?.changes || []);
+const projectCwd = computed(() => r.value?.project?.cwd || "");
 // The very same summary already reached this thread as its own project report: the card would
 // only show it a second time.
-const reportShown = computed(() => coreDesktop && !!r.value && coreThreadShowsReport(r.value.id, reportText.value));
+const reportShown = computed(() => !!r.value && coreThreadShowsReport(r.value.id, reportText.value));
 // The report itself is in the conversation; why it failed belongs next to the retry.
 const failure = computed(() => status.value !== "failed" ? "" : r.value.error || (reportShown.value ? firstLine(reportText.value) : ""));
-const kindText = kind => kind === 'modify' ? tr('修改') : tr('调研');
 function view() {
-  if (coreDesktop) {
-    if (r.value?.leadThreadId) coreOpenRelatedThread(r.value.leadThreadId, "lead", tr('主控 · {0}', r.value.title), r.value.id);
-    return;
-  }
-  if (!r.value?.sessionFile) return;
-  openSession({ path: r.value.sessionFile, cwd: r.value.project.path, name: tr('需求 · {0}', r.value.title), id: r.value.sessionId });
+  if (r.value?.leadThreadId) coreOpenRelatedThread(r.value.leadThreadId, "lead", tr('主控 · {0}', r.value.title), r.value.id);
 }
 function viewWorker(w) {
-  if (coreDesktop) {
-    if (w.threadId) coreOpenRelatedThread(w.threadId, "worker", tr('执行 · {0}', w.title || firstLine(w.task)), r.value.id);
-    return;
-  }
-  if (w.sessionFile) openSession({ path: w.sessionFile, cwd: r.value.project.path, name: tr('执行 · {0}', w.title || firstLine(w.task)), id: `${r.value.sessionId}-w${w.n}` });
+  if (w.threadId) coreOpenRelatedThread(w.threadId, "worker", tr('执行 · {0}', w.title || firstLine(w.task)), r.value.id);
 }
 function stop() {
-  if (coreDesktop) coreStopRequirement(r.value.id).catch(() => {});
-  else stopRequirement(r.value.id);
+  coreStopRequirement(r.value.id).catch(() => {});
 }
 </script>
 
@@ -125,11 +106,11 @@ function stop() {
     <div class="head">
       <span v-if="!bare" class="ico" aria-hidden="true"><Icon name="hub" :size="14"/></span>
       <span v-if="!bare" class="what"><strong>{{ name }}</strong><span v-if="follow" class="follow">{{ tr('追加') }}</span><span class="title" :title="follow ? requirement : r?.requirement || requirement">{{ title }}</span></span>
-      <span class="state"><span v-if="!bare" class="dot" aria-hidden="true"/>{{ r ? statusText[status] || status : tr('已派发') }}<span v-if="elapsed" class="elapsed">· {{ elapsed }}</span><span v-if="coreDesktop && deliveryText" class="delivery-state"> · {{ deliveryText }}</span></span>
+      <span class="state"><span v-if="!bare" class="dot" aria-hidden="true"/>{{ r ? statusText[status] || status : tr('已派发') }}<span v-if="elapsed" class="elapsed">· {{ elapsed }}</span><span v-if="deliveryText" class="delivery-state"> · {{ deliveryText }}</span></span>
     </div>
     <template v-if="!compact">
     <StepList v-if="steps.length" :steps="steps" :label="r?.plan?.length ? tr('步骤') : tr('阶段')" />
-    <p v-if="coreDesktop && r?.changeSummary" class="line summary selectable" :title="r.changeSummary">{{ r.changeSummary }}</p>
+    <p v-if="r?.changeSummary" class="line summary selectable" :title="r.changeSummary">{{ r.changeSummary }}</p>
     <Transition name="line" mode="out-in">
       <p v-if="activityLine" :key="activityLine" class="line" :class="{ wait: waiting }">{{ activityLine }}</p>
       <p v-else-if="failure" key="error" class="line err selectable">{{ failure }}</p>
@@ -140,11 +121,11 @@ function stop() {
         <Icon class="chev" name="chevron" :size="11"/>{{ tr('执行 agent') }} {{ doneCount }}/{{ workers.length }}
       </button>
       <ul v-if="showWorkers" class="workers">
-        <li v-for="w in workers" :key="coreDesktop ? w.threadId : w.n" :class="w.status">
-          <button type="button" :disabled="coreDesktop ? !w.threadId : !w.sessionFile" :title="w.model && !coreDesktop ? tr('{0}\n模型：{1}', w.task || w.title, w.model) : w.task || w.title" :aria-label="tr('查看执行 agent {0} 的会话', coreDesktop ? w.title : w.n)" @click="viewWorker(w)">
+        <li v-for="w in workers" :key="w.threadId" :class="w.status">
+          <button type="button" :disabled="!w.threadId" :title="w.task || w.title" :aria-label="tr('查看执行 agent {0} 的会话', w.title)" @click="viewWorker(w)">
             <span class="dot" aria-hidden="true"/>
-            <span class="kind">{{ coreDesktop ? coreWorkerType(w) : kindText(w.kind) }}</span>
-            <span class="task">{{ w.title || firstLine(w.task) }}<small v-if="coreDesktop && w.model">{{ coreWorkerModel(w) }}</small></span>
+            <span class="kind">{{ coreWorkerType(w) }}</span>
+            <span class="task">{{ w.title || firstLine(w.task) }}<small v-if="w.model">{{ coreWorkerModel(w) }}</small></span>
             <span class="wstate">{{ workerStatus(w) }}</span>
           </button>
         </li>
@@ -153,10 +134,10 @@ function stop() {
 
     <ChangeSummary v-if="changedFiles.length" class="files" :files="changedFiles" :cwd="projectCwd" />
 
-    <div v-if="coreDesktop && reportText && !reportShown" class="report selectable">
+    <div v-if="reportText && !reportShown" class="report selectable">
       <strong>{{ tr('主控回报') }}</strong><p>{{ reportText }}</p>
     </div>
-    <p v-else-if="coreDesktop && r?.delivery === 'unavailable'" class="report-unavailable">{{ tr('主控回报不可用') }}</p>
+    <p v-else-if="r?.delivery === 'unavailable'" class="report-unavailable">{{ tr('主控回报不可用') }}</p>
 
     <div v-if="r" class="actions">
       <button v-if="r.retryable" class="btn" type="button" :disabled="retrying" @click="coreRetryRequirement(r.id)"><Icon name="refresh" :size="13"/>{{ tr('重试') }}</button>

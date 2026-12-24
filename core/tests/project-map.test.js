@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { formatNotes, namedPaths, NOTES_BUDGET, parseNotes, tree } from "../project-map-format.js";
 import { ProjectMaps } from "../project-maps.js";
 
 test.skipIf(process.platform === "win32")("plain folders skip Git, nested worktrees still use its file list", async () => {
@@ -160,6 +162,66 @@ test.skipIf(process.platform === "win32")("a project map cannot overwrite a syml
     await symlink(outside, join(project, ".filo"));
     await expect(maps.update(project, { section: "dirs", content: "changed" })).rejects.toThrow();
     expect(await readFile(note, "utf8")).toBe("preserve outside data");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("notes keep their sections, commits and order", () => {
+  const text = formatNotes([
+    { title: "最近任务", commit: "", body: "- 2026-12-07 首页" },
+    { title: "目录与文件", commit: "abc1234", body: "- `src/`：源码" },
+  ]);
+  const back = parseNotes(text);
+  expect(back.map(s => s.title)).toEqual(["目录与文件", "最近任务"]);
+  expect(back[0]).toEqual({ title: "目录与文件", commit: "abc1234", body: "- `src/`：源码" });
+});
+
+test("paths in backticks are what staleness checks", () => {
+  expect(namedPaths("- `src/app.js` 和 `src/components/`，命令 `npm`、`-v`")).toEqual(["src/app.js", "src/components/"]);
+});
+
+test("the tree lists two levels with counts", () => {
+  const lines = tree(["a.js", "src/x.js", "src/lib/y.js", "src/lib/z.js"]);
+  expect(lines).toEqual(["src/ （3 个文件）", "  lib/ （2）", "  x.js", "a.js"]);
+});
+
+test("entries are marked once their files change after the section was written", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-map-stale-")));
+  const git = (...args) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: root, stdio: "ignore" });
+  const maps = new ProjectMaps();
+  try {
+    await mkdir(join(root, "src"));
+    for (const name of ["src/app.js", "src/old.js"]) await writeFile(join(root, name), "1");
+    await writeFile(join(root, "package.json"), '{"name":"demo","scripts":{"dev":"vite"}}');
+    git("init", "-q"); git("add", "."); git("commit", "-qm", "init");
+    await maps.update(root, { section: "dirs", content: "- `src/app.js`：入口\n- `src/old.js`：旧逻辑\n- `package.json`：脚本" });
+    expect((await maps.read(root)).text).toMatch(/## 目录与文件\n<!-- filo:commit \w+ -->\n- `src\/app.js`/);
+    await writeFile(join(root, "src/app.js"), "2");
+    await rm(join(root, "src/old.js"));
+    const map = await maps.context(root, "lead");
+    expect(map).toContain("- `src/app.js`：入口（可能已过期：之后有改动）");
+    expect(map).toContain("- `src/old.js`：旧逻辑（可能已过期：路径已不存在）");
+    expect(map).toMatch(/^- `package\.json`：脚本$/m);
+    expect(map).not.toContain("old.js,");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("over budget, the lead is told to compact its sections; recent tasks do not count", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "filo-map-budget-")));
+  const maps = new ProjectMaps();
+  const lines = count => Array.from({ length: count }, (_, n) => `- 第 ${n} 条约定`.padEnd(90, "。")).join("\n");
+  try {
+    await maps.update(root, { section: "dirs", content: lines(10) });
+    const { text, revision } = await maps.read(root);
+    await maps.save(root, text + "\n## 最近任务\n" + "- 2026-12-09 任务\n".repeat(200), revision);
+    expect(await maps.context(root, "lead")).not.toContain("压到");
+    expect(await maps.update(root, { section: "cautions", content: lines(10) })).not.toContain("压到");
+    expect(await maps.update(root, { section: "conventions", content: lines(5) })).toContain(`超过 ${NOTES_BUDGET} 字`);
+    expect(await maps.context(root, "lead")).toMatch(/^注意：项目地图的目录与文件、约定、注意事项三节合计 \d+ 字/m);
+    expect(await maps.context(root, "worker")).not.toContain("压到");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
