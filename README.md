@@ -3,6 +3,7 @@
 </h1>
 
 <p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3f8f6a?style=flat" alt="MIT 协议" /></a>
   <img src="https://img.shields.io/badge/macOS-13%2B-3f8f6a?style=flat" alt="macOS 13 及以上" />
   <img src="https://img.shields.io/badge/Windows-%E5%BE%85%E5%AE%9E%E6%9C%BA%E9%AA%8C%E6%94%B6-9a9a94?style=flat" alt="Windows 版待实机验收" />
   <img src="https://img.shields.io/badge/Rust%20%C2%B7%20Bun%20%C2%B7%20Vue-5b5b57?style=flat" alt="Rust、Bun、Vue" />
@@ -159,3 +160,7 @@ cd app && sh scripts/dev-preview-macos.sh --isolated
 ```
 
 使用临时数据打开开发窗口，保存界面代码后自动刷新。测试、打包和评测见[开发说明](docs/development.md)。
+
+## 协议
+
+[MIT](LICENSE)。随应用分发的第三方程序和库各有自己的协议，见 [notices](app/src-tauri/notices/)。
