@@ -742,7 +742,7 @@ export const coreActableAnswers = computed(() => {
   for (const item of stores.get(core.selectedId)?.items || []) {
     if (item.kind === "user") turn = [];
     else if (item.kind === "toolCall" && DISPATCH_TOOLS.has(item.tool || item.name)) {
-      for (const id of turn) answers.delete(id);
+      for (const id of turn ?? []) answers.delete(id);
       turn = null;
     } else if (item.kind === "assistant" && turn) { turn.push(String(item.id)); answers.add(String(item.id)); }
   }

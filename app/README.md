@@ -22,16 +22,16 @@ bun run build:macos "$PWD/../artifacts/Filo Local Preview.app"
 bun run build:windows "../artifacts/Filo Windows Local Preview"   # 在 Windows x64 上运行
 ```
 
-目标已存在时，打包脚本会停下，不会覆盖。通用包、升级候选包和预览数据目录见[工程 README](../README.md#打开原版界面的桌面预览)。首次打包会由 `scripts/prepare-cua.js` 下载固定版本的 Cua Driver，并核对 SHA-256。
+目标已存在时，打包脚本会停下，不会覆盖。通用包、升级候选包和预览数据目录见[开发说明](../docs/development.md#打开原版界面的桌面预览)。首次打包会由 `scripts/prepare-cua.js` 下载固定版本的 Cua Driver，并核对 SHA-256。
 
 ## 测试
 
 ```sh
 bun test ./tests                       # 界面逻辑，在 app/ 下运行
-cd .. && bun test ./core/tests         # 核心，先按工程 README 设置 FILO_TEST_AGENT
+cd .. && bun test ./core/tests         # 核心，先按开发说明设置 FILO_TEST_AGENT
 ```
 
-测试使用 Bun 1.4.5。Bun 1.3.11 的 `bun test` 会丢失子进程输出，出现与代码无关的失败。宿主、浏览器和电脑操作的测试命令见[工程 README](../README.md#阶段-11-桌面联调)。
+测试使用 Bun 1.4.5。Bun 1.3.11 的 `bun test` 会丢失子进程输出，出现与代码无关的失败。宿主、浏览器和电脑操作的测试命令见[开发说明](../docs/development.md#阶段-11-桌面联调)。
 
 ## 结构
 

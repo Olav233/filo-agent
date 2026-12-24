@@ -369,7 +369,10 @@ h4, h5 { font-size:13.5px; font-weight:550; }
 .section-heading + .part { margin-top:14px; }
 h5 { margin:0; }
 h5 + p { margin:4px 0 0; }
-.row.picks { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); }
+/* Shared by every row that picks a model. What is right of the model box leaves room for the
+   second menu of the worker models (UiSelect SUB_WIDTH). */
+.settings-page { --pick-row:min(256px,38%) minmax(0,1fr);--pick-boxes:minmax(0,1.1fr) minmax(0,1fr); }
+.row.picks { grid-template-columns:var(--pick-row); }
 p { color:var(--fg-2); font-size:12px; line-height:1.55; margin-top:4px; }
 .row.stacked { grid-template-columns:minmax(0,1fr); gap:9px; }
 .row.group { padding:14px 0 10px; border-bottom:0; }

@@ -58,4 +58,4 @@ Pi 的处理见安装包 `dist/core/compaction/utils.js` 的 `serializeConversat
 
 - 本次分别新跑了 Pi 1.7.0 SDK（Node 24.19.0）和当前 Rust Agent 0.1.0 调试版，沿用[上次的五轮余额实验](dedup-comparison.md#实验三-用余额核对实际扣费)的 1,500 条合成记录。为精确复现原样本，记录间使用字面量 `\n` 两个字节。两个引擎都使用隔离目录，只开放 `read`，各自执行工具、构造会话和压缩历史。
 - 每轮由本机服务安排一次读取，避免模型自行减少工具次数。只有读后的五次回答调用 DeepSeek V4.1 Flash（`deepseek-flash`），两组共十次。云端请求统一角色指令、模型参数和 2,048 的输出上限，去掉 Pi 自动附加的日期和临时路径，补齐模拟工具调用所需的空思考字段。保留各自的工具定义与压缩后消息。两组用不同的等长新标识，首轮缓存命中均为零。
-- [逐轮用量和余额观测](pi-filo-comparison.json)仅记录相对金额、时间和实验指标。可用 [README 中的回放命令](../../README.md#项目记忆与会话压缩)运行 [Python 对照脚本](../../agent/tools/pi_filo_demo.py)和 [Pi 会话驱动](../../agent/tools/pi_filo_session.mjs)。回放走本机服务，回答固定，能核对工具原文、模型可见结果和摘要输入长度，不能重现服务端的缓存和账单。
+- [逐轮用量和余额观测](pi-filo-comparison.json)仅记录相对金额、时间和实验指标。可用 [开发说明中的回放命令](../development.md#项目记忆与会话压缩)运行 [Python 对照脚本](../../agent/tools/pi_filo_demo.py)和 [Pi 会话驱动](../../agent/tools/pi_filo_session.mjs)。回放走本机服务，回答固定，能核对工具原文、模型可见结果和摘要输入长度，不能重现服务端的缓存和账单。

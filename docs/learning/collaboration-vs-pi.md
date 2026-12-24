@@ -159,7 +159,7 @@ Filo 自主组用时合计少 45.9%，费用少 40.3%，每步全对成本低 58
 
 [脱敏记录](collaboration-vs-pi.json)包含四套题目的初始文件指纹、原题、参考答案、模型答复、当步验收结果、工具顺序和每次请求的用量。看 `requestColumns`、`callColumns` 可读出数组字段，`events` 是 Filo 线程与分工事件。失败运行也保留。没有记录账户绝对余额、真实会话、密钥或请求头。
 
-在仓库根目录执行以下命令，可根据[任务生成器](../../agent/tools/collaboration_cases.mjs)重算依赖和渠道得分、变更文件匹配情况、各组用量与费用。代码运行时的工作副本是临时目录，原有代码评分来自交付当时的隐藏检查记录。另见 [README](../../README.md#多-agent-与-pi-的八步长任务对照)中的离线回放入口。
+在仓库根目录执行以下命令，可根据[任务生成器](../../agent/tools/collaboration_cases.mjs)重算依赖和渠道得分、变更文件匹配情况、各组用量与费用。代码运行时的工作副本是临时目录，原有代码评分来自交付当时的隐藏检查记录。另见 [开发说明](../development.md#多-agent-与-pi-的八步长任务对照)中的离线回放入口。
 
 ```sh
 node agent/tools/check_collaboration.mjs

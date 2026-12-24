@@ -48,7 +48,7 @@ const setThinking = level => save(() => coreSaveRoleModel(props.role, coreRoleSe
 
 <style scoped>
 /* The same two columns for every role, so models and levels line up. */
-.role { display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;min-width:0; }
+.role { display:grid;grid-template-columns:var(--pick-boxes);gap:8px;min-width:0; }
 .think { width:100%; }
 .role:has(> .think:first-child) { grid-template-columns:minmax(0,1fr); }
 .note, .error { grid-column:1 / -1;margin:0;color:var(--fg-2);font-size:12px;overflow-wrap:anywhere; }

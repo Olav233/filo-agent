@@ -99,7 +99,7 @@ Filo 仅在独立修复时调用程序化工具调用（PTC）。7 个脚本依�
 
 两边使用相同的任务文本、初始文件、可见命令和隐藏数据。与上次逐项比对了任务快照、检查器和参考答案。先跑 Filo 调试版，再跑 Pi 1.7.0 SDK。模型标识为 `deepseek-flash`，温度 0，关闭思考，最大输出 4,096，窗口 131,072。独立会话请求上限为 52，连续会话为 96。两边保留原生提示和工具，分别提供 16 和 4 个工具。Filo 允许主线程按已有权限读取本次隔离会话历史。未要求模型必须使用 PTC。两边最大单次输入分别为 14,149、16,858 token，没有测到超长上下文压缩。缓存由服务商管理，未随机化运行顺序。
 
-[Filo 驱动](../../agent/tools/execution_eval.mjs)和 [Pi 驱动](../../agent/tools/pi_execution_eval.mjs)在 `--project` 下增加可选的 `--quality`，都用[同一个检查入口](../../agent/tools/project_cases.mjs)逐次记录。原会话评分保持不变。按 [README](../../README.md#订单项目长任务)运行离线回放可检查判分流程。固定回放给出了预设答案，两边各 4/4 个会话、12/12 个节点均通过。不能用回放代替模型自主执行结果。
+[Filo 驱动](../../agent/tools/execution_eval.mjs)和 [Pi 驱动](../../agent/tools/pi_execution_eval.mjs)在 `--project` 下增加可选的 `--quality`，都用[同一个检查入口](../../agent/tools/project_cases.mjs)逐次记录。原会话评分保持不变。按 [开发说明](../development.md#订单项目长任务)运行离线回放可检查判分流程。固定回放给出了预设答案，两边各 4/4 个会话、12/12 个节点均通过。不能用回放代替模型自主执行结果。
 
 数据文件中 `runs[].delivery` 为逐次判分，`reportAudit` 保留本次另外抽取的可见检查数和明确归属，`investigation` 为模型回答，`reference` 为标准答案。每个请求和工具记录的列名见 `requestsDataColumns` 和 `callsColumns`。以下命令可在仓库根目录离线复查关联错误。
 

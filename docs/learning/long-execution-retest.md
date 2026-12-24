@@ -128,7 +128,7 @@ Filo 组在结束后第 188.3、210.4、232.4 秒复查，充值余额均比开�
 - 按[官方价格表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)中测试时段的高峰价格折算。每百万 token 的命中输入、未命中输入、输出分别为 0.04、2、8 元。分任务与分阶段的费用均为折算值。余额为账户级差额，精确到分，无法彻底排除同时段其他活动。
 - 仅一个项目、每种条件两轮。服务端缓存、负载和模型选择可能随时间变化。上次的 Filo、Pi 都是历史对照，不能将所有差异归因于某一处改动。
 
-从仓库根目录运行以下命令可复核两次实测的渠道配对。它只读取脱敏 JSON，保留原始分数，不请求模型。原有[两边的离线回放](../../README.md#订单项目长任务)可独立验证工具和判分。
+从仓库根目录运行以下命令可复核两次实测的渠道配对。它只读取脱敏 JSON，保留原始分数，不请求模型。原有[两边的离线回放](../development.md#订单项目长任务)可独立验证工具和判分。
 
 ```sh
 node agent/tools/check_project_links.mjs docs/learning/long-execution-vs-pi.json docs/learning/long-execution-retest.json

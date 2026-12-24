@@ -113,7 +113,7 @@ bun agent/tools/execution_eval.mjs --project --case survey --ptc on --trace-rule
 - [自动核对程序](../../agent/tools/order_checks.py)用独立的 Python 逻辑计算预期结果，对照 SQLite 内存库里的实际结果。公开数据可通过固定命令运行，最终用三批不同的隐藏数据复核。完整正确的结果覆盖 759 行，每行同时比较键和相应字段。逐个植入 6 个错误的本地验证中，每个错误都被公开和隐藏数据分别发现。
 - 工具仅可读项目说明和 SQL 文件。开发、修复时可修改原有 SQL 文件和运行指定的检查命令。独立调查和连续任务的前两轮只读。检查脚本不允许模型读取或修改。两边保留各自的系统提示和工具声明，Pi 安装路径替换为通用路径，不加载个人扩展或技能。Filo 开启程序化工具调用和只读分工。主控可更新计划。
 - 运行环境为 macOS、Filo 0.1.0 调试版、Bun 1.3.11、Pi 1.7.0 SDK、Node 24.19.0。使用同一个 `deepseek-flash` 模型通道，温度 0，关闭思考，评测窗口 131,072，单次输出上限 4,096。允许最多 52 次模型请求，连续任务上限为 96。保留服务商缓存。按引擎分组，先 Filo 后 Pi，每组第一轮按调查、开发、修复、连续任务执行，第二轮逆序。时间为驱动记录的单项用时之和，不含外层进程启动和账单等待。
-- [Filo 驱动](../../agent/tools/execution_eval.mjs)和 [Pi 驱动](../../agent/tools/pi_execution_eval.mjs)的本地回放命令见 [README](../../README.md#订单项目长任务)。回放由脚本提供参考动作和回答。自主测试需显式指定回环模型通道，使用同一参数和返回用量的流式接口。真实运行数据按请求记录，不含密钥、账号余额或项目私有文件。数据中 `settings.sha256` 对应自主执行版本，`localChecks.currentScriptHashes` 对应加入离线追踪和项目默认参数后的版本。
+- [Filo 驱动](../../agent/tools/execution_eval.mjs)和 [Pi 驱动](../../agent/tools/pi_execution_eval.mjs)的本地回放命令见 [开发说明](../development.md#订单项目长任务)。回放由脚本提供参考动作和回答。自主测试需显式指定回环模型通道，使用同一参数和返回用量的流式接口。真实运行数据按请求记录，不含密钥、账号余额或项目私有文件。数据中 `settings.sha256` 对应自主执行版本，`localChecks.currentScriptHashes` 对应加入离线追踪和项目默认参数后的版本。
 
 
 ## 下一步建议

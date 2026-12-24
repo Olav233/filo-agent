@@ -247,6 +247,7 @@ defineOptions({ inheritAttrs: false });
 .ui-select-list.fallback { display:none;z-index:1000; }
 .ui-select-list.fallback.shown { display:block; }
 .search { position:sticky;top:0;z-index:1;display:block;box-sizing:border-box;width:100%;height:28px;margin-bottom:3px;padding:0 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg-elev);color:var(--fg);font-size:12.5px;box-shadow:0 0 0 5px var(--bg-elev); } /* covers what scrolls past it */
+.search:is(:focus,:focus-visible) { outline:none; } /* the caret shows it: the menu opens with the search focused */
 .heading { padding:7px 9px 3px;font-size:11px;font-weight:600;color:var(--fg-3); }
 .heading:not(:first-child, .search + .heading) { margin-top:3px;padding-top:8px;border-top:1px solid var(--line); }
 .opt { display:flex;align-items:center;gap:10px;width:100%;min-height:30px;padding:5px 9px;border-radius:7px;text-align:left;color:var(--fg); }

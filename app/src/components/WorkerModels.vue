@@ -137,11 +137,11 @@ async function remove() {
 
 <style scoped>
 .models { display:grid;gap:10px;min-width:0; }
-/* The columns of the roles above and below it (SettingsDialog .picks, AgentModelSettings). */
-.head { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:center;gap:14px; }
+/* The columns of the roles above and below it (SettingsDialog --pick-row). */
+.head { display:grid;grid-template-columns:var(--pick-row);align-items:center;gap:14px; }
 .head :slotted(h5) { margin:0;font-size:13.5px;font-weight:550; }
 .head :slotted(p) { margin:4px 0 0;color:var(--fg-2);font-size:12px;line-height:1.55; }
-.picker { display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px; }
+.picker { display:grid;grid-template-columns:var(--pick-boxes);gap:8px; }
 .list { min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--bg); }
 .list > * + * { border-top:1px solid var(--line); }
 .model { display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 6px 7px 12px; }
