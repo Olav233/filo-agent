@@ -1,5 +1,5 @@
 <script setup>
-import { tr } from "../lib/i18n.js";
+import { threadName, tr } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import Icon from "./Icon.vue";
 import { handoffPreview } from "../lib/makeReal.js";
@@ -7,7 +7,7 @@ import { core, coreArchiveSession, coreDeleteSession, coreRenameSession, coreSes
 
 const props = defineProps({ s: Object, snippet: String, meta: String });
 const emit = defineEmits(["open", "changed"]);
-const label = computed(() => props.s.name || handoffPreview(props.s.preview) || tr('未命名会话'));
+const label = computed(() => threadName(props.s.name) || handoffPreview(props.s.preview) || tr('未命名会话'));
 const current = computed(() => props.s.threadId === core.selectedId);
 const activity = computed(() => coreSessionActivity.value.get(props.s.threadId));
 const running = computed(() => !!activity.value?.active || !!props.s.shellBusy || ["starting", "running"].includes(props.s.status));

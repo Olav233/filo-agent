@@ -1,6 +1,6 @@
 <script setup>
 import { shortcut, windows } from "../lib/platform.js";
-import { locale, tr } from "../lib/i18n.js";
+import { locale, threadName, tr, unit } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import Icon from "./Icon.vue";
@@ -461,7 +461,7 @@ function ago(ms) {
       </div>
       <div v-if="coreArchivedRows.length" class="section-title">{{ tr('会话') }}</div>
       <div v-for="s in coreArchivedRows" :key="s.threadId" class="archive-row">
-        <span class="archive-name" :title="s.name">{{ s.name || tr('未命名会话') }}<small v-if="placeName(s) || coreProjectArchived(s)">{{ placeName(s) }}{{ coreProjectArchived(s) ? tr(' · 项目已归档') : '' }}</small></span>
+        <span class="archive-name" :title="threadName(s.name)">{{ threadName(s.name) || tr('未命名会话') }}<small v-if="placeName(s) || coreProjectArchived(s)">{{ placeName(s) }}{{ coreProjectArchived(s) ? tr(' · 项目已归档') : '' }}</small></span>
         <button class="restore" type="button" :disabled="!s.sessionRef || core.sessionBusy.has(s.threadId) || coreProjectArchived(s)" :aria-label="tr('恢复会话 ')+(s.name || tr('未命名会话'))" @click="restoreCore(s)">{{ tr('恢复') }}</button>
         <button class="remove" type="button" :class="{ armed: coreArmed?.key === `core:${s.threadId}` }" :disabled="coreArchiveDeleteDisabled(s) || coreDeleting"
           :aria-label="(coreArmed?.key === `core:${s.threadId}` ? tr('确认删除会话 ') : tr('删除会话 '))+(s.name || tr('未命名会话'))"
@@ -531,7 +531,7 @@ function ago(ms) {
                 <SessionItem :s="coreSession(node.lead)" :meta="coreMeta(node.lead)" @open="coreOpen" @changed="coreChanged" />
                 <template v-if="node.workers.length">
                   <button class="workers-toggle" type="button" :aria-expanded="openWorkers.has(node.lead.threadId)" @click="toggleWorkers(node.lead.threadId)">
-                    <Icon class="chev" name="chevron" :size="10" />{{ node.workers.length }} {{ tr('个执行 agent') }}
+                    <Icon class="chev" name="chevron" :size="10" />{{ node.workers.length }} {{ unit('个执行 agent', node.workers.length) }}
                   </button>
                   <div v-if="openWorkers.has(node.lead.threadId)" class="workers">
                     <SessionItem v-for="worker in node.workers" :key="worker.threadId" :s="coreSession(worker)" :meta="coreMeta(worker)" @open="coreOpen" @changed="coreChanged" />

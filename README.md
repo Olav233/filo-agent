@@ -3,95 +3,99 @@
 </h1>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3f8f6a?style=flat" alt="MIT 协议" /></a>
-  <img src="https://img.shields.io/badge/macOS-13%2B-3f8f6a?style=flat" alt="macOS 13 及以上" />
-  <img src="https://img.shields.io/badge/Windows-%E5%BE%85%E5%AE%9E%E6%9C%BA%E9%AA%8C%E6%94%B6-9a9a94?style=flat" alt="Windows 版待实机验收" />
-  <img src="https://img.shields.io/badge/Rust%20%C2%B7%20Bun%20%C2%B7%20Vue-5b5b57?style=flat" alt="Rust、Bun、Vue" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3f8f6a?style=flat" alt="MIT license" /></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-3f8f6a?style=flat" alt="macOS 13 or later" />
+  <img src="https://img.shields.io/badge/Windows-untested-9a9a94?style=flat" alt="Windows: builds, not yet tested on a real machine" />
+  <img src="https://img.shields.io/badge/Rust%20%C2%B7%20Bun%20%C2%B7%20Vue-5b5b57?style=flat" alt="Rust, Bun and Vue" />
 </p>
 
-<h2 align="center">一句话派活，几个项目同时开工</h2>
+<p align="center"><sub>English · <a href="docs/README.zh-CN.md">中文</a></sub></p>
+
+<h2 align="center">Say it once. Several projects get to work.</h2>
 
 <p align="center">
-  Filo 是一个桌面应用。你在一个对话里说需求，它找到对应的项目，<br />
-  派给你已经在用的 Claude Code、Codex、Qwen Code 或自选模型，做完回来报告。
+  Filo is a desktop app. Tell it what you need in one conversation. It finds the right project,<br />
+  hands the work to Claude Code, Codex, Qwen Code or a model you choose, and reports back.
 </p>
 
-<h3 align="center"><a href="#安装">安装</a> &nbsp;·&nbsp; <a href="#支持的编码-agent">支持的编码 agent</a> &nbsp;·&nbsp; <a href="docs/development.md">开发说明</a></h3>
+<h3 align="center"><a href="#install">Install</a> &nbsp;·&nbsp; <a href="#supported-coding-agents">Supported agents</a> &nbsp;·&nbsp; <a href="#development">Development</a></h3>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp" />
-    <img src="docs/assets/hero-light.webp" alt="在一个对话里提出两个需求，记账本的需求由 Claude Code 执行，个人博客的需求已经完成并报告" width="960" />
+    <img src="docs/assets/hero-light.webp" alt="One message asks for two things. Claude Code is working on the Ledger project, and the Blog project has already reported back" width="960" />
   </picture>
 </p>
 
-## 功能
+## Features
 
 <table>
 <tr>
 <td width="42%" valign="middle">
 
-### 中控派活
+### One place to ask
 
-一次说几件事，中控会分给对应的项目，同时推进。进度、改动和下一步建议都回到这个对话里。
+Mention several things at once. The hub sends each to its project, and they run side by side. Progress, changes and suggested next steps come back to the same conversation.
 
-可以自动派发，也可以每次先确认。
+Let it dispatch on its own, or confirm each task first.
 
 </td>
 <td width="58%">
-  <img src="docs/assets/dispatch.webp" alt="输入一句话后，两个项目的需求同时开始，完成后各自报告" width="100%" />
+  <img src="docs/assets/dispatch.webp" alt="One message starts tasks in two projects, and each reports back when done" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="42%" valign="middle">
 
-### 看得见是谁在做
+### See who is doing what
 
-派给编码 agent 的活会用终端样式显示：读了什么、改了哪几行、跑了什么命令、测试过没过。
+Work done by a coding agent appears in a terminal style: what it read, which lines it changed, what it ran, and whether the tests passed.
 
 </td>
 <td width="58%">
-  <img src="docs/assets/terminal.webp" alt="Claude Code 在终端样式的会话里读文件、新增代码、修改代码并运行测试" width="100%" />
+  <img src="docs/assets/terminal.webp" alt="Claude Code reads a file, adds and edits code, and runs the tests in a terminal-style thread" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="42%" valign="middle">
 
-### 用你现有的账号
+### Use the accounts you have
 
-本机装好并登录的编码 agent，点「检测」就能选用，模型列表从各家程序读取。用的是你在各家的账号和额度，Filo 不接触它们的登录信息。
+Click Check, and the coding agents you have installed and signed in to are ready to pick, with the models each one offers. They use your own account and quota. Filo never sees their credentials.
 
 </td>
 <td width="58%">
-  <img src="docs/assets/agents.webp" alt="设置里列出各家编码 agent 是否可用，以及可用的模型数" width="100%" />
+  <img src="docs/assets/agents.webp" alt="Settings show which coding agents are available and how many models each has" width="100%" />
 </td>
 </tr>
 <tr>
 <td width="42%" valign="middle">
 
-### 按标签分工
+### The right model for the job
 
-给模型贴上「前端」「测试」「难活」这样的标签，或写一句说明，项目主控就照着派。思考强度可以逐个设置。
+Tag models with Frontend, Testing or Hard work, or add a short note. The project lead assigns work to match. Set the reasoning level for each one.
 
 </td>
 <td width="58%">
-  <img src="docs/assets/roles.webp" alt="四个执行模型各有标签和思考强度" width="100%" />
+  <img src="docs/assets/roles.webp" alt="Four worker models, each with its own tags and reasoning level" width="100%" />
 </td>
 </tr>
 </table>
 
-<sub>图中的项目、对话和模型回复都是演示数据。</sub>
+<sub>Projects, conversations and model replies in these pictures are made up for the demo.</sub>
 
-**还有这些：**
+**Also included:**
 
-- **动手前先问**：可选只读规划、每步批准、自动改文件或完全访问。编码 agent 改文件、跑命令也走同一套批准。
-- **互不踩脚**：几个 agent 同时改一个项目时，由文件锁排队。
-- **直接接模型**：填 API Key 即可使用 DeepSeek、OpenAI、Google 等供应商，也能接兼容接口和本地模型。
-- **浏览器与电脑操作**：在你授权后操作网页和本机应用。
-- **技能和 MCP**：在对话里输入 `/` 调用技能和提示模板，也能连接 MCP 服务器。
-- **会话归你**：会话存在本机，可以搜索、分支、归档，导出 HTML 或 Markdown。
+- **Asks before acting**: choose read-only planning, ask every time, allow file edits, or full access. Edits and commands from coding agents go through the same approvals.
+- **No stepping on toes**: file locks queue the edits when several agents work in one project.
+- **Bring your own model**: add an API key for DeepSeek, OpenAI, Google and others, or connect a compatible API or a local model.
+- **Browser and computer use**: work with websites and desktop apps, with your permission.
+- **Skills and MCP**: type `/` for skills and prompt templates, and connect MCP servers.
+- **Your sessions stay yours**: they are saved on your computer. Search, branch, archive, or export them as HTML or Markdown.
 
-## 支持的编码 agent
+The interface is available in English and Chinese. Built-in instructions to the models are written in Chinese.
+
+## Supported coding agents
 
 <p>
   <a href="https://developers.openai.com/codex/cli"><kbd>Codex</kbd></a> &nbsp;
@@ -107,11 +111,11 @@
   <a href="https://www.codebuddy.cn/docs/cli"><kbd>WorkBuddy Code</kbd></a>
 </p>
 
-没有安装这些也能用，Filo 自带执行 agent，接上一个模型即可。
+None of these is required. Filo has its own agent, and one connected model is enough.
 
-## 安装
+## Install
 
-目前需要从源码构建。先装好 [Bun](https://bun.sh)、[Rust](https://rustup.rs) 和 Xcode 命令行工具，然后运行：
+For now, Filo has to be built from source. Install [Bun](https://bun.sh), [Rust](https://rustup.rs) and the Xcode command line tools, then run:
 
 ```bash
 git clone https://github.com/Olav233/filo-agent.git
@@ -120,47 +124,49 @@ bun install
 bun run build:macos "$PWD/../artifacts/Filo.app"
 ```
 
-首次构建会下载电脑操作用的驱动并核对校验值。完成后双击 `artifacts/Filo.app`。Windows 的构建方法见[桌面应用说明](app/README.md#开发与打包)，还没有在 Windows 电脑上验收。
+The first build downloads the driver for computer use and verifies its checksum. When it finishes, open `artifacts/Filo.app`. For Windows, see the [desktop app notes](app/README.md#开发与打包) (in Chinese). The Windows build has not been tested on a real machine yet.
 
-### 第一次使用
+### First steps
 
-1. 在「设置 → 模型供应商」添加一个供应商。
-2. 在「设置 → 工作区与项目」添加项目文件夹。
-3. 想用编码 agent，就到「设置 → 编码 agent」点「检测」，再去选模型。
-4. 回到对话，直接说要做什么。
+1. Add a provider in **Settings → Model providers**.
+2. Add your project folders in **Settings → Workspace and projects**.
+3. To use coding agents, click **Check** in **Settings → Coding agents**, then choose models.
+4. Go back to the conversation and say what you need.
 
-macOS 上，填写的密钥以明文保存在本机应用数据目录，只有当前用户可读。不要分享或同步这个目录。
+The interface starts in Chinese. Switch to English in **设置 → 外观** (Settings → Appearance).
 
-## 工作原理
+On macOS, the keys you enter are stored as plain text in the app's data folder, readable only by your user account. Do not share or sync that folder.
+
+## How it works
 
 ```text
-        你说需求
-           │
-         中控 ───────────── 判断属于哪个项目
-      ┌────┴────┐
-  项目主控    项目主控 ───── 拆步骤、验收
-      │          │
-  执行 agent  执行 agent ─── Claude Code、Codex … 或 Filo 自带的
-      └────┬────┘
-        回到对话
+       your request
+            │
+           hub ─────────────── picks the project
+      ┌─────┴─────┐
+project lead  project lead ─── plans the steps, reviews the result
+      │           │
+   worker      worker ──────── Claude Code, Codex, … or Filo's own agent
+      └─────┬─────┘
+   back to the conversation
 ```
 
-| 部分 | 位置 | 负责什么 |
+| Part | Where | What it does |
 |---|---|---|
-| 界面和桌面宿主 | [`app/`](app/) | 窗口、凭据、模型代理、浏览器与电脑操作 |
-| 核心 | [`core/`](core/) | 派活、批准、文件锁、接入编码 agent |
-| 引擎 | [`agent/`](agent/) | Rust 写的 agent 引擎：模型循环、工具、会话文件 |
+| Interface and desktop host | [`app/`](app/) | Windows, credentials, model proxy, browser and computer use |
+| Core | [`core/`](core/) | Dispatch, approvals, file locks, coding agents |
+| Engine | [`agent/`](agent/) | The agent engine in Rust: model loop, tools, session files |
 
-设计细节见 [Filo agent 协议](docs/design/agent-protocol.md)、[引擎设计](docs/design/rust-agent.md)和[决定记录](docs/decisions.md)。
+For details, see the [agent protocol](docs/design/agent-protocol.md), the [engine design](docs/design/rust-agent.md) and the [decision log](docs/decisions.md). These documents are in Chinese.
 
-## 开发
+## Development
 
 ```bash
 cd app && sh scripts/dev-preview-macos.sh --isolated
 ```
 
-使用临时数据打开开发窗口，保存界面代码后自动刷新。测试、打包和评测见[开发说明](docs/development.md)。
+This opens a development window with temporary data. Interface changes reload when you save. Tests, packaging and evaluations are covered in the [development notes](docs/development.md) (in Chinese).
 
-## 协议
+## License
 
-[MIT](LICENSE)。随应用分发的第三方程序和库各有自己的协议，见 [notices](app/src-tauri/notices/)。
+[MIT](LICENSE). Third-party programs and libraries shipped with the app have their own licenses. See the [notices](app/src-tauri/notices/).

@@ -1,5 +1,5 @@
 <script setup>
-import { tr } from "../lib/i18n.js";
+import { tr, unit } from "../lib/i18n.js";
 import { computed, ref } from "vue";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Icon from "./Icon.vue";
@@ -29,7 +29,7 @@ async function run(fn, path) {
 <template>
   <div class="changes">
     <button class="head" type="button" :aria-expanded="open" @click="open = !open">
-      <span class="count"><Icon name="pencil" :size="13"/>{{ tr('修改了') }} {{ files.length }} {{ tr('个文件') }}</span>
+      <span class="count"><Icon name="pencil" :size="13"/>{{ tr('修改了') }} {{ files.length }} {{ unit('个文件', files.length) }}</span>
       <span class="totals">
         <span v-if="totals" class="stat"><b class="add">+{{ totals.add }}</b> <b class="del">−{{ totals.del }}</b></span>
         <Icon class="chev" name="chevron" :size="12"/>

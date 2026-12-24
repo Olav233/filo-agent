@@ -1,6 +1,6 @@
 <script setup>
 import { shortcut, primaryKey, windows } from "./lib/platform.js";
-import { locale, tr } from "./lib/i18n.js";
+import { locale, threadName, tr } from "./lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Sidebar from "./components/Sidebar.vue";
@@ -269,7 +269,7 @@ watch(sessionKey, async (key, previous) => {
   checkArrivals();
 });
 
-const title = computed(() => coreActiveThread.value?.name || tr('新对话'));
+const title = computed(() => threadName(coreActiveThread.value?.name) || tr('新对话'));
 // Keep the composer anchored to the displayed conversation while the next one loads.
 // A hub opened from an older chat starts with that chat's text, which stays out of view (makeReal.js).
 const inHub = computed(() => coreActiveRole.value === "hub");

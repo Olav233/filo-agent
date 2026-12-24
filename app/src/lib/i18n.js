@@ -20,6 +20,15 @@ export function tr(source, ...values) {
   return values.length ? text.replace(/\{(\d+)\}/g, (_, i) => String(values[i])) : text;
 }
 
+/** The unit after a number: "2 workers", "1 worker". */
+export const unit = (source, count) => locale.value === "en" && count === 1 ? tr(source).replace(/s$/, "") : tr(source);
+
+/** The core names the threads it starts (core/dispatch.js). Only its prefix is interface text. */
+export function threadName(name) {
+  const [, prefix, rest] = /^(需求|执行) · ([\s\S]+)$/.exec(name ?? "") ?? [];
+  return prefix ? tr(prefix + " · {0}", rest) : name;
+}
+
 // Approval replies must still send the exact option supplied by the extension.
 export function grantLabel(option) {
   const prefix = "本会话内允许修改 ";
