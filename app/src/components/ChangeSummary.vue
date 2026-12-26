@@ -1,4 +1,5 @@
 <script setup>
+// inline: the line that opens the list sits among the other facts of a task card.
 import { tr, unit } from "../lib/i18n.js";
 import { computed, ref } from "vue";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -6,7 +7,7 @@ import Icon from "./Icon.vue";
 import { core, coreToast } from "../lib/coreDesktop.js";
 import { openFile } from "../lib/preview.js";
 
-const props = defineProps({ files: { type: Array, required: true }, cwd: String, collapsed: Boolean });
+const props = defineProps({ files: { type: Array, required: true }, cwd: String, collapsed: Boolean, inline: Boolean });
 const open = ref(!props.collapsed && props.files.length <= 3);
 const totals = computed(() => props.files.some(f => f.add == null || f.del == null) ? null : props.files.reduce((t, f) => ({ add: t.add + f.add, del: t.del + f.del }), { add: 0, del: 0 }));
 const home = () => core.settings.homeDir || "";
@@ -27,9 +28,9 @@ async function run(fn, path) {
 </script>
 
 <template>
-  <div class="changes">
+  <div class="changes" :class="{ inline }">
     <button class="head" type="button" :aria-expanded="open" @click="open = !open">
-      <span class="count"><Icon name="pencil" :size="13"/>{{ tr('修改了') }} {{ files.length }} {{ unit('个文件', files.length) }}</span>
+      <span class="count"><Icon name="pencil" :size="12"/><template v-if="!inline">{{ tr('修改了') + ' ' }}</template>{{ files.length }} {{ unit('个文件', files.length) }}</span>
       <span class="totals">
         <span v-if="totals" class="stat"><b class="add">+{{ totals.add }}</b> <b class="del">−{{ totals.del }}</b></span>
         <Icon class="chev" name="chevron" :size="12"/>
@@ -63,6 +64,14 @@ li:hover { background:var(--bg-hover); }
 .dir { color:var(--fg-3);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0; }
 .name { flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--fg); }
 .icon-btn { width:24px;height:24px; }
+/* The parent lays out both parts: the line where it stands, the list below on a row of its own. */
+.changes.inline { display:contents; }
+.inline .head { width:auto;gap:7px;min-height:26px;margin-left:-6px;padding:0 6px;border-radius:7px; }
+.inline .head:hover { background:var(--bg-soft); }
+.inline .count { gap:6px; }
+.inline .totals { margin-left:0;gap:6px; }
+.inline .head .stat { font:inherit;font-variant-numeric:tabular-nums; } .inline .head .stat b { font-weight:400; }
+.inline ul { flex:1 0 100%;min-width:0;border:1px solid var(--line);border-radius:10px; }
 @container requirements (max-width: 320px) {
   .head { flex-wrap:wrap;gap:2px 5px;padding:6px 8px; }
   .stat { white-space:nowrap; }

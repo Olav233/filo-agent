@@ -317,9 +317,6 @@ async function copyCommand(c) {
 .row.toggled > :not(.row-text):not(.switch-wrap) { grid-column:1 / -1; }
 .row.toggled > .row-text { align-self:start; }
 .row.toggled > .switch-wrap { align-self:start; margin-top:1px; }
-/* Headings keep the browser's default margins elsewhere; here the switch lines up with the title. */
-.row.toggled h4 { margin:0; }
-.row.toggled .row-text p { margin-bottom:0; }
 .switch-wrap { display:flex; align-items:center; gap:8px; color:var(--fg-3); }
 .spin { animation:spin 1s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
@@ -359,22 +356,22 @@ nav { display:flex; flex-direction:column; min-height:0; overflow-y:auto; paddin
 .pane > .drag { height:34px; }
 .settings-content { flex:1; min-height:0; overflow:auto; padding:4px 40px 48px; }
 .inner { max-width:880px; margin:0 auto; }
-h3 { font-size:24px; line-height:1.3; margin-bottom:10px; font-weight:650; }
+h3 { margin:0 0 12px; font-size:21px; line-height:1.3; font-weight:650; }
 section + section { margin-top:25px; }
 .results-title { font-size:12px; color:var(--fg-2); margin-bottom:16px; }
-.row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:center; padding:17px 0; border-bottom:1px solid var(--line); }
+.row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:center; min-height:54px; padding:11px 0; border-bottom:1px solid var(--line); }
+/* A line parts two settings; after the last one there is nothing to part. */
+.row:last-child, .row:has(+ .part) { border-bottom:0; }
 .row-text { min-width:0; }
-h4, h5 { font-size:13.5px; font-weight:550; }
-.part { margin:28px 0 0; font-size:16px; font-weight:650; }
-.section-heading + .part { margin-top:14px; }
-h5 { margin:0; }
-h5 + p { margin:4px 0 0; }
+h4, h5 { margin:0; font-size:13.5px; font-weight:550; }
+.part { margin:26px 0 4px; font-size:15px; font-weight:650; }
+.section-heading + .part { margin-top:0; }
 /* Shared by every row that picks a model. What is right of the model box leaves room for the
    second menu of the worker models (UiSelect SUB_WIDTH). */
 .settings-page { --pick-row:min(256px,38%) minmax(0,1fr);--pick-boxes:minmax(0,1.1fr) minmax(0,1fr); }
 .row.picks { grid-template-columns:var(--pick-row); }
-p { color:var(--fg-2); font-size:12px; line-height:1.55; margin-top:4px; }
-.row.stacked { grid-template-columns:minmax(0,1fr); gap:9px; }
+p { color:var(--fg-2); font-size:12px; line-height:1.55; margin:3px 0 0; }
+.row.stacked { grid-template-columns:minmax(0,1fr); gap:10px; }
 .row.group { padding:14px 0 10px; border-bottom:0; }
 .row.group + .row.group { margin-top:12px; }
 .options { display:flex; border:1px solid var(--line); border-radius:7px; padding:2px; gap:2px; background:var(--bg-soft); }

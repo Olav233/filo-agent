@@ -4,7 +4,8 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Icon from "./Icon.vue";
 import { tr } from "../lib/i18n.js";
 import { windows } from "../lib/platform.js";
-import { coreRunning, coreToast } from "../lib/coreDesktop.js";
+import { core, coreRunning, coreSelectThread, coreToast } from "../lib/coreDesktop.js";
+import ThreadPane from "./ThreadPane.vue";
 import { renderMarkdown } from "../lib/markdown.js";
 import { escapeHtml, highlight } from "../lib/syntax.js";
 import { closePreview, closeTab, openOutside, preview, readPreview } from "../lib/preview.js";
@@ -12,6 +13,9 @@ import { closePreview, closeTab, openOutside, preview, readPreview } from "../li
 const PdfView = defineAsyncComponent(() => import("./PdfView.vue"));
 // Colouring a very long file would hold up the window; it shows plain.
 const HIGHLIGHT_LIMIT = 300_000;
+// asked: what the conversation shown waits for (App.vue).
+defineProps({ asked: Object });
+defineEmits(["settings"]);
 const tab = computed(() => preview.tabs.find(entry => entry.key === preview.active) ?? null);
 const file = ref(null); // { key, kind, text?, src?, truncated? } as last read
 const error = ref("");
@@ -26,6 +30,7 @@ let ticket = 0;
 async function load(jump) {
   const shown = tab.value, own = ++ticket;
   if (!shown) return;
+  if (shown.kind === "thread") { file.value = null; error.value = ""; loading.value = false; return; }
   if (file.value?.key !== shown.key) { file.value = null; full.value = false; source.value = false; }
   error.value = "";
   if (shown.src) file.value = { key: shown.key, kind: "image", src: shown.src };
@@ -60,6 +65,18 @@ const refresh = () => load(false);
 onMounted(() => addEventListener("focus", refresh));
 onBeforeUnmount(() => removeEventListener("focus", refresh));
 
+// On its own page it has the title bar and the way back to its lead.
+function openThreadPage() {
+  const { key, threadId } = tab.value;
+  coreSelectThread(threadId);
+  closeTab(key);
+}
+// The same conversation is not shown twice.
+watch(() => core.selectedId, id => closeTab("thread:" + id));
+// A deleted conversation takes its tab along. One that is only about to exist keeps it.
+watch(() => preview.tabs.filter(entry => entry.threadId && core.threads.some(thread => thread.threadId === entry.threadId)).map(entry => entry.key),
+  (now, before) => before.forEach(key => { if (!now.includes(key)) closeTab(key); }));
+
 const markdown = computed(() => tab.value?.kind === "markdown" && !source.value && file.value?.kind === "text");
 const folder = computed(() => tab.value?.path?.replace(/[/\\][^/\\]*$/, "") || "/");
 const lines = computed(() => file.value?.kind === "text" ? file.value.text.replace(/\n$/, "").split("\n").length : 0);
@@ -81,21 +98,24 @@ const name = path => path.split(/[/\\]/).filter(Boolean).pop() || "/";
 </script>
 
 <template>
-  <section class="preview surface" :aria-label="tr('文件预览')">
+  <section class="preview surface" :aria-label="tab?.kind !== 'thread' ? tr('文件预览') : tab.role === 'lead' ? tr('项目主控的会话') : tr('执行 agent 的会话')">
     <header class="bar" :data-tauri-drag-region="windows ? undefined : ''">
-      <div class="tabs" role="tablist" :aria-label="tr('打开的文件')">
+      <h2 v-if="preview.tabs.length === 1" :title="tab?.path || tab?.name" :data-tauri-drag-region="windows ? undefined : ''">{{ tab?.name }}</h2>
+      <div v-else class="tabs" role="tablist" :aria-label="tr('打开的内容')">
         <div v-for="entry in preview.tabs" :key="entry.key" class="tab" :class="{ on: entry.key === preview.active }">
           <button type="button" role="tab" :aria-selected="entry.key === preview.active" :title="entry.path || entry.name"
-            @click="preview.active = entry.key" @auxclick.middle="closeTab(entry.key)">{{ entry.name }}</button>
+            @click="preview.active = entry.key" @auxclick.middle="closeTab(entry.key)"><Icon v-if="entry.kind === 'thread'" :name="entry.role === 'lead' ? 'hub' : 'terminal'" :size="12" />{{ entry.name }}</button>
           <button type="button" class="x" :aria-label="tr('关闭 {0}', entry.name)" @click="closeTab(entry.key)"><Icon name="x" :size="11" /></button>
         </div>
       </div>
+      <button v-if="tab?.kind === 'thread'" :disabled="!core.threads.some(thread => thread.threadId === tab.threadId)" class="icon-btn" type="button" :title="tr('打开完整会话')" :aria-label="tr('打开完整会话')" @click="openThreadPage"><Icon name="expand" :size="15" /></button>
       <button v-if="tab?.kind === 'markdown'" class="icon-btn" type="button" :aria-pressed="source" :title="tr('查看源码')" :aria-label="tr('查看源码')" @click="source = !source"><Icon name="code" :size="15" /></button>
       <button v-if="tab?.path" class="icon-btn" type="button" :title="tr('在 Finder 中显示')" :aria-label="tr('在 Finder 中显示')" @click="reveal"><Icon name="folder" :size="15" /></button>
       <button v-if="tab?.path" class="icon-btn" type="button" :title="tr('用其他应用打开')" :aria-label="tr('用其他应用打开')" @click="openOutside(tab.path)"><Icon name="export" :size="15" /></button>
-      <button class="icon-btn" type="button" :title="tr('关闭预览')" :aria-label="tr('关闭预览')" @click="closePreview"><Icon name="x" :size="15" /></button>
+      <button class="icon-btn" type="button" :title="tr('关闭')" :aria-label="tr('关闭')" @click="closePreview"><Icon name="x" :size="15" /></button>
     </header>
-    <PdfView v-if="tab?.kind === 'pdf' && !error" ref="pdf" :key="tab.key" :path="tab.path" @error="error = $event" />
+    <ThreadPane v-if="tab?.kind === 'thread'" :key="tab.key" :thread-id="tab.threadId" :asked="asked" @settings="$emit('settings', $event)" />
+    <PdfView v-else-if="tab?.kind === 'pdf' && !error" ref="pdf" :key="tab.key" :path="tab.path" @error="error = $event" />
     <div v-else ref="body" class="body" :class="{ image: file?.kind === 'image', full }" tabindex="0">
       <div v-if="error" class="failed" role="alert">
         <p>{{ error }}</p>
@@ -116,12 +136,14 @@ const name = path => path.split(/[/\\]/).filter(Boolean).pop() || "/";
 
 <style scoped>
 .preview { grid-area:preview;display:grid;grid-template:auto minmax(0,1fr) auto / minmax(0,1fr);min-width:0;min-height:0;overflow:hidden; }
-.bar { display:flex;align-items:center;gap:2px;height:34px;padding:0 6px;border-bottom:1px solid var(--line); }
-.bar .icon-btn { flex:none;width:26px;height:26px; }
+.bar { display:flex;align-items:center;gap:2px;height:var(--bar-height,46px);padding:0 12px 0 8px; }
+h2 { flex:1;min-width:0;margin:0;padding-left:12px;overflow:hidden;font-size:14px;font-weight:600;text-overflow:ellipsis;white-space:nowrap; }
+.bar .icon-btn { flex:none; }
 .bar .icon-btn[aria-pressed=true] { color:var(--accent); }
 .tabs { display:flex;flex:1;min-width:0;gap:2px;overflow-x:auto;scrollbar-width:none; }
 .tabs::-webkit-scrollbar { display:none; }
-.tab { display:flex;align-items:center;flex:0 1 auto;min-width:64px;max-width:200px;height:24px;border-radius:6px;color:var(--fg-2);font-size:12px; }
+.tab { display:flex;align-items:center;flex:0 1 auto;min-width:64px;max-width:200px;height:28px;border-radius:7px;color:var(--fg-2);font-size:12.5px; }
+.tab > button:first-child > svg { margin-right:5px;vertical-align:-2px; }
 .tab > button:first-child { flex:1;min-width:0;padding:0 2px 0 8px;height:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left; }
 .tab:hover { background:var(--bg-hover); } .tab.on { background:var(--bg-active);color:var(--fg);font-weight:550; }
 .x { display:grid;place-items:center;flex:none;width:18px;height:18px;margin-right:3px;border-radius:5px;color:var(--fg-3);opacity:0; }
@@ -131,7 +153,7 @@ const name = path => path.split(/[/\\]/).filter(Boolean).pop() || "/";
 .source { position:relative;display:flex;min-width:max-content;padding:10px 0 24px;font:12px/19px var(--mono); }
 .source pre { margin:0;font:inherit;tab-size:2; } .source code { font:inherit; } .source .selectable { padding:0 18px 0 12px; }
 .numbers { position:sticky;left:0;z-index:1;padding:0 10px 0 14px;background:var(--bg);color:var(--fg-3);text-align:right;user-select:none; }
-.line-mark { position:absolute;left:0;right:0;top:calc(10px + var(--line) * 19px);height:19px;background:color-mix(in srgb,var(--accent) 14%,transparent);pointer-events:none; }
+.line-mark { position:absolute;left:0;right:0;top:calc(10px + var(--line) * 19px);height:19px;background:color-mix(in srgb,var(--fg) 9%,transparent);pointer-events:none; }
 .body.image { display:grid;place-items:center;padding:14px; }
 .picture { display:grid;max-width:100%;max-height:100%;min-height:0;cursor:zoom-in; } .full .picture { max-width:none;max-height:none;cursor:zoom-out; }
 .picture img { display:block;max-width:100%;max-height:calc(100vh - 80px);border-radius:6px;object-fit:contain; } .full .picture img { max-width:none;max-height:none; }

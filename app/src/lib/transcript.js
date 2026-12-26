@@ -42,3 +42,11 @@ export function useTranscript(visible, live, options) {
     return { groups, byMessage };
   });
 }
+
+/** Why the turn failed, unless an answer of this round already shows core's own error and offers its
+ *  retry. shown: whether a message is on the page at all. */
+export function unshownTurnError(error, messages, shown = () => true) {
+  if (!error) return null;
+  const from = messages.findLastIndex(message => message.role === "user" && message.itemId != null) + 1;
+  return messages.slice(from).some(message => message.role === "assistant" && message.stopReason === "error" && shown(message)) ? null : error;
+}

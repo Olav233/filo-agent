@@ -186,9 +186,9 @@ function browse(event) {
 .v2 { background:color-mix(in srgb,var(--ink) 48%,var(--tile)); }
 .v3 { background:color-mix(in srgb,var(--ink) 72%,var(--tile)); }
 .v4 { background:var(--ink); }
-.activity-mini { display:flex; align-items:center; justify-content:center; gap:18px; max-width:calc(100% - 32px); margin:8px auto 0; padding:5px 9px; border-radius:8px; color:var(--fg-2); }
+.activity-mini { display:flex; align-items:center; justify-content:center; gap:18px; width:max-content; max-width:calc(100% - 32px); margin:8px auto 0; padding:5px 9px; border-radius:8px; color:var(--fg-2); }
 .activity-mini:hover { background:var(--bg-hover); }
-.mini-copy { display:grid; gap:4px; text-align:left; font-size:14px; }
+.mini-copy { display:grid; gap:4px; text-align:left; font-size:14px; white-space:nowrap; }
 .mini-copy b { font-weight:550; } .mini-copy small { color:var(--fg-3); font-size:12px; }
 .mini-grid,.heatmap { display:grid; grid-template-rows:repeat(7,1fr); grid-auto-flow:column; }
 /* Square cells sized from the window height, so the start page grows the grid only where there is room. */

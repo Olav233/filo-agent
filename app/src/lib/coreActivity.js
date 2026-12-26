@@ -103,7 +103,7 @@ export function requirementStatusLine(row, requests, requirements, tr, now, with
   const quiet = Math.floor((now - row.lastEventAt) / 60000);
   const base = withSteps ? row.activity?.tool === "update_plan" ? "" : operationLabel(row.activity, tr)
     : operationLabel(row.activity, tr) || (row.status === "starting" ? tr('正在启动')
-    : row.phase === "review" ? tr('正在验收') : row.phase === "exec" ? tr('执行') : tr('正在分析需求'));
+    : row.phase === "review" ? tr('正在验收') : row.phase === "exec" ? tr('执行') : row.answer ? tr('正在回答') : tr('正在分析需求'));
   return row.lastEventAt && quiet >= 3 ? tr('{0}{1} 分钟没有新动作', base ? base + " · " : "", quiet) : base;
 }
 
@@ -112,7 +112,7 @@ function stageFor(list, active, waiting, tr) {
   const done = list.filter(r => r.status === "done").length;
   if (active) {
     const row = list[0];
-    const label = list.length > 1 ? tr('{0}/{1} 已完成', done, list.length)
+    const label = list.length > 1 ? `${done}/${list.length}`
       : row.status === "queued" ? tr('排队中') : row.phase === "review" ? tr('验收')
       : row.phase === "exec" ? tr('执行') : tr('分析');
     return { label, tone:"active" };
@@ -120,7 +120,7 @@ function stageFor(list, active, waiting, tr) {
   const tone = list.length === 1 ? list[0].status : list.some(r => r.status === "failed") ? "failed"
     : list.some(r => r.status === "interrupted") ? "interrupted"
     : done === list.length ? "done" : "stopped";
-  return { label:({done:tr('已完成'),failed:tr('失败'),interrupted:tr('中断')})[tone] || tr('停止'), tone };
+  return { label:({done:tr('已完成'),failed:tr('没做完'),interrupted:tr('中断')})[tone] || tr('停止'), tone };
 }
 
 // Only confirmed opens acknowledge unread results. Keep the conversation's
@@ -200,8 +200,9 @@ export function retryableRound(requirement, round) {
   return Boolean(round) && round === last && UNFINISHED.has(round.status) && !running(requirement);
 }
 
-/** One row per requirement, in the order they were handed out. Its latest round stands for it; a
- *  round still queued behind it stays visible, and those before it are history, newest first. */
+/** One row per requirement, in the order they were handed out. `head`, its latest round, stands for
+ *  it. `rounds` are all of them, oldest first, each with a name of its own. A retry takes the place
+ *  of the try before it, as it does in the conversation (lib/rounds.js). */
 export function requirementRows(cards) {
   const byId = new Map();
   for (const card of cards) {
@@ -209,13 +210,80 @@ export function requirementRows(cards) {
     if (!byId.has(id)) byId.set(id, []);
     byId.get(id).push(card);
   }
-  return [...byId].map(([id, rounds]) => {
-    const head = rounds.find(card => !card.compact) ?? rounds.at(-1);
-    const rest = rounds.filter(card => card !== head);
-    return { id, head, title: head.requirementTitle || head.title || "",
-      queued: rest.filter(card => card.status === "queued"),
-      earlier: rest.filter(card => card.status !== "queued").reverse() };
+  return [...byId].map(([id, all]) => {
+    const head = all.find(card => !card.compact) ?? all.at(-1);
+    const title = head.requirementTitle || head.title || "", rounds = [];
+    for (const card of all) {
+      const before = card.retry && rounds.pop();
+      rounds.push({ card, title: before ? before.title : rounds.length && card.title || title });
+    }
+    return { id, head, title, rounds };
   });
+}
+
+/** Whether a round is held up until the user answers something. */
+export const needsUser = (round, requests) => {
+  const request = requirementWait(round, requests);
+  return !!request && needsAnswer(request);
+};
+
+/** A command or a change inside the project: what it is says enough to decide on the spot. A page or
+ *  an app in the browser, leaving the sandbox and changes elsewhere need the whole question. */
+export function plainPermission(request) {
+  if (request?.method !== "tool/permission" || request.browser || request.params?.outside) return false;
+  const entry = request.params?.scope ?? request.scope;
+  return !(typeof entry === "string" ? entry : entry?.scope);
+}
+/** The command a permission is for, else the files, else the tool. */
+export function permissionSubject({ params = {}, targets } = {}) {
+  const { input, kind, paths, tool } = params, command = typeof input === "string" ? input : input?.command;
+  if (typeof command === "string" && command) return command;
+  const files = paths?.length ? paths : input?.path ? [input.path] : ["files", "file", "edit", "write", "read"].includes(kind) && targets?.length ? targets : [];
+  return files.length ? files.join("\n") : [tool, input && Object.keys(input).length ? JSON.stringify(input) : ""].filter(Boolean).join(" ");
+}
+
+/** The round that stands for a requirement now: the one at work, else the last. */
+export function currentRound(requirement) {
+  const follow = requirement.followUps ?? [], first = requirement.initialResult;
+  const rounds = [{ ...requirement, ...(first ?? {}), title: requirement.title, hubThreadId: requirement.hubThreadId, cardKey: `${requirement.id}:initial`, finished: first?.finished ?? (follow.length ? null : requirement.finishedAt) },
+  ...follow.map(round => ({ ...round, title: roundTitle(round, requirement.title), cardKey: `${requirement.id}:follow:${round.id}`, finished: round.finished ?? (round === follow.at(-1) ? requirement.finishedAt : null) }))];
+  return rounds.find(round => running(round) && round.status !== "queued") ?? rounds.at(-1);
+}
+
+const NOTICES = { wait: 0, failed: 1, done: 2 }, NOTICE_DAYS = 3 * 86400000;
+/** What other conversations have to say: a round that waits for a yes, or one that ended unseen.
+ *  What needs the user comes first, then what is newest. here: the thread in front. seen: card keys
+ *  already looked at. since: nothing older than this is news. */
+export function otherNotices({ requirements, requests, threads, here, seen, since, now }) {
+  const open = new Set(threads.filter(thread => !thread.archived && !thread.projectArchived).map(thread => thread.threadId));
+  const from = Math.max(since || 0, now - NOTICE_DAYS), list = [];
+  for (const requirement of requirements) {
+    const round = currentRound(requirement), hubId = round.hubThreadId;
+    if (!open.has(hubId) || [hubId, requirement.leadThreadId, ...(requirement.workers ?? []).map(worker => worker.threadId)].includes(here)) continue;
+    const base = { id: String(requirement.id), hubId, cardKey: round.cardKey, project: requirement.project?.name || "", title: round.title || "" };
+    if (running(round)) {
+      const request = needsUser({ ...requirement, status: round.status }, requests) && requirementWait({ ...requirement, status: round.status }, requests);
+      if (plainPermission(request)) list.push({ ...base, kind: "wait", request, body: permissionSubject(request), at: time(round.created ?? round.createdAt) });
+      continue;
+    }
+    const at = time(round.finished), kind = ({ done: "done", failed: "failed", interrupted: "failed" })[round.status];
+    if (!kind || seen.has(round.cardKey) || at <= from) continue;
+    const why = kind === "failed" && String(round.summary || "").split("\n").map(line => line.replace(/^[#>*\s-]+|\*\*|`/g, "").trim()).find(Boolean);
+    list.push({ ...base, kind, at, body: why || base.title, retry: kind === "failed" && retryableRound(requirement, round.cardKey.endsWith(":initial") ? requirement.initialResult ?? requirement : requirement.followUps.at(-1)) });
+  }
+  return list.sort((a, b) => NOTICES[a.kind] - NOTICES[b.kind] || b.at - a.at);
+}
+
+const TALLY = ["wait", "running", "failed", "interrupted", "stopped", "done"];
+/** How the requirements of a conversation stand: [[state, how many]], what needs the user
+ *  first, then what is still open. */
+export function requirementTally(cards, requests) {
+  const counts = new Map();
+  for (const { head } of requirementRows(cards)) {
+    const state = needsUser(head, requests) ? "wait" : running(head) ? "running" : head.status;
+    counts.set(state, (counts.get(state) ?? 0) + 1);
+  }
+  return TALLY.filter(state => counts.has(state)).map(state => [state, counts.get(state)]);
 }
 
 const time = value => (typeof value === "number" ? value : Date.parse(value)) || 0;

@@ -159,5 +159,5 @@ onBeforeUnmount(() => { closed = true; clearTimeout(settle); seen?.disconnect();
 .page :deep(.pdf-text span),.page :deep(.pdf-text br) { position:absolute;color:transparent;white-space:pre;cursor:text;transform-origin:0 0;user-select:text;-webkit-user-select:text; }
 .page :deep(.pdf-text > :not(.markedContent)),.page :deep(.pdf-text .markedContent span:not(.markedContent)) { --font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .page :deep(.pdf-text .markedContent) { display:contents; }
-.page :deep(.pdf-text ::selection) { background:color-mix(in srgb,var(--accent) 32%,transparent); }
+.page :deep(.pdf-text ::selection) { background:color-mix(in srgb,var(--link) 32%,transparent); }
 </style>

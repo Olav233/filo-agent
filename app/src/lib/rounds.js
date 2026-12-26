@@ -99,3 +99,16 @@ export function endedRounds(previous, current) {
   return [...current].filter(([key, now]) => roundRunning(previous.get(key)?.status) && !roundRunning(now.status) && now.status !== "stopped")
     .map(([cardKey, now]) => ({ cardKey, ...now }));
 }
+
+/** Cards that stand one right after the other read as one board: message → "first", "middle" or
+ *  "last". */
+export function roundBoards(messages) {
+  const onBoard = m => !!m?.round;
+  const boards = new Map();
+  messages.forEach((m, i) => {
+    if (!onBoard(m)) return;
+    const before = onBoard(messages[i - 1]), after = onBoard(messages[i + 1]);
+    if (before || after) boards.set(m, before && after ? "middle" : before ? "last" : "first");
+  });
+  return boards;
+}

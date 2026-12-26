@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as activity from "../src/lib/coreActivity.js";
-import { requirementRows, retryableRound, roundTitle } from "../src/lib/coreActivity.js";
+import { currentRound, otherNotices, permissionSubject, requirementRows, retryableRound, roundTitle } from "../src/lib/coreActivity.js";
 
 test("project navigation keeps the source hub and isolates unrelated conversations", () => {
   const rows = [{ id:"req", hubThreadId:"origin", leadThreadId:"lead",
@@ -52,7 +52,7 @@ test("sidebar mirrors the live round, pending decisions and reports across hubs"
   const other = {...sample,id:"two",leadThreadId:"lead2",workers:[],status:"done",created:2};
   const threads=[{threadId:"lead",unread:false},{threadId:"hub",unread:true}];
   let rows=sessionActivity(threads,[sample,other],[lock],tr);
-  expect(rows.get("hub")).toMatchObject({active:true,at:2,stage:{label:"1/2 已完成"}});
+  expect(rows.get("hub")).toMatchObject({active:true,at:2,stage:{label:"1/2"}});
   expect(rows.get("lead").stage.label).toBe("执行");
   expect(rows.get("worker")?.waiting).toBeFalsy();
   const question={question:{role:"lead"},params:{threadId:"lead"}};
@@ -103,11 +103,25 @@ test("a requirement round says how long it ran, or has run so far", () => {
   expect(activity.elapsedLabel(start, start - 5_000, 0, tr)).toBe("0 秒");
 });
 
-test("one row stands for a requirement: its latest round, queued ones kept in view, the rest as history", () => {
+test("one row stands for a requirement: its latest round heads it, and all of them are named in order", () => {
   const card = (id, key, status, compact = true) => ({ id, cardKey:key, status, compact, title:key, requirementTitle:"T" + id });
   const rows = requirementRows([card(1,"a","failed"), card(2,"x","done",false), card(1,"b","done"), card(1,"c","running",false), card(1,"d","queued")]);
-  expect(rows.map(row => [row.id, row.title, row.head.cardKey, row.queued.map(c => c.cardKey), row.earlier.map(c => c.cardKey)]))
-    .toEqual([["1","T1","c",["d"],["b","a"]], ["2","T2","x",[],[]]]);
+  expect(rows.map(row => [row.id, row.title, row.head.cardKey, row.rounds.map(round => [round.card.cardKey, round.title])]))
+    .toEqual([["1","T1","c",[["a","T1"],["b","b"],["c","c"],["d","d"]]], ["2","T2","x",[["x","T2"]]]]);
+  // A retry replaces the try before it and keeps that round's name and number.
+  const [retried] = requirementRows([card(1,"a","done"), card(1,"b","failed"), { ...card(1,"c","running",false), retry:true }]);
+  expect(retried.rounds.map(round => [round.card.cardKey, round.title])).toEqual([["a","T1"],["c","b"]]);
+  const [first] = requirementRows([card(1,"a","failed"), { ...card(1,"b","running",false), retry:true }]);
+  expect(first.rounds.map(round => [round.card.cardKey, round.title])).toEqual([["b","T1"]]);
+});
+
+test("the title bar counts requirements, not rounds, and what needs the user comes first", () => {
+  const card = (id, status, more) => ({ id, cardKey:id + status, status, compact:false, title:id, leadThreadId:"lead" + id, workers:[], ...more });
+  const cards = [card("a","done"), card("b","running"), card("c","failed",{compact:true}), card("c","running"), card("d","running"), card("e","done",{answer:true})];
+  const ask = { ...user, params:{ threadId:"leadd" } };
+  expect(activity.requirementTally(cards, [])).toEqual([["running",3],["done",2]]);
+  expect(activity.requirementTally(cards, [ask])).toEqual([["wait",1],["running",2],["done",2]]);
+  expect(activity.requirementTally([], [])).toEqual([]);
 });
 
 test("only the last round of an idle requirement that did not finish can be retried", () => {
@@ -166,4 +180,41 @@ test("projects idle for three days step back, never the latest three or one that
   expect(projectActivityAt(cards, [])).toBe(40);
   expect(projectActivityAt(cards, [{ threadId: "l", modified: 90 }, { threadId: "other", modified: 99 }])).toBe(90);
   expect(projectActivityAt(cards, [{ threadId: "l", modified: "1970-01-01T00:00:01.000Z" }])).toBe(1000);
+});
+
+test("news from other conversations: what needs the user first, then what ended unseen", () => {
+  const threads = ["h1", "h2", "h3", "h4", "gone"].map(threadId => ({ threadId, archived: threadId === "gone" }));
+  const row = (id, hubThreadId, extra) => ({ id, hubThreadId, leadThreadId: "lead-" + id, title: "T" + id, project: { name: "P" + id }, createdAt: 100, ...extra });
+  const requirements = [
+    row("a", "h1", { status: "done", finishedAt: 900, summary: "ok" }),
+    row("b", "h2", { status: "failed", finishedAt: 800, summary: "**额度**用完\nmore" }),
+    row("c", "h3", { status: "running" }),
+    row("d", "h4", { status: "done", finishedAt: 40 }),
+    row("e", "gone", { status: "done", finishedAt: 900 }),
+    row("f", "h4", { status: "stopped", finishedAt: 900 }),
+  ];
+  const request = { id: 7, method: "tool/permission", params: { threadId: "lead-c", tool: "bash", input: { command: "npm test" } } };
+  const news = (over = {}) => otherNotices({ requirements, requests: [request], threads, here: "x", seen: new Set(), since: 50, now: 1000, ...over });
+  expect(news().map(n => [n.kind, n.cardKey, n.body, !!n.retry])).toEqual([["wait", "c:initial", "npm test", false], ["failed", "b:initial", "额度用完", true], ["done", "a:initial", "Ta", false]]);
+  // The conversation in front, its project conversation and what was looked at stay out.
+  expect(news({ here: "h1" }).map(n => n.id)).toEqual(["c", "b"]);
+  expect(news({ here: "lead-c" }).map(n => n.id)).toEqual(["b", "a"]);
+  expect(news({ seen: new Set(["b:initial"]) }).map(n => n.id)).toEqual(["c", "a"]);
+  // What takes more to judge is asked above the composer, with everything it needs.
+  for (const more of [{ params: { ...request.params, scope: "outside" } }, { params: { ...request.params, outside: true } }, { browser: { action: "click" } }])
+    expect(news({ requests: [{ ...request, ...more }] }).map(n => n.id)).toEqual(["b", "a"]);
+});
+
+test("a requirement is stood for by the round at work, not by one queued behind it", () => {
+  const row = { id: "r", title: "First", hubThreadId: "h1", status: "running", initialResult: { status: "done", finished: 5 }, followUps: [
+    { id: 1, hubThreadId: "h2", status: "running", title: "Second" }, { id: 2, hubThreadId: "h1", status: "queued", title: "Third" }] };
+  expect(currentRound(row)).toMatchObject({ cardKey: "r:follow:1", hubThreadId: "h2", title: "Second" });
+  expect(currentRound({ ...row, followUps: [] })).toMatchObject({ cardKey: "r:initial", title: "First", finished: 5 });
+});
+
+test("a permission names its command, else its files", () => {
+  expect(permissionSubject({ params: { tool: "bash", input: { command: "ls" } } })).toBe("ls");
+  expect(permissionSubject({ params: { tool: "edit", kind: "files", paths: ["a.js", "b.js"] } })).toBe("a.js\nb.js");
+  expect(permissionSubject({ params: { tool: "write", kind: "files", input: { path: "c.js" } } })).toBe("c.js");
+  expect(permissionSubject({ params: { tool: "mcp__x__y", input: { q: 1 } } })).toBe('mcp__x__y {"q":1}');
 });

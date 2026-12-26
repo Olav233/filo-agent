@@ -1,5 +1,5 @@
 <script setup>
-import { tr } from "../lib/i18n.js";
+import { tr, unit } from "../lib/i18n.js";
 // Ticks the models that may run worker agents.
 // WorkerModels shows them below, with their tags. Nothing else changes which models are ticked.
 import { computed, onMounted, ref } from "vue";
@@ -37,5 +37,5 @@ async function pick(next) {
 </script>
 
 <template>
-  <AgentModelSelect multiple :max="maxWorkerModels" :model-value="keys" :label="tr('执行 Agent 可用模型')" :fallback="fallback" :summary="tr('{0} 个模型', keys.length)" @update:model-value="pick" />
+  <AgentModelSelect multiple :max="maxWorkerModels" :model-value="keys" :label="tr('执行 Agent 可用模型')" :fallback="fallback" :summary="unit('{0} 个模型', keys.length).replace('{0}', keys.length)" @update:model-value="pick" />
 </template>

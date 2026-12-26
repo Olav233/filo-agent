@@ -38,8 +38,8 @@ const long = computed(() => command.value.length > HEAD.command + 1 || output.va
 
 <template>
   <div class="cli-tool selectable" :class="`is-${status}`">
-    <div class="line"><span class="dot" aria-hidden="true">•</span><div class="what"><b>{{ step.verb }}</b> {{ shown.command.join("\n") }}<span v-if="stat" class="stat"> (<i class="add">+{{ stat.add }}</i> <i class="del">-{{ stat.del }}</i>)</span></div></div>
-    <div v-if="rows.length" class="diff"><span v-for="(row, index) in shown.rows" :key="index" :class="row.c">{{ row.t || " " }}</span></div>
+    <div class="line"><span class="dot" aria-hidden="true">•</span><div class="what"><b>{{ step.verb }}</b> {{ shown.command.join("\n") }}<span v-if="stat" class="stat"><span class="paren"> (</span><i class="add">+{{ stat.add }}</i> <i class="del">−{{ stat.del }}</i><span class="paren">)</span></span></div></div>
+    <div v-if="rows.length" class="diff"><span v-for="(row, index) in shown.rows" :key="index" :class="row.c"><template v-if="row.c === 'hunk'">{{ row.t }}</template><template v-else>{{ row.t[0] || " " }}&nbsp;{{ row.t.slice(1) }}</template></span></div>
     <div v-else-if="output.length" class="out"><span class="hook" aria-hidden="true">└</span><pre>{{ shown.output.join("\n") }}</pre></div>
     <div v-else-if="status === 'done' && ['bash', 'powershell'].includes(call.name) && !images.length" class="out"><span class="hook" aria-hidden="true">└</span><pre>(no output)</pre></div>
     <div v-if="status === 'skipped'" class="out"><span class="hook" aria-hidden="true">└</span><pre>{{ tr('未执行') }}</pre></div>
@@ -61,6 +61,15 @@ const long = computed(() => command.value.length > HEAD.command + 1 || output.va
 .out { padding-left:2ch; color:var(--fg-2); }
 .out pre { min-width:0; margin:0; padding:0; background:none; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
 .is-error .out { color:var(--err); }
+/* Beside the conversation (ThreadPane.vue) there is no room for a margin of marks. */
+.slim .cli-tool { margin:12px 0; }
+.slim .line > .dot, .slim .hook { display:none; }
+.slim .paren { visibility:hidden;margin-right:-1ch; }
+.slim .paren:last-child { display:none; }
+.slim .out { margin-top:3px;padding-left:14px; }
+.slim .diff { margin:3px 0 0; }
+.slim .more { margin-left:14px; }
+.slim img { margin-left:0; }
 .stat i { font-style:normal; }
 .stat .add { color:var(--ok); }
 .stat .del { color:var(--err); }

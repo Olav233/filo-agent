@@ -22,6 +22,12 @@ const panelComposition = computed(() => {
   const sizes = coreActiveUsage.value?.composition;
   return sizes ? compositionRows(sizes) : compositionFor(coreMessages.value);
 });
+// The part pointed at says its own size.
+const hot = ref("");
+const lit = computed(() => panelComposition.value.find(row => row.key === hot.value));
+const used = computed(() => panelContext.value.percent == null ? panelComposition.value.length ? 30 : 0 : Math.min(100, panelContext.value.percent));
+const parts = computed(() => panelComposition.value.length ? panelComposition.value.map(row => ({ ...row, share: row.percent * used.value / 100 })) : used.value ? [{ key: "all", share: used.value, color: "var(--d-blue)" }] : []);
+const room = computed(() => Math.max(0.5, 100 - used.value));
 const usageError = computed(() => core.usages.get(core.selectedId)?.error || "");
 const compacting = computed(() => coreActiveCompacting.value);
 const canCompactNow = computed(() => coreCanCompactThread(coreActiveThread.value));
@@ -48,23 +54,20 @@ async function reconnect(server) {
   <div id="context-card" class="context-card" role="dialog" :aria-label="tr('上下文')">
     <header>
       <strong>{{ tr('上下文') }}</strong>
-      <span v-if="panelContext.capacity" class="amount" :title="count(panelContext.used) + ' / ' + count(panelContext.capacity) + ' Token'">{{ short(panelContext.used) }} / {{ short(panelContext.capacity) }}</span>
+      <button type="button" class="compact" :disabled="!canCompactNow" @click="compactNow">{{ compacting ? tr('正在压缩…') : tr('压缩会话') }}</button>
     </header>
-    <section class="capacity">
-      <div class="track" :class="{ unknown: panelContext.percent == null }" :role="panelContext.percent == null ? 'img' : 'meter'" :aria-label="panelContext.percent == null ? tr('上下文占用待更新') : tr('上下文占用')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="panelContext.percent == null ? undefined : Math.min(100, panelContext.percent)" :aria-valuetext="panelContext.percent == null ? tr('等待核心更新用量') : count(panelContext.used) + ' Token'">
-        <i v-if="panelContext.percent != null" :style="{ width: Math.min(100, panelContext.percent) + '%' }"></i>
+    <section class="capacity" @pointerleave="hot = ''">
+      <p class="figure" :title="panelContext.free == null ? undefined : tr('剩余 {0} Token', count(panelContext.free))"><template v-if="lit"><b>{{ short(lit.tokens) }}</b><span>{{ lit.label }}</span></template>
+        <template v-else-if="panelContext.percent == null"><b>—</b><span>{{ tr('用量待更新') }}</span></template><template v-else><b>{{ short(panelContext.used) }}</b><span>/ {{ short(panelContext.capacity) }}</span></template></p>
+      <!-- The parts are estimated; together they are drawn as long as what is really in use. -->
+      <div class="track" :role="panelContext.percent == null ? 'img' : 'meter'" :aria-label="panelContext.percent == null ? tr('上下文占用待更新') : tr('上下文占用')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="panelContext.percent == null ? undefined : Math.min(100, panelContext.percent)" :aria-valuetext="panelContext.percent == null ? tr('等待核心更新用量') : count(panelContext.used) + ' Token'">
+        <i v-for="r in parts" :key="r.key" :class="{ dim: hot && hot !== r.key }" :style="{ flexGrow: r.share, background: r.color }" @pointerenter="hot = r.key" />
+        <i class="room" :class="{ dim: hot }" :style="{ flexGrow: room }" @pointerenter="hot = ''" />
       </div>
-      <div class="compact-row">
-        <strong :title="panelContext.free == null ? undefined : tr('剩余 {0} Token', count(panelContext.free))">{{ panelContext.percent == null ? tr('用量待更新') : tr('已使用 ') + Number(panelContext.percent.toFixed(1)) + '%' }}</strong>
-        <button type="button" class="btn compact" :disabled="!canCompactNow" @click="compactNow">{{ compacting ? tr('正在压缩…') : tr('压缩会话') }}</button>
-      </div>
-      <p v-if="usageError" class="hint error" role="alert">{{ usageError }}</p>
-    </section>
-    <section v-if="panelComposition.length" class="composition" :aria-label="tr('上下文构成（估算）')">
-      <div class="composition-bar" :title="tr('上下文构成（估算）')" aria-hidden="true"><i v-for="r in panelComposition" :key="r.key" :style="{flexGrow:r.tokens, background:r.color}"/></div>
-      <ul class="legend">
-        <li v-for="r in panelComposition" :key="r.key" :title="count(r.tokens) + ' Token'"><i :style="{background:r.color}"/><span>{{ r.label }}</span><small>{{ Math.round(r.percent) }}%</small></li>
+      <ul v-if="panelComposition.length" class="legend" :aria-label="tr('上下文构成（估算）')" :title="tr('上下文构成（估算）')">
+        <li v-for="r in panelComposition" :key="r.key" :class="{ on: hot === r.key }" @pointerenter="hot = r.key"><i :style="{ background: r.color }" /><span>{{ r.label }}</span><small>{{ Math.round(r.percent) }}%</small></li>
       </ul>
+      <p v-if="usageError" class="hint error" role="alert">{{ usageError }}</p>
     </section>
     <section class="extras">
       <details class="more"><summary><span>{{ tr('会话累计用量') }}</span><Icon name="chevron" :size="12"/></summary><SessionUsage /></details>
@@ -86,33 +89,28 @@ async function reconnect(server) {
   </div>
 </template>
 <style scoped>
-.context-card { display:flex; flex-direction:column; width:min(300px, calc(100vw - 24px)); max-height:min(70vh, 560px); overflow:auto; overscroll-behavior:contain; padding:0 14px 4px; border:1px solid var(--line-strong); border-radius:12px; background:var(--bg-elev); box-shadow:var(--shadow-lift); color:var(--fg); font-size:12px; text-align:left; cursor:default; animation:card-in .14s var(--ease-out, ease-out); }
-header,.compact-row,summary { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-header { flex:none; height:38px; font-size:13px; }
-header strong { flex:1; }
-header .amount { font-size:11.5px; color:var(--fg-2); font-variant-numeric:tabular-nums; }
-header .icon-btn { width:26px; height:26px; margin-right:-6px; color:var(--fg-2); }
+.context-card { display:flex; flex-direction:column; width:min(300px, calc(100vw - 24px)); max-height:min(70vh, 560px); overflow:auto; overscroll-behavior:contain; padding:14px 14px 6px; border:1px solid var(--line-strong); border-radius:16px; background:var(--bg-elev); box-shadow:var(--shadow-lift); color:var(--fg); font-size:12.5px; text-align:left; cursor:default; animation:card-in .14s var(--ease-out, ease-out); }
+header,summary { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+header strong { font-size:14px; font-weight:600; }
 p,dl,dd { margin:0; }
-section { padding:10px 0; }
-section + section { border-top:1px solid var(--line); }
-.capacity { padding-top:0; }
-.compact-row strong { font-size:13px; font-variant-numeric:tabular-nums; }
-.hint { font-size:11.5px; color:var(--fg-2); }
 dd,small { font-variant-numeric:tabular-nums; }
-.track { position:relative; height:6px; border-radius:6px; background:var(--bg-soft); margin:0 0 8px; overflow:hidden; }
-.track i { display:block; height:100%; border-radius:inherit; background:var(--accent); }
-.compact { height:24px; padding:0 9px; font-size:12px; }
-.compact:disabled { opacity:.5; }
-.hint { margin-top:6px; line-height:1.5; }
+.compact { flex:none; height:26px; padding:0 10px; border-radius:8px; background:var(--fg); color:var(--bg); font-size:12.5px; font-weight:600; }
+.compact:disabled { background:var(--bg-soft); color:var(--fg-2); }
+.figure { display:flex; align-items:baseline; gap:6px; margin:8px 0 12px; color:var(--fg-2); font-size:13px; font-variant-numeric:tabular-nums; }
+.figure b { color:var(--fg); font-size:26px; line-height:30px; font-weight:600; }
+.track { display:flex; gap:3px; height:28px; }
+.track i { flex-basis:0; min-width:3px; border-radius:4px; transition:flex-grow .8s cubic-bezier(.65,0,.2,1), opacity .22s; }
+.track i:first-child { border-radius:7px 4px 4px 7px; }
+.track .room { border-radius:4px 7px 7px 4px; background:var(--bg-active); }
+.track .dim { opacity:.22; }
+.legend { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; padding:0; list-style:none; }
+.legend li { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 10px; border-radius:99px; background:var(--bg-soft); transition:background-color .16s; }
+.legend li.on { background:var(--bg-active); }
+.legend i { flex:none; width:8px; height:8px; border-radius:2px; }
+.legend small { color:var(--fg-3); font-size:12px; }
+.hint { margin:6px 0; font-size:12px; line-height:1.5; }
 .hint.error { color:var(--err); overflow-wrap:anywhere; }
-.composition-bar { display:flex; gap:2px; height:6px; margin:0 0 8px; overflow:hidden; border-radius:4px; }
-.composition-bar i { flex-basis:0; min-width:3px; }
-.legend { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; margin:0; padding:0; list-style:none; }
-.legend li { display:flex; align-items:center; gap:6px; min-width:0; color:var(--fg-2); }
-.legend span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.legend i { width:8px; height:8px; flex:none; border-radius:2px; }
-.legend small { font-size:11px; color:var(--fg-3); }
-.extras { padding:4px 0; }
+.extras { padding:4px 0; border-top:1px solid var(--line); }
 dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 10px; }
 dt { color:var(--fg-2); }
 dd { text-align:right; overflow-wrap:anywhere; }
@@ -128,5 +126,5 @@ details dl { padding:0 2px 4px 8px; }
 .server { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:7px; overflow-wrap:anywhere; }
 .server small { display:block; color:var(--fg-3); font-size:11.5px; }
 @keyframes card-in { from { opacity:0; transform:translateY(4px); } }
-@media (prefers-reduced-motion: reduce) { .context-card { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .context-card, .track i { animation:none; transition:none; } }
 </style>

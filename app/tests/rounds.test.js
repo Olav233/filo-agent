@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ref, shallowRef } from "vue";
-import { endedRounds, placeRounds, roundStates } from "../src/lib/rounds.js";
+import { endedRounds, placeRounds, roundBoards, roundStates } from "../src/lib/rounds.js";
 import { useTranscript } from "../src/lib/transcript.js";
 
 const user = (itemId, text = itemId) => ({ _k: "k-" + itemId, role: "user", itemId, content: [{ type: "text", text }] });
@@ -72,4 +72,11 @@ test("only a round that ended on its own is news", () => {
   expect(news(row("running"), row("stopped"))).toEqual([]);
   const follow = status => [{ ...row(status, [{ id: "f", title: "Sources", hubThreadId: "hub", status }])[0], initialResult: { status: "done" } }];
   expect(news(follow("running"), follow("failed"))).toEqual([["r1:follow:f", "failed", "Crab · Sources"]]);
+});
+
+test("cards right after each other share a board, words between them part them", () => {
+  const at = key => ({ _k: key, role: "user", round: "r:" + key });
+  const board = messages => { const boards = roundBoards(messages); return messages.map(m => boards.get(m) ?? ""); };
+  expect(board([user("q"), at("a"), at("b"), at("c"), says("x")])).toEqual(["", "first", "middle", "last", ""]);
+  expect(board([at("a"), says("x"), at("b"), at("c")])).toEqual(["", "", "first", "last"]);
 });

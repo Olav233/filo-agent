@@ -4,10 +4,11 @@ import { tr } from "../lib/i18n.js";
 // was confirmed: the project lead's state, its worker agents, view and stop.
 import { computed, onBeforeUnmount, ref } from "vue";
 import Icon from "./Icon.vue";
+import { threadShown, toggleThread } from "../lib/preview.js";
 import ChangeSummary from "./ChangeSummary.vue";
 import StepList from "./StepList.vue";
 import {
-  core, coreOpenRelatedThread, coreRetryRequirement, coreStopRequirement, coreThreadShowsReport, coreWorkerModel,
+  core, coreRetryRequirement, coreStopRequirement, coreThreadShowsReport, coreWorkerModel,
   coreWorkerType,
 } from "../lib/coreDesktop.js";
 import { operationLabel, planStates, requirementStatusLine, requirementWait } from "../lib/coreActivity.js";
@@ -91,10 +92,10 @@ const reportShown = computed(() => !!r.value && coreThreadShowsReport(r.value.id
 // The report itself is in the conversation; why it failed belongs next to the retry.
 const failure = computed(() => status.value !== "failed" ? "" : r.value.error || (reportShown.value ? firstLine(reportText.value) : ""));
 function view() {
-  if (r.value?.leadThreadId) coreOpenRelatedThread(r.value.leadThreadId, "lead", tr('主控 · {0}', r.value.title), r.value.id);
+  toggleThread(r.value?.leadThreadId, r.value?.title, r.value?.id, "lead");
 }
 function viewWorker(w) {
-  if (w.threadId) coreOpenRelatedThread(w.threadId, "worker", tr('执行 · {0}', w.title || firstLine(w.task)), r.value.id);
+  if (w.threadId) toggleThread(w.threadId, w.title || firstLine(w.task), r.value.id);
 }
 function stop() {
   coreStopRequirement(r.value.id).catch(() => {});
@@ -122,7 +123,7 @@ function stop() {
       </button>
       <ul v-if="showWorkers" class="workers">
         <li v-for="w in workers" :key="w.threadId" :class="w.status">
-          <button type="button" :disabled="!w.threadId" :title="w.task || w.title" :aria-label="tr('查看执行 agent {0} 的会话', w.title)" @click="viewWorker(w)">
+          <button type="button" :disabled="!w.threadId" :title="w.task || w.title" :aria-label="tr('查看执行 agent {0} 的会话', w.title)" :aria-pressed="threadShown(w.threadId)" @click="viewWorker(w)">
             <span class="dot" aria-hidden="true"/>
             <span class="kind">{{ coreWorkerType(w) }}</span>
             <span class="task">{{ w.title || firstLine(w.task) }}<small v-if="w.model">{{ coreWorkerModel(w) }}</small></span>
@@ -160,7 +161,7 @@ function stop() {
 .dot { flex:none;width:7px;height:7px;border-radius:50%;background:var(--fg-3); }
 :is(.running,.starting,.queued) > .head .dot, li:is(.running,.starting) .dot { background:var(--accent);animation:pulse 1.4s ease-in-out infinite; }
 li.queued .dot { background:var(--fg-3); }
-.done > .head .dot, li.done .dot { background:var(--ok); }
+.done > .head .dot, li.done .dot { width:11px;height:11px;margin:0 -2px;border-radius:0;background:var(--settled);-webkit-mask:var(--tick);mask:var(--tick); }
 :is(.failed,.interrupted) > .head .dot, li.failed .dot { background:var(--err); }
 .follow { flex:none;padding:0 5px;border-radius:4px;background:var(--bg-soft);color:var(--fg-2);font-size:11px;line-height:18px; }
 .steps { margin:9px 0 0 32px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg); }
@@ -177,7 +178,7 @@ li.queued .dot { background:var(--fg-3); }
 .toggle[aria-expanded="true"] .chev { transform:rotate(90deg); }
 .workers { list-style:none;margin:2px 0 0 28px;padding:0; }
 .workers button { display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:4px 6px;border-radius:6px;text-align:left;font-size:12.5px; }
-.workers button:not(:disabled):hover { background:var(--bg-hover); }
+.workers button:is(:not(:disabled):hover, [aria-pressed=true]) { background:var(--bg-hover); }
 .workers button:disabled { cursor:default; }
 .kind { flex:none;padding:0 5px;border-radius:4px;background:var(--bg-soft);color:var(--fg-2);font-size:11px;line-height:17px; }
 li.queued .kind, li.queued .task { opacity:.7; }

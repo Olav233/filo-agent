@@ -52,10 +52,15 @@ async function copy() {
 </template>
 
 <style scoped>
-.message-actions { display:flex; align-items:center; gap:2px; margin-top:4px; color:var(--fg-3); }
+.message-actions { display:flex; flex:none; align-items:center; gap:2px; color:var(--fg-3); }
 button { display:grid; place-items:center; width:25px; height:25px; border-radius:6px; }
 button:not(:disabled):hover, button:focus-visible { background:var(--bg-hover); color:var(--fg); }
-button:disabled { opacity:.45; }
+/* Copying and branching wait for the pointer; what the user is expected to press does not. */
+@media (hover:hover) {
+  button:not(.labeled) { opacity:0; transition:opacity var(--t-fast) ease-out; }
+  :is(.user, .assistant):is(:hover, :focus-within) button { opacity:1; }
+}
+.message-actions button:disabled { opacity:.45; }
 button.labeled { display:flex; gap:4px; width:auto; padding:0 8px; font-size:12px; color:var(--fg-2); border:1px solid var(--line); }
 /* 动手 (Act): on hover (or keyboard focus) a rainbow border runs around the button, with a soft glow. */
 @property --real-a { syntax:"<angle>"; inherits:false; initial-value:0deg; }

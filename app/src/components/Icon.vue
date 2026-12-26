@@ -16,6 +16,8 @@ defineProps({ name: String, size: { type: Number, default: 16 } });
   >
     <path v-if="name === 'plus'" d="M12 4v16M4 12h16" />
     <g v-else-if="name === 'locate'"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></g>
+    <path v-else-if="name === 'expand'" d="M14 5h5v5m0-5-6 6M10 19H5v-5m0 5 6-6" />
+    <path v-else-if="name === 'warning'" d="M12 4 2.8 20h18.4ZM12 10v4.5m0 2.6v.1" />
     <path v-else-if="name === 'reply'" d="M9.5 6 4 11.5 9.5 17M4 11.5h10a6 6 0 0 1 6 6V19" />
     <path v-else-if="name === 'back'" d="M19 12H5m6-6-6 6 6 6" />
     <path v-else-if="name === 'arrow-down'" d="M12 4.5v15m-6.5-6.5 6.5 6.5 6.5-6.5" />

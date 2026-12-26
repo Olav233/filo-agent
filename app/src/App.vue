@@ -4,15 +4,19 @@ import { locale, threadName, tr } from "./lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Sidebar from "./components/Sidebar.vue";
+import ArchivePage from "./components/ArchivePage.vue";
+import SearchPalette from "./components/SearchPalette.vue";
 import SettingsDialog from "./components/SettingsDialog.vue";
 import Icon from "./components/Icon.vue";
 import NewProjects from "./components/NewProjects.vue";
 import FileRefs from "./components/FileRefs.vue";
 import ThreadNav from "./components/ThreadNav.vue";
 import TurnWindow from "./components/TurnWindow.vue";
-import { useTranscript } from "./lib/transcript.js";
+import { unshownTurnError, useTranscript } from "./lib/transcript.js";
 import { reportTargets } from "./lib/threadNav.js";
-import { endedRounds, placeRounds, roundStates } from "./lib/rounds.js";
+import { endedRounds, placeRounds, roundBoards, roundStates } from "./lib/rounds.js";
+import { needsUser, plainPermission, requirementTally, requirementWait } from "./lib/coreActivity.js";
+import { notices } from "./lib/notices.js";
 import { pickGreeting, pickEnglishGreeting } from "./lib/greetings.js";
 import ProviderQuota from "./components/ProviderQuota.vue";
 import ContextPanel from "./components/ContextPanel.vue";
@@ -23,6 +27,7 @@ import UiDialog from "./components/UiDialog.vue";
 import ChangeSummary from "./components/ChangeSummary.vue";
 import FindBar from "./components/FindBar.vue";
 import PreviewPane from "./components/PreviewPane.vue";
+import TurnTail from "./components/TurnTail.vue";
 import { closePreview, preview } from "./lib/preview.js";
 import ApprovalCard from "./components/ApprovalCard.vue";
 import HubCard from "./components/HubCard.vue";
@@ -37,14 +42,13 @@ import SessionPlan from "./components/SessionPlan.vue";
 import CollarLoader from "./components/CollarLoader.vue";
 import CliHead from "./components/CliHead.vue";
 import CliWorking from "./components/CliWorking.vue";
-import { cliMark } from "./lib/cliView.js";
 import ThinkingLabel from "./components/ThinkingLabel.vue";
 import RequirementDock from "./components/RequirementDock.vue";
 import { watchCapabilities } from "./lib/coreCapabilities.js";
 import {
   bootCore, core, coreActableAnswers, coreActiveCompacting, coreActiveUsage, coreCanCompactThread, coreCompactThread,
   coreActiveDraftRequests, coreActiveProject, coreActiveRequirements, coreRequirementHubId, coreActiveRole,
-  coreActiveShell, coreActiveThread, coreActiveTurnError, coreCliAgent, coreCliVersion, coreThreadModelName, coreArchiveProject, coreArchiveSession, coreArchivedProject,
+  coreActiveShell, coreActiveThread, coreActiveTurnError, coreCliHead, coreThreadCli, coreArchiveProject, coreArchiveSession, coreArchivedProject,
   coreDeleteSession, coreEditQuestion, coreExportSession, coreForkAnswer, coreHandoffAnswer, coreLeadQuestions,
   coreLoadComputerUse, coreLoadSettings, coreMessages, coreNewHub, coreOpenThread, coreOpening,
   corePermissionRequests, coreProjectArchived, coreProjectUsable, coreReadOnly, coreReconnect, coreRefreshWorkspace,
@@ -56,6 +60,8 @@ import { loadBrowser } from "./lib/browserSettings.js";
 const sidebar = ref(null);
 const requirementHost = computed(() => sidebar.value?.requirementHost);
 const settingsOpen = ref(false);
+const searchOpen = ref(false);
+const archiveOpen = ref(false);
 const settingsSection = ref("appearance");
 function openSettings(section = "appearance") {
   settingsSection.value = section;
@@ -95,7 +101,7 @@ const sideDocked = computed(() => sideOpen.value && sideFits.value);
 const sideShown = computed(() => sideDocked.value || sideFloat.value);
 // Docked or floating, what docks again closes its float.
 watch(sideDocked, on => { if (on) sideFloat.value = false; });
-// The context card opens from the ring in the status line and closes on a click elsewhere,
+// The context card opens from the ring in the composer (the status line of a read-only thread) and closes on a click elsewhere,
 // Escape, or another conversation.
 const contextOpen = ref(false);
 function toggleContext(open = !contextOpen.value, restoreFocus = false) {
@@ -104,7 +110,7 @@ function toggleContext(open = !contextOpen.value, restoreFocus = false) {
 }
 function contextOutside(e) { if (!contextAnchor.value?.contains(e.target)) contextOpen.value = false; }
 watch(contextOpen, on => on ? document.addEventListener("pointerdown", contextOutside, true) : document.removeEventListener("pointerdown", contextOutside, true));
-watch(() => core.selectedId, () => { contextOpen.value = false; });
+watch(() => core.selectedId, () => { contextOpen.value = false; archiveOpen.value = false; });
 function toggleSide() {
   if (sideDocked.value) { sideOpen.value = false; keep("sidebar", false); }
   else if (sideFloat.value) sideFloat.value = false;
@@ -121,7 +127,7 @@ function savedSideWidth() {
 const sideWidth = ref(savedSideWidth());
 const sideDragging = ref(false);
 // The width it asks for (dragged, or a quarter of the window), then what is left beside the conversation.
-const sideWant = computed(() => sideWidth.value ?? Math.round(Math.min(260, Math.max(SIDE_MIN, winW.value * .25 - 30))));
+const sideWant = computed(() => sideWidth.value ?? Math.round(Math.min(280, Math.max(SIDE_MIN, winW.value * .25 - 30))));
 const sideW = computed(() => sideDocked.value
   ? Math.max(SIDE_MIN, Math.min(sideWant.value, winW.value - MAIN_MIN))
   : Math.min(Math.max(sideWant.value, 260), winW.value - 48)); // floating: wide enough to cover the title bar's own toggle and switch
@@ -131,8 +137,13 @@ const previewWidth = ref((() => { try { return Number(localStorage.getItem("prev
 const previewOpen = computed(() => preview.tabs.length > 0);
 const previewRoom = computed(() => winW.value - (sideDocked.value ? sideW.value : 0) - MAIN_MIN);
 const previewDocked = computed(() => previewOpen.value && previewRoom.value >= PREVIEW_MIN);
-const previewW = computed(() => Math.max(PREVIEW_MIN, Math.min(previewWidth.value ?? Math.round(winW.value * .36), previewRoom.value)));
+// Lying over the conversation, the card makes way for the one the user goes to.
+const uncover = () => { if (previewOpen.value && !previewDocked.value) closePreview(); };
+watch(() => core.selectedId, uncover);
+const previewW = computed(() => Math.max(PREVIEW_MIN, Math.min(previewWidth.value ?? (preview.tabs.find(tab => tab.key === preview.active)?.kind === "thread" ? 440 : Math.round(winW.value * .36)), previewRoom.value)));
 const layoutStyle = computed(() => ({
+  // Folded away, the sidebar leaves the bar to the window buttons, which stand a little higher.
+  "--bar-height": sideDocked.value ? "46px" : "34px",
   "--sidebar-width": sideW.value + "px",
   "--preview-width": previewW.value + "px",
   gridTemplateColumns: [sideDocked.value && sideW.value + "px", "minmax(0, 1fr)", previewDocked.value && previewW.value + "px"].filter(Boolean).join(" "),
@@ -282,6 +293,16 @@ const openingHandoff = computed(() => {
   return first && isIdeaHandoff(first) && first.itemId === coreMessages.value.find(m => m.itemId)?.itemId ? first : null;
 });
 const visible = computed(() => placed.value.messages.filter(m => m.role !== "system" && m.role !== "toolResult" && !(m === openingHandoff.value)));
+const boards = computed(() => roundBoards(visible.value));
+// How the tasks of this conversation stand, in the title bar. A click lists them in the sidebar.
+const tally = computed(() => requirementTally(coreActiveRequirements.value, core.requests).map(([state, count]) => ({ state, text: ({
+  wait: tr('{0} 个待确认', count), running: tr('{0} 个进行中', count), failed: tr('{0} 个没做完', count), interrupted: tr('{0} 个已中断', count),
+  stopped: tr('{0} 个已停止', count), done: tr('{0} 个已完成', count) })[state] ?? state })));
+function showTasks() {
+  archiveOpen.value = false;
+  sidebar.value?.showTasks();
+  if (!sideShown.value) toggleSide();
+}
 // Empty means nothing was said yet, hidden handoff included, and no handoff is on its way.
 const emptySession = computed(() => !coreRunning.value && !coreActiveDraftRequests.value.length && (!inHub.value || !coreActiveRequirements.value.length) && !coreMessages.value.some(m => m.role === "user" || m.role === "assistant"));
 // Re-picked when the empty chat appears and when the window comes back, so a time slot change shows up.
@@ -340,7 +361,7 @@ onBeforeUnmount(clearLocatedReport);
 // A result lands in its own card, which may be off screen by then: say so until it was in view.
 const arrivals = ref([]);
 const arrival = computed(() => arrivals.value.find(entry => entry.hubId === core.selectedId && entry.direction));
-const arrivalState = computed(() => arrival.value && ({ done: tr('已完成'), interrupted: tr('已中断') }[arrival.value.status] ?? tr('失败')));
+const arrivalState = computed(() => arrival.value && ({ done: tr('已完成'), wait: tr('待批准'), interrupted: tr('已中断') }[arrival.value.status] ?? tr('没做完')));
 watch(() => roundStates(core.requirements), (now, before) => {
   const ended = endedRounds(before, now);
   if (!ended.length) return;
@@ -367,12 +388,27 @@ async function checkArrivals() {
   });
 }
 
+// The same for a command that waits for a yes in a card out of sight.
+const gates = computed(() => inHub.value ? coreActiveRequirements.value.filter(card => plainPermission(requirementWait(card, core.requests)) && needsUser(card, core.requests)) : []);
+let gated = new Set();
+watch(gates, now => {
+  const waiting = new Set(now.map(card => card.cardKey)), known = new Set(arrivals.value.map(entry => entry.cardKey + entry.status));
+  const fresh = now.filter(card => !gated.has(card.cardKey) && !known.has(card.cardKey + "wait"))
+    .map(card => ({ cardKey: card.cardKey, hubId: core.selectedId, status: "wait", label: [card.project?.name, card.title].filter(Boolean).join(" · ") }));
+  const kept = arrivals.value.filter(entry => entry.status !== "wait" || waiting.has(entry.cardKey));
+  gated = waiting;
+  if (!fresh.length && kept.length === arrivals.value.length) return;
+  arrivals.value = [...kept, ...fresh];
+  checkArrivals();
+});
+
 let reportNavigation = 0;
-async function locateReport(cardKey) {
-  const hubId = coreRequirementHubId.value;
+async function locateReport(cardKey, hubId = coreRequirementHubId.value) {
   if (!hubId) return;
   const navigation = ++reportNavigation;
+  uncover();
   sideFloat.value = false;
+  archiveOpen.value = false;
   if (core.selectedId !== hubId || coreOpening.value) {
     coreSelectThread(hubId);
     if (core.selectedId !== hubId) return;
@@ -401,6 +437,8 @@ async function locateReport(cardKey) {
     coreToast(tr('当前对话中找不到这条回报。'), "warning");
     return;
   }
+  // Nothing to scroll: the end is in view, so no scroll event will say so.
+  if (root.scrollHeight <= root.clientHeight) stick.value = true;
   const offset = target.getBoundingClientRect().top - root.getBoundingClientRect().top;
   const instant = virtualHistory.value || matchMedia("(prefers-reduced-motion: reduce)").matches;
   root.scrollTo({ top: root.scrollTop + offset - (findOpen.value ? 64 : 18), behavior: instant ? "instant" : "smooth" });
@@ -409,23 +447,14 @@ async function locateReport(cardKey) {
 const planFor = m => transcript.value.byMessage.get(m)?.plan.value;
 // Turns the user switched, by their first answer's key. They start folded, but open in a terminal.
 const switchedTurns = reactive(new Set());
-const turnOpen = key => switchedTurns.has(key) !== !!coreCliAgent.value;
+const turnOpen = key => switchedTurns.has(key) !== !!coreThreadCli(coreActiveThread.value);
 const foldOf = m => { const f = planFor(m)?.fold.get(m); return f && !turnOpen(f.turn) ? f : null; };
 const toggleTurn = key => { if (!switchedTurns.delete(key)) switchedTurns.add(key); };
 
-// A failed answer already shows core's own error and offers its retry, so the generic turn error
-// stays the fallback for a failure of this round that left no message of its own to show it.
-const coreTurnError = computed(() => {
-  if (!coreActiveTurnError.value) return null;
-  const list = visible.value;
-  let from = 0;
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i].role === "user" && list[i].itemId != null) { from = i + 1; break; }
-  }
-  const shown = list.slice(from).some(m => m.role === "assistant" && m.stopReason === "error" && !foldOf(m)?.empty);
-  return shown ? null : coreActiveTurnError.value;
-});
+const coreTurnError = computed(() => unshownTurnError(coreActiveTurnError.value, visible.value, m => !foldOf(m)?.empty));
 
+// A lead and its workers belong to a requirement and are put away with it.
+const archivable = computed(() => ["hub", "chat", "act"].includes(coreActiveThread.value?.role || "chat") && !!coreActiveThread.value?.sessionRef && !coreActiveThread.value.archived && !archivedHere.value);
 // The session the title bar acts on: the live one or the one being previewed.
 const shownSession = computed(() => coreActiveThread.value ? {
     threadId:coreActiveThread.value.threadId,
@@ -561,14 +590,7 @@ const thinkingDots = computed(() => {
 });
 
 // The box a terminal opens with: who is at work, on what model and where.
-const cli = computed(() => {
-  const agent = coreCliAgent.value, thread = coreActiveThread.value;
-  if (!agent || !thread) return null;
-  const prefix = agent.name + " · ", name = coreThreadModelName(thread), home = core.settings.homeDir, cwd = thread.cwd || "";
-  return { name: agent.name, mark: cliMark(agent), version: coreCliVersion.value, model: [name.startsWith(prefix) ? name.slice(prefix.length) : name, thread.thinking !== "off" && thread.thinking].filter(Boolean).join(" "),
-    cwd: home && (cwd === home || cwd.startsWith(home + "/")) ? "~" + cwd.slice(home.length) : cwd,
-    since: visible.value.findLast(message => message.role === "user")?.timestamp || 0 };
-});
+const cli = computed(() => coreCliHead(coreActiveThread.value, visible.value));
 
 const ctx = computed(() => {
   const usage = coreActiveUsage.value?.contextUsage;
@@ -605,7 +627,24 @@ const coreHubCard = computed(() => {
     coreRequest: request,
   };
 });
-const coreApproval = computed(() => corePermissionRequests.value[0] || null);
+// What a card in this conversation or one at the foot of the sidebar already asks is not asked twice.
+const askedElsewhere = computed(() => new Set([
+  ...gates.value.filter(card => reportLinks.value.has(card.cardKey)).map(card => requirementWait(card, core.requests).id),
+  ...(sideShown.value ? notices.value.filter(notice => notice.request).map(notice => notice.request.id) : []),
+]));
+// What the conversation in the card beside asks, a lead's workers included, is asked there: that is
+// where the user is talking to it, and a narrow window has nothing else in sight. Next to the page a
+// task card that asks already stays the one place.
+const besideThreads = computed(() => {
+  const tab = previewOpen.value && preview.tabs.find(entry => entry.key === preview.active);
+  if (!tab?.threadId) return new Set();
+  const led = core.requirements.find(entry => String(entry.leadThreadId) === tab.threadId);
+  return new Set([tab.threadId, ...(led?.workers ?? []).map(worker => worker.threadId)]);
+});
+const asksBeside = request => besideThreads.value.has(request.params?.threadId) && !(previewDocked.value && askedElsewhere.value.has(request.id));
+const approvalsBeside = computed(() => corePermissionRequests.value.filter(asksBeside));
+const askedHere = computed(() => corePermissionRequests.value.filter(request => !askedElsewhere.value.has(request.id) && !asksBeside(request)));
+const coreApproval = computed(() => askedHere.value[0] || null);
 // A project session's own steps stay pinned while it works and until every step is done.
 const coreSessionPlan = computed(() => {
   const thread = coreActiveThread.value;
@@ -625,8 +664,9 @@ const coreQuestion = computed(() => {
   };
 });
 // A project lead's question is a background one and shows in every view.
-const coreLeadQuestion = computed(() => {
-  const request = coreLeadQuestions.value[0];
+const coreLeadQuestion = computed(() => leadQuestion(coreLeadQuestions.value.find(request => !asksBeside(request))));
+const asked = computed(() => ({ question: leadQuestion(coreLeadQuestions.value.find(asksBeside)), approval: approvalsBeside.value[0] || null, more: approvalsBeside.value.length - 1 }));
+function leadQuestion(request) {
   if (!request) return null;
   const question = request.question;
   return {
@@ -636,7 +676,7 @@ const coreLeadQuestion = computed(() => {
     source: question.source ? tr('{0} · 项目主控', question.source) : coreRequestThreadName(request),
     coreRequest: request,
   };
-});
+}
 const coreConnectionLabel = computed(() => {
   if (!hasCoreBridge) return tr('核心连接失败');
   if (core.connection === "ready") return tr('Agent 连接中');
@@ -680,6 +720,8 @@ function toBottom(behavior = "smooth") {
 watch(() => core.pendingSends.has(core.selectedId) || core.pendingShellRuns.has(core.selectedId),
   sending => { if (sending) toBottom(); });
 function focusNewComposer() {
+  archiveOpen.value = false;
+  searchOpen.value = false;
   sideFloat.value = false;
   nextTick(() => composer.value?.focus());
 }
@@ -750,13 +792,17 @@ function onGlobalKey(e) {
   if (settingsOpen.value || activeDialog.value) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
     e.preventDefault();
-    openFind();
+    if (!searchOpen.value && !archiveOpen.value) openFind();
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    if (!sideShown.value) toggleSide();
-    sidebar.value?.focusSearch();
+    searchOpen.value = !searchOpen.value;
+    return;
+  }
+  if (searchOpen.value) return;
+  if (e.key === "Escape" && archiveOpen.value && !e.defaultPrevented) {
+    archiveOpen.value = false;
     return;
   }
   if (e.key === "Escape" && sideFloat.value && !e.defaultPrevented) {
@@ -799,14 +845,21 @@ function onClick(e) {
 
 <template>
   <div class="app" :class="{ resizing: sideDragging }" :style="layoutStyle" @click="onClick">
-    <Sidebar v-show="sideShown || !sideFits" ref="sidebar" :class="{ floating: sideFloat || !sideFits, 'float-open': sideFloat }" :inert="settingsOpen || !sideShown || null" @settings="openSettings" @toggle="toggleSide" @compose="focusNewComposer" />
+    <Sidebar v-show="sideShown || !sideFits" ref="sidebar" :class="{ floating: sideFloat || !sideFits, 'float-open': sideFloat }" :inert="settingsOpen || !sideShown || null" @settings="openSettings" @toggle="toggleSide" @compose="focusNewComposer"
+      :archive-open="archiveOpen" @search="searchOpen = true" @archive="archiveOpen = !archiveOpen; sideFloat = false" @open="archiveOpen = false; sideFloat = false" @locate="locateReport($event.cardKey, $event.hubId)" />
     <div v-if="sideDocked" class="side-resize" role="separator" aria-orientation="vertical" :aria-label="tr('调整侧栏宽度')" tabindex="0"
       :aria-valuemin="SIDE_MIN" :aria-valuemax="SIDE_MAX" :aria-valuenow="sideWidth ?? undefined"
       @pointerdown="startSideDrag" @dblclick="setSideWidth(null)" @keydown="sideKey"></div>
     <FileRefs />
 
-    <main class="main surface" :class="{ centered: emptySession, alone: !sideDocked }" :inert="settingsOpen || null">
-      <header class="bar" :data-tauri-drag-region="windows ? undefined : ''">
+    <main class="main surface" :class="{ centered: emptySession, alone: !sideDocked }" :inert="settingsOpen || searchOpen || null">
+      <ArchivePage v-if="archiveOpen" @close="archiveOpen = false">
+        <template v-if="!sideDocked" #lead>
+          <div class="lead"><span v-if="!windows" class="lights" data-tauri-drag-region></span>
+            <button class="icon-btn" type="button" :title="tr('展开侧栏')" :aria-label="tr('展开侧栏')" :aria-expanded="sideFloat" @click="toggleSide"><Icon name="sidebar" :size="16" /></button></div>
+        </template>
+      </ArchivePage>
+      <header class="bar" :inert="archiveOpen || null" :data-tauri-drag-region="windows ? undefined : ''">
         <!-- The sidebar's top row moves here while the sidebar is folded away. -->
         <div v-if="!sideDocked" class="lead">
           <span v-if="!windows" class="lights" data-tauri-drag-region></span>
@@ -815,13 +868,15 @@ function onClick(e) {
         <input v-if="renaming" ref="titleInput" v-model="titleDraft" class="title-input" :aria-label="tr('会话名称')" maxlength="120"
           @keydown.enter.prevent="commitRename" @keydown.esc.prevent.stop="cancelTitleRename(true)" @blur="commitRename" />
         <div v-else class="title" :data-tauri-drag-region="windows ? undefined : ''">
-          <span v-if="coreReadOnly" class="badge">{{ tr('只读预览') }}</span>{{ title }}
+          {{ title }}
         </div>
         <span v-if="cli" class="cli-name"><span aria-hidden="true">&gt;_</span> {{ cli.name }}</span>
+        <button v-if="tally.length" class="tally" type="button" :title="tr('在侧栏查看')" @click="showTasks"><span v-for="{ state, text } in tally" :key="state" :class="state"><i aria-hidden="true" />{{ text }}</span></button>
         <button v-if="origin" class="origin" type="button" @click="openOrigin"><Icon name="hub" :size="13"/>{{ origin.label }}</button>
         <button v-if="archivedHere" class="archive-restore" type="button" :disabled="restoreDisabled" @click="restoreArchived">{{ archivedHere.kind === 'project' ? tr('项目已归档') : tr('会话已归档') }} {{ tr('· 恢复') }}</button>
         <div class="controls">
           <button v-if="core.settings.computerUseEnabled && core.settings.computerUseProvider" class="icon-btn" type="button" :title="tr('窗口监视')" :aria-label="tr('窗口监视')" @click="showWindowMonitor"><Icon name="appearance" :size="17" /></button>
+          <button v-if="archivable" class="icon-btn" type="button" :title="tr('归档')" :aria-label="tr('归档')" :disabled="core.sessionBusy.has(core.selectedId)" @click="coreArchiveSession(core.selectedId, true)"><Icon name="archive" :size="16" /></button>
           <div v-if="shownSession" ref="menuRoot" class="session-menu" @keydown="menuKeydown">
             <button ref="menuButton" class="icon-btn" type="button" :aria-label="tr('会话操作')" :title="tr('会话操作')" aria-haspopup="menu" :aria-expanded="menuOpen" @keydown.down.prevent.stop="openMenuFromKeyboard" @keydown.up.prevent.stop="openMenuFromKeyboard" @click="toggleMenu"><Icon name="more" :size="17" /></button>
             <div v-if="menuOpen" ref="menuPanel" class="menu" role="menu" :aria-label="tr('会话操作')" @pointermove="hoverMenuItem">
@@ -837,7 +892,7 @@ function onClick(e) {
       </header>
 
       <FindBar v-if="findOpen" ref="findBar" :root="inner" :session="sessionKey" :running="liveTurn" @active="findActive = $event" @reveal="revealMatch" @close="closeFind" />
-      <div ref="scroller" class="scroll" :class="{ 'with-nav': turns.length >= NAV_MIN, terminal: cli }" @scroll.passive="onScroll" @wheel.passive="release" @touchstart.passive="release">
+      <div ref="scroller" class="scroll" :inert="archiveOpen || null" :class="{ 'with-nav': turns.length >= NAV_MIN, terminal: cli }" @scroll.passive="onScroll" @wheel.passive="release" @touchstart.passive="release">
         <div ref="inner" class="thread" :aria-busy="coreOpening">
           <div v-if="!hasCoreBridge" class="fatal">
             <h3>{{ tr('核心连接失败') }}</h3><p>{{ tr('当前界面没有 Tauri 连接，无法连接新核心。') }}</p>
@@ -855,7 +910,7 @@ function onClick(e) {
             :pinned="findActive || group.key === locatedReport || index === transcript.groups.length - 1">
             <template v-for="m in group.messages" :key="m._k">
               <StepsFold v-if="group.plan.value.turns.get(m)" :summary="group.plan.value.turns.get(m)" :open="turnOpen(group.plan.value.turns.get(m).key)" @toggle="toggleTurn(group.plan.value.turns.get(m).key)" />
-              <MessageView v-if="!foldOf(m)?.empty || changes.get(m) || findActive" :located="locatedReport === m._k" :hidden="foldOf(m)?.empty && !changes.get(m)" :finding="findActive" :data-msg="m._k" :msg="m" :show-actions="group.plan.value.actions.has(m)" :settled="!liveTurn" :readonly="!coreMessageWritable" :locked="coreMessageLocked" :actable="coreActableAnswers.has(String(m.itemId))" :retryable="retryable(m)"
+              <MessageView :board="boards.get(m)" v-if="!foldOf(m)?.empty || changes.get(m) || findActive" :located="locatedReport === m._k" :hidden="foldOf(m)?.empty && !changes.get(m)" :finding="findActive" :data-msg="m._k" :msg="m" :cli="!!cli" :show-actions="group.plan.value.actions.has(m)" :settled="!liveTurn" :readonly="!coreMessageWritable" :locked="coreMessageLocked" :actable="coreActableAnswers.has(String(m.itemId))" :retryable="retryable(m)"
                 :cwd="coreActiveThread?.cwd || coreActiveProject?.cwd || ''" :fold="foldOf(m)?.mode || ''" @fork="branchFrom" @edit="editFrom" @retry="retryFrom" @real="actFrom" @quote="composer?.focus()">
                 <ChangeSummary v-if="changes.get(m)" :files="changes.get(m)" :cwd="changesCwd" />
               </MessageView>
@@ -865,24 +920,15 @@ function onClick(e) {
           <p v-if="core.noticeText" class="core-request-notice" role="status">{{ core.noticeText }}</p>
 
 
-          <!-- The manual command of the selected thread, as core reports it: waiting for a slot, or
-               running with the output it has produced so far. -->
-          <div v-if="coreActiveShell" class="shell-live selectable">
-            <div class="cmdline">$ {{ coreActiveShell.command }}<span v-if="coreActiveShell.state === 'waiting'">{{ tr('排队中') }}</span><span v-else class="spinner" :aria-label="tr('运行中')"/></div>
-            <pre v-if="coreActiveShell.output">{{ coreActiveShell.output }}</pre>
-          </div>
-
-          <div v-if="coreTurnError" class="core-turn-error selectable" role="alert">
-            <strong>{{ tr('本轮请求失败') }}</strong><p v-if="coreTurnError.text">{{ coreTurnError.text }}</p>
-          </div>
+          <TurnTail :shell="coreActiveShell" :error="coreTurnError" />
           <CliWorking v-if="cli && coreRunning" :since="cli.since" />
           <div v-else-if="thinkingDots" class="thinking"><CollarLoader /><ThinkingLabel /></div>
         </div>
       </div>
 
       <!-- Move the same instance so selection, read markers and timers follow the view. -->
-      <Teleport :to="requirementHost || 'body'" :disabled="!requirementHost">
-        <RequirementDock :cards="coreActiveRequirements" :embedded="!!requirementHost" :report-links="reportLinks" @locate="locateReport" />
+      <Teleport v-if="requirementHost" :to="requirementHost">
+        <RequirementDock :cards="coreActiveRequirements" :report-links="reportLinks" @locate="locateReport" />
       </Teleport>
       <ThreadNav @navigate="revealMatch()" :turns="turns" :scroller="scroller" :min="NAV_MIN" />
       <Transition name="jump">
@@ -898,15 +944,23 @@ function onClick(e) {
         </button>
       </Transition>
 
-      <footer ref="foot" class="foot" :class="{ 'with-nav': turns.length >= NAV_MIN }" :style="{ paddingRight: scrollbarWidth + 'px' }">
+      <footer ref="foot" class="foot" :inert="archiveOpen || null" :class="{ 'with-nav': turns.length >= NAV_MIN }" :style="{ paddingRight: scrollbarWidth + 'px' }">
         <div class="composer-width">
           <AgentRequestCard v-if="coreLeadQuestion" :key="coreLeadQuestion.key" :request="coreLeadQuestion" />
           <QuestionCard v-if="coreQuestion" :key="coreQuestion.id" :card="coreQuestion" />
           <HubCard v-else-if="coreHubCard" :key="coreHubCard.id" :card="coreHubCard" />
-          <ApprovalCard v-if="coreApproval" :key="String(coreApproval.id)" :request="coreApproval" />
+          <ApprovalCard v-if="coreApproval" :key="String(coreApproval.id)" :request="coreApproval" :more="askedHere.length - 1" />
           <SessionPlan v-if="coreSessionPlan" :plan="coreSessionPlan" :running="coreRunning" />
           <div v-if="emptySession" class="greet">{{ greeting }}</div>
-          <Composer v-show="!coreReadOnly" ref="composer" :pending-inputs="deferredInputs.size" @review-approval="reviewDialog" @settings="openSettings" @drag="dropActive = $event" />
+          <Composer v-show="!coreReadOnly" ref="composer" :pending-inputs="deferredInputs.size" @review-approval="reviewDialog" @settings="openSettings" @drag="dropActive = $event">
+            <!-- What the next message will be added to, beside the model that reads it. -->
+            <template #meter>
+              <div v-if="!coreReadOnly" ref="contextAnchor" class="context-anchor">
+                <ContextRing :expanded="contextOpen" @open="toggleContext()" />
+                <ContextPanel v-if="contextOpen" class="context-pop" @settings="toggleContext(false); openSettings('context')" />
+              </div>
+            </template>
+          </Composer>
         </div>
         <div v-if="coreReadOnly" class="preview-bar" role="status">
           <span class="preview-text">{{ tr('执行线程为只读会话，请在项目主控里追加。') }}</span>
@@ -929,7 +983,7 @@ function onClick(e) {
             <button v-if="ctx.pct >= 50 && !coreActiveThread?.compactionMode && coreCanCompactThread()" class="link" type="button" @click="coreCompactThread()">{{ tr('压缩') }}</button>
           </template>
           <ProviderQuota/>
-          <div ref="contextAnchor" class="context-anchor">
+          <div v-if="coreReadOnly" ref="contextAnchor" class="context-anchor">
             <ContextRing :expanded="contextOpen" @open="toggleContext()" />
             <ContextPanel v-if="contextOpen" class="context-pop" @settings="toggleContext(false); openSettings('context')" />
           </div>
@@ -942,12 +996,13 @@ function onClick(e) {
         <div v-for="t in core.toasts" :key="t.id" class="toast selectable" :class="t.kind">{{ t.text }}</div>
       </div>
     </main>
-    <PreviewPane v-if="previewOpen" :class="{ over: !previewDocked }" :inert="settingsOpen || null" />
+    <PreviewPane v-if="previewOpen" :class="{ over: !previewDocked }" :inert="settingsOpen || null" :asked="asked" @settings="openSettings" />
     <div v-if="previewDocked" class="side-resize preview-resize" role="separator" aria-orientation="vertical" :aria-label="tr('调整预览宽度')" tabindex="0"
       :aria-valuemin="PREVIEW_MIN" :aria-valuemax="previewRoom" :aria-valuenow="previewW"
       @pointerdown="startPreviewDrag" @dblclick="setPreviewWidth(null)" @keydown="previewKey"></div>
     <div class="panel-backdrop" :class="{ shown: sideFloat, blurred: sideFloat }" aria-hidden="true" @pointerdown="sideFloat = false"></div>
 
+    <SearchPalette v-if="searchOpen" @close="searchOpen = false" @open="archiveOpen = false" />
     <SettingsDialog v-if="settingsOpen" :initial-section="settingsSection" @close="settingsOpen = false" />
     <UiDialog v-if="activeDialog" :key="activeDialog.id" :req="activeDialog" @defer="deferDialog" />
 
@@ -1035,25 +1090,23 @@ function onClick(e) {
   min-height: 0;
   z-index: 1;
 }
-/* Centred on the window buttons, which stand 23px below the edge of the window. */
 .bar {
-  height: 34px;
+  height: var(--bar-height);
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 14px 0 20px;
+  padding: 0 12px 0 20px;
 }
 .title {
   flex: 1;
   min-width: 0;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.title .badge { display:inline-block;margin-right:8px;padding:1px 7px;border-radius:6px;background:color-mix(in srgb, var(--accent) 14%, transparent);color:var(--accent);font-size:11px;font-weight:600;vertical-align:1px; }
-.title-input { flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--focus-line);border-radius:7px;background:var(--bg-elev);color:var(--fg);font-size:13px;font-weight:600;outline:none;user-select:text; }
+.title-input { flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--focus-line);border-radius:7px;background:var(--bg-elev);color:var(--fg);font-size:14px;font-weight:600;outline:none;user-select:text; }
 .session-menu { position:relative; }
 .session-menu .menu { position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:grid;min-width:180px;padding:4px;border:1px solid var(--line-strong);border-radius:11px;background:var(--bg-elev);box-shadow:var(--shadow); }
 .session-menu .menu button { display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:7px;font-size:13px;text-align:left; }
@@ -1063,18 +1116,22 @@ function onClick(e) {
 .session-menu .menu .danger { color:var(--err); }
 .loading { color:var(--fg-3);font-size:13px; }
 .core-request-notice { margin:8px 0;padding:8px 11px;border-radius:8px;background:var(--bg-soft);color:var(--fg-2);font-size:12.5px; }
-.core-turn-error { margin:12px 0;padding:10px 12px;border:1px solid color-mix(in srgb, var(--err) 45%, var(--line));border-radius:10px;background:color-mix(in srgb, var(--err) 7%, var(--bg-elev));color:var(--err);font-size:12.5px; }
-.core-turn-error strong { font-weight:600; }
-.core-turn-error p { margin:5px 0 0;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere; }
-.shell-live { margin:14px 0;border:1px solid var(--line);border-radius:10px;background:var(--code-bg);overflow:hidden; }
-.shell-live .cmdline { display:flex;align-items:center;gap:8px;padding:7px 12px;font:12.5px var(--mono);border-bottom:1px solid var(--line); }
-.shell-live pre { margin:0;padding:8px 12px;max-height:320px;overflow:auto;font:12px/1.5 var(--mono);white-space:pre-wrap; }
-.shell-live .spinner { width:11px;height:11px;border-radius:50%;border:2px solid var(--line-strong);border-top-color:var(--fg-2);animation:spin .8s linear infinite; }
-@keyframes spin { to { transform:rotate(360deg); } }
-.preview-bar { max-width:800px;margin:0 auto;padding:10px 24px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+.preview-bar { max-width:768px;margin:0 auto;padding:10px 12px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
 .preview-bar .preview-text { flex:1;min-width:0;padding:9px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px;background:var(--bg-soft);color:var(--fg-2);font-size:13px; }
 .preview-bar .btn { height:34px;font-size:13px;border-radius:10px; }
 .cli-name { flex:none;padding:2px 8px;border-radius:5px;background:var(--bg-soft);color:var(--fg);font:600 12px/18px var(--mono); }
+.tally { display:flex;flex:none;gap:14px;padding:2px 8px;border-radius:7px;color:var(--fg-2);font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums; }
+.tally:hover { background:var(--bg-hover);color:var(--fg); }
+.tally span { display:flex;align-items:center;gap:6px; }
+.tally i { width:7px;height:7px;border-radius:50%;background:var(--fg-3); }
+.tally .running i { background:var(--accent);animation:tally 1.4s ease-in-out infinite; }
+.tally .wait i { background:var(--warn); }
+.tally :is(.failed, .interrupted) i { background:var(--err); }
+.tally .done i { width:11px;height:11px;margin:0 -2px;border-radius:0;background:var(--settled);-webkit-mask:var(--tick);mask:var(--tick); }
+@keyframes tally { 50% { opacity:.4; } }
+/* Short of room, what is still open matters more than what is done. */
+@media (max-width: 900px) { .tally span:not(:first-child) { display:none; } }
+@media (prefers-reduced-motion: reduce) { .tally i { animation:none !important; } }
 .origin { display:inline-flex;align-items:center;gap:5px;flex:none;color:var(--fg-2);font-size:12px;padding:3px 8px;border-radius:6px;background:var(--bg-soft); }
 .origin:hover { color:var(--fg); }
 .archive-restore { color:var(--fg-2);font-size:12px;padding:3px 7px;border-radius:6px;background:var(--bg-soft); }
@@ -1087,13 +1144,14 @@ function onClick(e) {
   overflow-y: auto;
 }
 .thread {
-  max-width: 800px;
+  max-width: 768px;
   margin: 0 auto;
-  padding: 18px 24px 28px;
+  padding: 14px 24px 28px;
 }
 /* With the conversation rail, keep at least 44px left of the text so the rail never
    covers it; wide windows stay centred as before. */
-.scroll.with-nav .thread { margin-left: max(44px, calc((100% - 800px) / 2)); margin-right: auto; }
+.scroll.with-nav .thread { margin-left: max(44px, calc((100% - 768px) / 2)); margin-right: auto; }
+.thread > :first-child :deep(> .user:first-child), .thread > :deep(.user:first-child) { margin-top: 0; }
 :root[data-text-size="small"] .thread { font-size: 13px; }
 :root[data-text-size="large"] .thread { font-size: 17px; }
 .hello {
@@ -1104,11 +1162,11 @@ function onClick(e) {
 .no-project { text-align:center;color:var(--fg-2); } .no-project button { margin:3px; }
 .foot {
   position: relative;
-  padding: 0 0 8px;
+  padding: 0 0 2px;
 }
-.composer-width { inline-size:100%; max-inline-size:800px; margin-inline:auto; padding-inline:24px; }
+.composer-width { inline-size:100%; max-inline-size:768px; margin-inline:auto; padding-inline:12px; }
 /* The composer keeps the same edges as the thread above it. */
-.foot.with-nav .composer-width { inline-size:auto; margin-inline:max(44px, calc((100% - 800px) / 2)) auto; }
+.foot.with-nav .composer-width { inline-size:auto; margin-inline:max(44px, calc((100% - 768px) / 2)) auto; }
 /* Fade the thread into the page just above the composer, so scrolled content is not cut
    in a hard line behind its rounded top corners. Stops short of the scrollbar. */
 .foot::before {
@@ -1145,10 +1203,10 @@ function onClick(e) {
  /* On the centred start page the activity hangs below the status line, outside the centring,
    so the composer sits at the same height in chat and code modes. */
 .main.centered .start-activity { position: absolute; top: 100%; left: 50%; translate: -50% 0; }
-.greet { margin: 0 0 22px; text-align: center; font-size: 24px; font-weight: 500; color: var(--fg); letter-spacing: -.01em; }
+.greet { margin: 0 0 22px; text-align: center; font-size: 24px; font-weight: 600; color: var(--fg); letter-spacing: -.01em; }
 .status {
   position: relative;
-  padding: 7px max(30px, 50% - 370px) 0;
+  padding: 2px max(26px, 50% - 358px) 0;
   display: flex;
   align-items: center;
   gap: 3px 10px;
@@ -1156,11 +1214,12 @@ function onClick(e) {
   font-size: 11.5px;
   color: var(--fg-3);
   white-space: nowrap;
-  min-height: 26px;
+  min-height: 18px;
 }
 .context-anchor { display: inline-flex; }
-/* Anchor the popover to the full conversation width, even when the composer is capped. */
-.context-pop { position: absolute; z-index: 20; right: var(--panel-inset); bottom: calc(100% + 1px); }
+/* Level with the edge of what it opens from: the composer's box, or the status line. */
+.context-pop { position: absolute; z-index: 20; right: 0; bottom: calc(100% + 8px); }
+.status .context-pop { right: var(--panel-inset); bottom: calc(100% + 1px); }
 .status .grow {
   flex: 1;
 }
@@ -1173,7 +1232,7 @@ function onClick(e) {
   text-overflow: ellipsis;
 }
 .link {
-  color: var(--accent);
+  color: var(--link);
   font-size: 11.5px;
 }
 .fatal {
@@ -1209,7 +1268,7 @@ function onClick(e) {
 @keyframes fade { from { opacity:0; } }
 .toasts {
   position: absolute;
-  top: 42px; /* below the 34px title bar */
+  top: calc(var(--bar-height) + 8px);
   right: 16px;
   display: flex;
   flex-direction: column;
@@ -1218,7 +1277,7 @@ function onClick(e) {
   z-index: 60;
   max-width: min(380px, calc(100% - 32px));
 }
-.main:has(> .find) .toasts { top: 86px; } /* below the find bar, which can reach the right edge in a narrow window */
+.main:has(> .find) .toasts { top: calc(var(--bar-height) + 52px); } /* below the find bar, which can reach the right edge in a narrow window */
 .toast {
   padding: 9px 13px;
   border-radius: 10px;

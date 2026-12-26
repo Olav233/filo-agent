@@ -4,6 +4,7 @@ import { tr } from "../lib/i18n.js";
 // choices with a one-line hint each in a menu that opens upward.
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import Icon from "./Icon.vue";
+import RoundMark from "./RoundMark.vue";
 
 const props = defineProps({
   label: String, // what the modes are, e.g. 批准模式
@@ -37,14 +38,14 @@ function outside(e) {
   const takesFocus = e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])");
   close(!takesFocus && !!returnTo);
 }
-async function toggle() {
+async function toggle(event) {
   if (open.value) return close(true);
   const active = document.activeElement;
   returnTo = active && active !== document.body && !root.value?.contains(active) ? active : null;
   open.value = true;
   document.addEventListener("pointerdown", outside);
   await nextTick();
-  (root.value?.querySelector('.mode[aria-checked="true"]:not(:disabled)') || root.value?.querySelector('.mode:not(:disabled)'))?.focus();
+  (root.value?.querySelector('.mode[aria-checked="true"]:not(:disabled)') || root.value?.querySelector('.mode:not(:disabled)'))?.focus({ focusVisible: event?.detail === 0 });
 }
 function close(restore = false) {
   open.value = false;
@@ -75,7 +76,7 @@ onBeforeUnmount(() => close());
     <div v-if="open" class="menu" role="menu" :aria-label="label">
       <button v-for="m in modes" :key="m.id" class="mode" type="button" role="menuitemradio" :aria-checked="m.id === current.id" :disabled="m.disabled" @click="pick(m.id)">
         <b>{{ m.name }}</b>
-        <Icon v-if="m.id === current.id" class="check" name="check" :size="14" aria-hidden="true"/>
+        <RoundMark v-if="m.id === current.id" class="check" state="done"/>
         <small>{{ m.hint }}</small>
       </button>
     </div>
@@ -83,20 +84,20 @@ onBeforeUnmount(() => close());
 </template>
 
 <style scoped>
-.mode-picker { position:relative;flex:none; }
-.trigger { display:flex;align-items:center;gap:5px;height:28px;padding:0 7px;border-radius:7px;font-size:12.5px;font-weight:550;white-space:nowrap;color:var(--fg-2); }
+/* The menu opens above the whole composer, whose box it is placed against. */
+.mode-picker { flex:none; }
+.trigger { display:flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:13px;white-space:nowrap;color:var(--fg-2); }
 .trigger:hover,.trigger[aria-expanded=true] { background:var(--bg-hover);color:var(--fg); }
 .caret { flex:none;color:var(--fg-3);transform:rotate(90deg); }
 .trigger[aria-expanded=true] .caret { transform:rotate(-90deg); }
 .sync { width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 1s infinite; }
 @keyframes pulse { 50% { opacity:.3; } }
-.menu { position:absolute;left:0;bottom:calc(100% + 8px);z-index:12;display:grid;gap:2px;width:260px;max-height:56vh;overflow-y:auto;padding:5px;border:1px solid var(--line-strong);border-radius:12px;background:var(--bg-elev);box-shadow:var(--shadow); }
-.mode { display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:center;gap:2px 8px;padding:7px 10px;border-radius:7px;text-align:left; }
-.mode[aria-checked=true] { background:var(--bg-soft); }
+.menu { position:absolute;left:0;bottom:calc(100% + 8px);z-index:12;display:grid;gap:2px;width:280px;max-height:56vh;overflow-y:auto;padding:6px;border:1px solid var(--line-strong);border-radius:16px;background:var(--bg-elev);box-shadow:var(--shadow-lift); }
+.mode { display:grid;grid-template-columns:minmax(0,1fr) 17px;align-items:center;column-gap:10px;padding:7px 10px;border-radius:10px;text-align:left; }
 .mode:hover:not(:disabled) { background:var(--bg-hover); }
 .mode:disabled { opacity:.45; }
 .mode-picker button:focus-visible { outline:2px solid var(--focus-ring);outline-offset:-2px; }
-.mode b { font-size:13px;font-weight:600;line-height:1.4; }
-.mode small { grid-column:1/-1;font-size:11.5px;line-height:1.45;color:var(--fg-2); }
-.check { justify-self:end;color:var(--fg); }
+.mode b { font-size:13.5px;font-weight:600;line-height:1.45; }
+.mode small { grid-column:1;font-size:12.5px;line-height:1.45;color:var(--fg-2); }
+.check { grid-area:1/2/span 2; }
 </style>

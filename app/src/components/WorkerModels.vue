@@ -6,6 +6,7 @@ import { tr } from "../lib/i18n.js";
 // fit equally well. Any other model with neither tags nor a note is used only when the user names it.
 import { computed, nextTick, ref, watch } from "vue";
 import Icon from "./Icon.vue";
+import { cliMark } from "../lib/cliView.js";
 import UiSelect from "./UiSelect.vue";
 import AgentModelSettings from "./AgentModelSettings.vue";
 import WorkerModelPicker from "./WorkerModelPicker.vue";
@@ -120,7 +121,7 @@ async function remove() {
         </form>
         <div v-else class="model" :data-model="entry.key">
           <div class="about">
-            <strong>{{ nameOf(entry.model) }}</strong>
+            <strong><i v-if="coreExternalAgent(entry.model)" :style="{ '--mark': cliMark(coreExternalAgent(entry.model))?.color }" aria-hidden="true" />{{ nameOf(entry.model) }}</strong>
             <div v-if="!index || fits(entry)" class="fit"><span v-for="tag in tagNames(entry)" :key="tag.id" class="tag" :title="tag.hint">{{ tag.label }}</span><span v-if="!index" class="tag" :title="tr('不符合任何标签的工作也由它来做')">{{ restName }}</span><span v-if="entry.note" class="note">{{ entry.note }}</span></div>
             <div v-else class="fit none">{{ tr('你点名时才用') }}</div>
           </div>
@@ -148,6 +149,7 @@ async function remove() {
 .model small { flex:none;color:var(--fg-2);font-size:12px; }
 .about { flex:1;display:grid;gap:4px;min-width:0; }
 .about strong { min-width:0;font-size:13px;font-weight:600;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.about i { display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:2px;background:var(--mark, var(--fg-3)); }
 .fit { display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;font-size:12px;line-height:1.4; }
 .fit.none { color:var(--fg-3); }
 .tag { padding:0 6px;border-radius:5px;background:var(--bg-soft);color:var(--fg-2);font-size:11.5px;line-height:18px; }

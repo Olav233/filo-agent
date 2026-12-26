@@ -1,6 +1,6 @@
 <script setup>
 import { beginAttachmentRead, drafts, loadingAttachments, mergeSelections } from "../lib/drafts.js";
-import { shortcut } from "../lib/platform.js";
+import { shortcut, windows } from "../lib/platform.js";
 import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -14,17 +14,19 @@ import ApprovalMode from "./ApprovalMode.vue";
 import DispatchMode from "./DispatchMode.vue";
 import { fileKind, formatSize, joinAttachments, joinInlineFiles, relativePath } from "../lib/attachments.js";
 import { emptyPins, joinPins, splitPins } from "../lib/pins.js";
-import { catalogs, coreCommands, hubCapabilities, loadCapabilities } from "../lib/coreCapabilities.js";
+import { catalogs, commandsFor, hubCapabilities, loadCapabilities } from "../lib/coreCapabilities.js";
 import { queueItems, restoreQueue } from "../lib/turnQueue.js";
 import {
-  core, coreCanCompose, coreActiveProject, coreActiveRole, coreActiveShell, coreActiveThread, coreReady, coreRunning,
-  coreConfigurationMessage, coreProjectArchived, coreSend, coreShellBusy, coreStop, coreStopRequirement,
-  coreLeadRequirement, coreLeadLive, coreProjectSession, coreThreadProjectId, coreRunShell, coreAbortShell, coreToast,
-  hasCoreBridge,
+  core, coreConversation, coreProjectArchived, coreSend, coreShellBusy, coreStop, coreStopRequirement,
+  coreProjectSession, coreThreadProjectId, coreRunShell, coreAbortShell, coreToast, hasCoreBridge,
 } from "../lib/coreDesktop.js";
 
-const props = defineProps({ pendingInputs: { type: Number, default: 0 } });
-const emit = defineEmits(["review-approval", "settings", "drag"]);
+// threadId: the lead beside the conversation (ThreadPane.vue). Without it this is the page's composer,
+// which writes to whatever is selected.
+const props = defineProps({ threadId: String, pendingInputs: { type: Number, default: 0 } });
+const emit = defineEmits(["review-approval", "settings", "drag", "sent"]);
+const id = computed(() => props.threadId || core.selectedId);
+const here = coreConversation(() => id.value);
 const imageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const maxImageSize = 20 * 1024 * 1024;
 const text = ref("");
@@ -38,15 +40,15 @@ function unpin(item) {
   list.splice(list.indexOf(item.name), 1);
 }
 // The project report (MessageView.vue) or running round (RoundProgress.vue) the next hub message goes to. Kept until it is sent or removed.
-const quote = computed(() => coreActiveRole.value === "hub" ? core.quotes.get(core.selectedId) : null);
+const quote = computed(() => here.role === "hub" ? core.quotes.get(id.value) : null);
 function removeQuote() {
-  core.quotes.delete(core.selectedId);
+  core.quotes.delete(id.value);
   ta.value?.focus();
 }
 const ta = ref(null);
 const sel = ref(0);
 // Draft text and attachments, kept per conversation in lib/drafts.js as they change.
-const draftKey = computed(() => JSON.stringify(["core", core.selectedId || "new"]));
+const draftKey = computed(() => JSON.stringify(["core", id.value || "new"]));
 const mcpCommand = ref(null);
 watch(draftKey, () => { mcpCommand.value = null; });
 function closeMcpCommand() {
@@ -56,33 +58,42 @@ function closeMcpCommand() {
 const filled = d => !!(d.text || d.images.length || d.files.length || d.pins.skills.length || d.pins.mcp.length);
 function saveDraft(key) {
   const d = { text: text.value, images: images.value, files: files.value, pins: pins.value };
-  if (filled(d)) drafts.set(key, d); else drafts.delete(key);
+  if (filled(d)) drafts.set(key, kept = d); else drafts.delete(key);
 }
-watch(draftKey, (key, old) => {
-  // The new conversation just got its first message: it is the same conversation, so the box keeps
-  // whatever was typed meanwhile.
-  if (JSON.parse(old)[1] === "new") { drafts.delete(old); saveDraft(key); return; }
-  saveDraft(old);
+function loadDraft(key) {
   const draft = drafts.get(key);
   text.value = draft?.text || "";
   images.value = draft?.images || [];
   files.value = draft?.files || [];
   pins.value = draft?.pins || emptyPins();
+}
+let kept, gone = false;
+// Whether the box still shows this draft. What comes in later belongs with the draft, not in a box that has moved on or is gone.
+const showing = key => !gone && key === draftKey.value;
+watch(draftKey, (key, old) => {
+  // The new conversation just got its first message: it is the same conversation, so the box keeps
+  // whatever was typed meanwhile.
+  if (JSON.parse(old)[1] === "new") { drafts.delete(old); saveDraft(key); return; }
+  saveDraft(old);
+  loadDraft(key);
 });
+if (props.threadId) loadDraft(draftKey.value);
+// A lead's own page and its card share one draft, so what one leaves behind the other picks up.
+watch(() => drafts.get(draftKey.value), draft => { if (draft && draft !== kept) loadDraft(draftKey.value); });
 watch([text, images, files, pins], () => saveDraft(draftKey.value), { deep: true });
 const sendShortcut = computed(() => preferences.sendKey === "command" ? shortcut("⌘ Enter") : "Enter");
 const coreSettingsSection = computed(() => core.settings.modelReady ? "workspace" : "models");
-const coreAttachments = computed(() => ["chat", "act", "lead", "hub"].includes(coreActiveRole.value));
+const coreAttachments = computed(() => ["chat", "act", "lead", "hub"].includes(here.role));
 // A requirement's lead works like the project's "+" session.
-const coreProjectRole = computed(() => ["act", "lead"].includes(coreActiveRole.value));
-const coreCwd = computed(() => coreActiveThread.value?.cwd || coreActiveProject.value?.cwd || "");
+const coreProjectRole = computed(() => ["act", "lead"].includes(here.role));
+const coreCwd = computed(() => here.thread?.cwd || here.project?.cwd || "");
 
 // Keep keyboard focus while the host accepts a send so Esc can cancel the running turn.
-const sending = computed(() => core.pendingSends.has(core.selectedId));
-const ready = computed(() => coreCanCompose.value);
+const sending = computed(() => core.pendingSends.has(id.value));
+const ready = computed(() => here.canCompose);
 // A hub conversation a handoff opened without finishing its send keeps core's own message here,
 // next to the draft it left behind, until the user sends it.
-const coreSendError = computed(() => core.handoffErrors.get(core.selectedId) || "");
+const coreSendError = computed(() => core.handoffErrors.get(id.value) || "");
 const shellCommand = computed(() => {
   // Only a standalone project session takes a manual command; a chat, the hub and any input that
   // carries attachments keep sending an ordinary message.
@@ -90,7 +101,7 @@ const shellCommand = computed(() => {
   const m = /^(!!?)\s*([\s\S]*\S)\s*$/.exec(text.value);
   return m && !images.value.length && !files.value.length ? { command: m[2], exclude: m[1] === "!!" } : null;
 });
-const canSend = computed(() => (shellCommand.value ? coreReady.value : coreCanCompose.value) && !loadingAttachments(draftKey.value) && !coreShellBusy(core.selectedId) && (!!text.value.trim() || (coreAttachments.value && !!(images.value.length || files.value.length))));
+const canSend = computed(() => (shellCommand.value ? here.ready : here.canCompose) && !loadingAttachments(draftKey.value) && !coreShellBusy(id.value) && (!!text.value.trim() || (coreAttachments.value && !!(images.value.length || files.value.length))));
 
 // "/name" at the start of an otherwise single-word input opens the command menu.
 const slashQuery = computed(() => {
@@ -105,7 +116,7 @@ watch(text, () => { menuDismissed.value = false; });
 // lead or worker window, an archived session and a project that is archived or no longer
 // registered get no menu and no query at all.
 const coreFileScope = computed(() => {
-  const thread = coreActiveThread.value;
+  const thread = here.thread;
   if (!coreProjectSession(thread) || thread.archived || coreProjectArchived(thread)) return null;
   const project = core.settings.projects.find(entry => String(entry.id) === String(coreThreadProjectId(thread)));
   if (!project || project.missing || project.enabled === false) return null;
@@ -187,7 +198,7 @@ const matches = computed(() => {
   }
   if (slashQuery.value == null || menuDismissed.value) return [];
   const q = slashQuery.value;
-  if (coreActiveRole.value === "hub") {
+  if (here.role === "hub") {
     // The hub has no skills of its own: offer what the project leads can load.
     // Every match, in a scrolling list: there can be a few hundred skills.
     const kindLabel = { skill: tr('技能'), mcp: "MCP" };
@@ -197,7 +208,7 @@ const matches = computed(() => {
         description: [kindLabel[c.kind], originLabel[c.origin], c.projects.length ? tr('仅 {0}', c.projects.join("、")) : "", c.enabled ? "" : tr('已关闭'), c.description].filter(Boolean).join(" · ") }));
   }
   if (!coreProjectRole.value) return [];
-  const commands = coreCommands.value;
+  const commands = commandsFor(here.role, here.project?.id);
   // A similarly named skill must not capture the management command in an empty project.
   if (q === "mcp" && !commands.some(c => c.name === "mcp")) {
     return [{ name: "mcp", source: "extension", description: tr('管理 MCP 服务器') }];
@@ -214,7 +225,7 @@ watch([slashQuery, () => mention.value?.query, matches], ([slash, file, rows], [
   sel.value = selected ? Math.max(0, rows.findIndex(row => row.name === selected.name && row.kind === selected.kind)) : 0;
 });
 const awaitingCommands = computed(() => !menuDismissed.value && slashQuery.value != null &&
-  ["hub", "act", "lead"].includes(coreActiveRole.value) && catalogs.loading);
+  ["hub", "act", "lead"].includes(here.role) && catalogs.loading);
 // Keep the highlighted row visible while arrowing through a long list.
 const menu = ref(null);
 watch(sel, i => nextTick(() => menu.value?.children[i]?.scrollIntoView({ block: "nearest" })));
@@ -260,11 +271,11 @@ async function submit(mode = "prompt") {
       coreToast(tr('用法：/mcp 或 /mcp login|logout|reconnect [服务器名]'), "error");
       return;
     }
-    if (management.action === "reconnect" && !coreReady.value) {
+    if (management.action === "reconnect" && !here.ready) {
       coreToast(tr('请在项目会话空闲时重连。'), "error");
       return;
     }
-    mcpCommand.value = { ...management, threadId: core.selectedId, projectId: coreActiveThread.value.projectId };
+    mcpCommand.value = { ...management, threadId: id.value, projectId: here.thread.projectId };
     text.value = "";
     return;
   }
@@ -275,9 +286,9 @@ async function submit(mode = "prompt") {
     const { command, exclude } = shellCommand.value;
     const draftBody = text.value;
     text.value = "";
-    try { if (!await coreRunShell(command, exclude)) throw new Error(); }
+    try { if (!await coreRunShell(command, exclude, id.value)) throw new Error(); }
     catch {
-      const active = key === draftKey.value;
+      const active = showing(key);
       const draft = active ? { text: text.value, images: images.value, files: files.value, pins: pins.value } : drafts.get(key);
       const restored = {
         text: [draftBody, draft?.text].filter(Boolean).join("\n\n"),
@@ -294,7 +305,7 @@ async function submit(mode = "prompt") {
     }
     return;
   }
-  const role = coreActiveRole.value;
+  const role = here.role;
   const cwd = coreCwd.value;
   const draftBody = text.value;
   const named = pins.value;
@@ -308,14 +319,16 @@ async function submit(mode = "prompt") {
     : role === "act" || role === "lead" || role === "hub"
       ? joinAttachments(body, withAttachments ? attached.map(f => (role === "hub" ? f.path : relativePath(f.path, cwd)).replace(/\/?$/, f.dir ? "/" : "")) : [])
       : body;
+  const to = id.value;
+  emit("sent");
   const title = body ? "" : attached.length ? fileKind(attached[0].path, attached[0].dir).name : tr('图片');
   text.value = "";
   images.value = [];
   files.value = [];
   pins.value = emptyPins();
-  try { if (!await coreSend(msg, withAttachments ? imgs : [], title, mode)) throw new Error(); }
+  try { if (!await coreSend(msg, withAttachments ? imgs : [], title, mode, to)) throw new Error(); }
   catch {
-    const active = key === draftKey.value;
+    const active = showing(key);
     const draft = active ? { text: text.value, images: images.value, files: files.value, pins: pins.value } : drafts.get(key);
     const restored = {
       text: [draftBody, draft?.text].filter(Boolean).join("\n\n"),
@@ -361,10 +374,10 @@ function onKey(e) {
     // A menu that is still reading its candidates closes just as a full one does.
     e.preventDefault();
     menuDismissed.value = true;
-  } else if (e.key === "Escape" && coreActiveShell.value) {
+  } else if (e.key === "Escape" && here.shell) {
     e.preventDefault();
-    coreAbortShell().catch(() => {});
-  } else if (e.key === "Escape" && coreRunning.value) {
+    coreAbortShell(id.value).catch(() => {});
+  } else if (e.key === "Escape" && here.running) {
     e.preventDefault();
     stopTurn();
   } else if (e.key === "Escape" && matches.value.length) {
@@ -389,17 +402,17 @@ async function attach(files) {
       reader.onerror = () => reject(new Error(tr('无法读取图片：{0}', file.name)));
       reader.readAsDataURL(file);
     })));
-    if (key === draftKey.value) images.value.push(...loaded);
+    if (showing(key)) images.value.push(...loaded);
     else {
       const draft = drafts.get(key) || { text: "", images: [] };
       drafts.set(key, { ...draft, images: [...draft.images, ...loaded] });
     }
   } catch (e) { coreToast(e.message, "error"); }
   finally { finishRead(); }
-  if (key === draftKey.value) nextTick(() => ta.value?.focus());
+  if (showing(key)) nextTick(() => ta.value?.focus());
 }
 
-async function addCoreAttachments(makeRequest, key = draftKey.value, role = coreActiveRole.value) {
+async function addCoreAttachments(makeRequest, key = draftKey.value, role = here.role) {
   if (!coreAttachments.value || !ready.value) return;
   const finishRead = beginAttachmentRead(key);
   try {
@@ -420,7 +433,7 @@ async function addCoreAttachments(makeRequest, key = draftKey.value, role = core
     if (rejected.length) coreToast(tr('无法读取附件：{0}', rejected.join("；")), "warning");
     if (!loadedImages.length && !loadedFiles.length) return;
     const add = (list, items) => [...list, ...items.filter(f => !list.some(x => x.path === f.path))];
-    if (key === draftKey.value) {
+    if (showing(key)) {
       images.value.push(...loadedImages);
       files.value = add(files.value, loadedFiles);
     } else {
@@ -432,24 +445,31 @@ async function addCoreAttachments(makeRequest, key = draftKey.value, role = core
   } finally {
     finishRead();
   }
-  if (key === draftKey.value) nextTick(() => ta.value?.focus());
+  if (showing(key)) nextTick(() => ta.value?.focus());
 }
 async function chooseFiles() {
-  const key = draftKey.value, role = coreActiveRole.value, cwd = coreCwd.value || undefined;
+  const key = draftKey.value, role = here.role, cwd = coreCwd.value || undefined;
   return addCoreAttachments(mode => invoke("preview_pick_attachments", { mode, cwd }), key, role);
+}
+// The window reports a drop to every composer: it is for the one on the side it lands. macOS gives
+// the place in points already.
+function dropsHere(position) {
+  const scale = windows ? devicePixelRatio : 1;
+  const beside = document.elementFromPoint(position.x / scale, position.y / scale)?.closest(".writes");
+  return props.threadId ? !!beside : !beside;
 }
 let unlistenDrop;
 let dropListenerDisposed = false;
 onMounted(async () => {
   try {
     const unlisten = await getCurrentWebview().onDragDropEvent(({ payload }) => {
-      const canDrop = ready.value && coreAttachments.value;
+      const canDrop = ready.value && coreAttachments.value && payload.type !== "leave" && dropsHere(payload.position);
       if (payload.type === "enter" || payload.type === "over") emit("drag", canDrop);
       else if (payload.type === "leave") emit("drag", false);
       else if (payload.type === "drop") {
         emit("drag", false);
         if (!canDrop) return;
-        const key = draftKey.value, role = coreActiveRole.value;
+        const key = draftKey.value, role = here.role;
         addCoreAttachments(mode => invoke("preview_read_dropped_attachments", { mode, paths: payload.paths || [] }), key, role);
       }
     });
@@ -458,12 +478,13 @@ onMounted(async () => {
   } catch {}
 });
 onBeforeUnmount(() => {
+  gone = true;
   dropListenerDisposed = true; unlistenDrop?.(); emit("drag", false);
   // A receipt still on its way belongs to a menu that is no longer on screen.
   coreFileToken++;
 });
 const tiles = computed(() => files.value.map(f => ({ ...f, ...fileKind(f.path, f.dir),
-  shown: (coreActiveRole.value === "chat") ? f.path : relativePath(f.path, coreCwd.value) })));
+  shown: (here.role === "chat") ? f.path : relativePath(f.path, coreCwd.value) })));
 
 function onPaste(e) {
   if (!coreAttachments.value) return;
@@ -474,7 +495,7 @@ function onPaste(e) {
 }
 
 function mergeIntoDraft(key, queue, role, cwd) {
-  const active = key === draftKey.value;
+  const active = showing(key);
   const draft = active
     ? { text: text.value, images: images.value, files: files.value, pins: pins.value }
     : drafts.get(key);
@@ -490,47 +511,54 @@ function mergeIntoDraft(key, queue, role, cwd) {
 }
 async function stopTurn() {
   // While its requirement runs, a lead stops with it, as the stop on the requirement's card does.
-  if (coreActiveRole.value === "lead" && coreLeadLive.value) {
-    await coreStopRequirement(coreLeadRequirement.value.id).catch(() => {});
+  if (here.role === "lead" && here.live) {
+    await coreStopRequirement(here.requirement.id).catch(() => {});
     return;
   }
-  const key = draftKey.value, role = coreActiveRole.value, cwd = coreCwd.value;
+  const key = draftKey.value, role = here.role, cwd = coreCwd.value;
   let restored = false;
-  await coreStop(queue => { restored = mergeIntoDraft(key, queue, role, cwd); }).catch(() => {});
+  await coreStop(queue => { restored = mergeIntoDraft(key, queue, role, cwd); }, id.value).catch(() => {});
   if (!restored) return;
   // Stopping temporarily disables the input. Do not steal focus from another
   // composer, a menu, or a dialog opened while the stop was in flight.
   await nextTick();
-  if (key === draftKey.value && document.activeElement === document.body) ta.value?.focus();
+  if (showing(key) && document.activeElement === document.body) ta.value?.focus();
 }
-const interruptedQueue = computed(() => core.interruptedQueues.get(core.selectedId));
+const interruptedQueue = computed(() => core.interruptedQueues.get(id.value));
 function recoverInterruptedQueue() {
   if (!interruptedQueue.value) return;
-  mergeIntoDraft(draftKey.value, interruptedQueue.value, coreActiveRole.value, coreCwd.value);
-  core.interruptedQueues.delete(core.selectedId);
+  mergeIntoDraft(draftKey.value, interruptedQueue.value, here.role, coreCwd.value);
+  core.interruptedQueues.delete(id.value);
   nextTick(() => ta.value?.focus());
 }
-const queued = computed(() => queueItems(core.queues.get(core.selectedId)).map(row => ({
+const queued = computed(() => queueItems(core.queues.get(id.value)).map(row => ({
   t: row.text || row.images.map(image => image.name || tr('图片')).join("、"),
   k: row.kind === "steering" ? tr('插话') : tr('稍后'),
 })));
 
+// Errors of the page's conversation are the page's; one beside it has its own.
+const errorText = computed(() => props.threadId ? core.threadErrors.get(id.value) : core.errorText);
+const placeholder = computed(() => quote.value ? (quote.value.requirementId ? tr('补充指示') : tr('回复这条回报'))
+  : here.live || here.running ? tr('补充指示')
+  : here.role === "hub" ? tr('说需求，或者直接问')
+  : props.threadId ? tr('给项目主控发消息')
+  : coreProjectRole.value ? tr('和 Filo Agent 一起工作，@ 引用文件，! 执行命令') : tr('给 Filo Agent 发消息'));
 defineExpose({ focus: () => ta.value?.focus() });
 </script>
 
 <template>
   <div class="composer">
     <McpCommand v-if="mcpCommand" :command="mcpCommand" @close="closeMcpCommand" />
-    <div v-if="coreConfigurationMessage" class="core-notice" role="status">
-      <span>{{ coreConfigurationMessage }}</span><button type="button" @click="$emit('settings', coreSettingsSection)">{{ tr('设置') }}</button>
+    <div v-if="here.configurationMessage" class="core-notice" role="status">
+      <span>{{ here.configurationMessage }}</span><button type="button" @click="$emit('settings', coreSettingsSection)">{{ tr('设置') }}</button>
     </div>
-    <p v-if="core.errorText" class="core-error" role="alert">{{ core.errorText }}</p>
+    <p v-if="errorText" class="core-error" role="alert">{{ errorText }}</p>
     <p v-if="coreSendError" class="core-error" role="alert">{{ coreSendError }}</p>
-    <div v-if="interruptedQueue || coreActiveThread?.status === 'interrupted'" class="core-notice interrupted" role="status">
+    <div v-if="interruptedQueue || here.thread?.status === 'interrupted'" class="core-notice interrupted" role="status">
       <template v-if="interruptedQueue">
         <span>{{ tr('连接已中断，请核对排队消息是否已处理。') }}</span>
         <button type="button" @click="recoverInterruptedQueue">{{ tr('取回到草稿') }}</button>
-        <button type="button" @click="core.interruptedQueues.delete(core.selectedId)">{{ tr('忽略') }}</button>
+        <button type="button" @click="core.interruptedQueues.delete(id)">{{ tr('忽略') }}</button>
       </template>
       <span v-else>{{ tr('上轮已中断，可在此继续。') }}</span>
     </div>
@@ -556,7 +584,7 @@ defineExpose({ focus: () => ta.value?.focus() });
         <button type="button" :aria-label="quote.requirementId ? tr('取消') : tr('取消引用')" :title="quote.requirementId ? tr('取消') : tr('取消引用')" @click="removeQuote"><Icon name="x" :size="11" /></button>
       </div>
 
-      <div v-if="coreActiveRole === 'hub' && pinItems.length" class="pins" :aria-label="tr('指定给项目主控')">
+      <div v-if="here.role === 'hub' && pinItems.length" class="pins" :aria-label="tr('指定给项目主控')">
         <span v-for="p in pinItems" :key="p.kind + p.name" class="pin" :class="p.kind" :title="p.kind === 'skill' ? tr('项目主控会加载这个技能') : tr('项目主控会使用这个 MCP 服务器')">
           <Icon :name="p.kind === 'skill' ? 'tool' : 'hub'" :size="12"/>{{ p.kind === 'skill' ? tr('技能') : 'MCP' }} · {{ p.name }}
           <button type="button" :aria-label="tr('移除 ') + p.name" :title="tr('移除')" @click="unpin(p)"><Icon name="x" :size="10" /></button>
@@ -579,7 +607,7 @@ defineExpose({ focus: () => ta.value?.focus() });
         ref="ta"
         v-model="text"
         rows="1"
-        :placeholder="quote ? (quote.requirementId ? tr('补充指示') : tr('回复这条回报')) : ((coreLeadLive || coreRunning) ? tr('补充指示') : coreActiveRole === 'hub' ? tr('说需求，或者直接问') : coreProjectRole ? tr('和 Filo Agent 一起工作，@ 引用文件，! 执行命令') : tr('给 Filo Agent 发消息'))"
+        :placeholder="placeholder"
         :aria-label="tr('消息')"
         :readonly="sending"
         :disabled="!ready && !sending"
@@ -594,16 +622,19 @@ defineExpose({ focus: () => ta.value?.focus() });
       <div class="actions" role="group" :aria-label="tr('输入设置')">
         <!-- Input added from a requirement's lead is text only. -->
         <button class="tool-btn add" type="button" :disabled="!coreAttachments || !ready" :title="!coreAttachments ? tr('当前核心尚未提供附件接口。') : tr('添加图片或文件')" :aria-label="tr('添加图片或文件')" @click="chooseFiles"><Icon name="plus" :size="18" /></button>
-        <DispatchMode v-if="coreActiveRole === 'hub'" />
+        <DispatchMode v-if="here.role === 'hub'" />
         <!-- The hub's dispatch policy is fixed by core; only a direct Act session edits this default. -->
-        <ApprovalMode v-if="['act', 'lead', 'hub'].includes(coreActiveRole)" />
+        <ApprovalMode v-if="['act', 'lead', 'hub'].includes(here.role)" />
         <button v-if="pendingInputs" class="approval pending" type="button" :title="tr('查看待确认请求')" @click="$emit('review-approval')">{{ tr('待确认 ·') }} {{ pendingInputs }}</button>
-        <span class="space"></span>
-        <ModelControls @settings="$emit('settings', $event)" />
-        <span v-if="shellCommand" class="shell-hint">{{ shellCommand.exclude ? tr('执行命令 · 不加入上下文') : tr('执行命令') }}</span>
-        <button v-if="coreActiveShell" class="round stop" type="button" :title="tr('中止命令 (Esc)')" :aria-label="tr('中止命令')" @click="coreAbortShell().catch(() => {})"><Icon name="stop" :size="14" /></button>
-        <button v-else-if="coreRunning" class="round stop" type="button" :title="tr('停止 (Esc)')" :aria-label="tr('停止')" @click="stopTurn"><Icon name="stop" :size="14" /></button>
-        <button :disabled="!canSend" class="round send" type="button" :title="shellCommand ? tr('执行 ({0})', sendShortcut) : tr('发送 ({0})', sendShortcut)" :aria-label="shellCommand ? tr('执行命令') : tr('发送')" @click="submit()"><Icon :name="shellCommand ? 'terminal' : 'send'" :size="17" /></button>
+        <!-- One line to the end: short of room, the model name gives way. -->
+        <div class="end">
+          <ModelControls :thread-id="id" @settings="$emit('settings', $event)" />
+          <slot name="meter" />
+          <span v-if="shellCommand" class="shell-hint">{{ shellCommand.exclude ? tr('执行命令 · 不加入上下文') : tr('执行命令') }}</span>
+          <button v-if="here.shell" class="round stop" type="button" :title="tr('中止命令 (Esc)')" :aria-label="tr('中止命令')" @click="coreAbortShell(id).catch(() => {})"><Icon name="stop" :size="14" /></button>
+          <button v-else-if="here.running" class="round stop" type="button" :title="tr('停止 (Esc)')" :aria-label="tr('停止')" @click="stopTurn"><Icon name="stop" :size="14" /></button>
+          <button :disabled="!canSend" class="round send" type="button" :title="shellCommand ? tr('执行 ({0})', sendShortcut) : tr('发送 ({0})', sendShortcut)" :aria-label="shellCommand ? tr('执行命令') : tr('发送')" @click="submit()"><Icon :name="shellCommand ? 'terminal' : 'send'" :size="17" /></button>
+        </div>
       </div>
     </div>
   </div>
@@ -644,17 +675,15 @@ defineExpose({ focus: () => ta.value?.focus() });
   position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 23px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
   background: var(--bg-elev);
-  /* Raised while you type (it takes focus when a conversation opens); it settles back
-     once focus leaves it. WebKit does not focus a clicked button, so a press inside the box
-     and any menu it has open also count: otherwise opening the model menu drops the box for a
-     frame (blurred textarea) and lifts it again (focused menu search), a visible flicker. */
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: box-shadow .18s ease;
+  box-shadow: var(--shadow);
+  transition: border-color .12s;
 }
-.box:focus-within, .box:active, .box:has([aria-expanded="true"]) { box-shadow: var(--shadow-lift); }
+/* WebKit does not focus a clicked button, so a press inside the box and any menu it has open count
+   as focus too: the edge would flicker as a menu opens. */
+.box:focus-within, .box:active, .box:has([aria-expanded="true"]) { border-color: var(--focus-line); }
 .file-tile { display: flex; align-items: center; gap: 9px; height: 56px; width: 190px; padding: 0 12px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); }
 .ficon { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 40px; border-radius: 8px; background: color-mix(in srgb, var(--c) 14%, var(--bg-elev)); color: var(--c); }
 .ficon b { position: absolute; bottom: -3px; right: -5px; padding: 0 3px; border-radius: 4px; background: var(--c); color: #fff; font: 700 8.5px/13px var(--sans); letter-spacing: .02em; max-width: 34px; overflow: hidden; }
@@ -679,41 +708,38 @@ textarea {
   border: 0;
   outline: none;
   background: transparent;
-  padding: 12px 13px 4px;
-  border-radius: 22px 22px 0 0;
-  min-height: 60px;
+  padding: 12px 14px 0;
+  border-radius: 17px 17px 0 0;
+  min-height: 34px;
   max-height: 40vh;
   line-height: 1.55;
   user-select: text;
   -webkit-user-select: text;
 }
 textarea::placeholder {
-  color: color-mix(in srgb, var(--fg-3) 60%, var(--bg-elev));
+  color: var(--fg-3);
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px 7px 10px;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 0 10px 8px 8px;
   min-width: 0;
 }
-.space { flex: 1; }
+.end { display: flex; flex: 1 1 190px; align-items: center; justify-content: flex-end; gap: inherit; min-width: 0; }
 .tool-btn, .round { display: inline-grid; place-items: center; flex: none; }
-.tool-btn { width: 26px; height: 28px; border-radius: 7px; }
+.tool-btn { width: 28px; height: 28px; border-radius: 7px; color: var(--fg-2); }
 .tool-btn:not(:disabled):hover, .approval:not(:disabled):hover { background: var(--bg-hover); }
 .tool-btn:disabled, .round:disabled { opacity: .45; }
 .approval { flex: none; border-radius: 6px; padding: 4px; font-size: 12.5px; font-weight: 550; color: var(--fg-3); }
 .approval.pending { color: var(--accent); }
-.round { height: 29px; width: 29px; border-radius: 50%; }
-.send { margin-left: 4px; color: var(--bg); background: var(--fg); }
+.round { height: 30px; width: 30px; border-radius: 50%; }
+.send { margin-left: 6px; color: var(--bg); background: var(--fg); }
 .send:not(:disabled):hover { background: var(--fg-2); }
-.send:disabled { opacity: 1; color: var(--fg-3); background: var(--bg-soft); }
+.send:disabled { opacity: 1; color: var(--fg-3); background: var(--bg-active); }
 .stop { color: var(--bg); background: var(--fg); }
-@media (max-width: 820px) {
-  .actions { gap: 2px; }
-  .tool-btn { width: 24px; }
-}
 .atts {
   display: flex;
   flex-wrap: wrap;

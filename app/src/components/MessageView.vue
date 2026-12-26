@@ -1,31 +1,35 @@
 <script setup>
 import { tr } from "../lib/i18n.js";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { preferences } from "../lib/preferences.js";
 import { keepTool } from "../lib/steps.js";
 import ThinkingBlock from "./ThinkingBlock.vue";
 import ToolCard from "./ToolCard.vue";
 import CliTool from "./CliTool.vue";
+import RoundMark from "./RoundMark.vue";
 import RoundProgress from "./RoundProgress.vue";
+import StepDots from "./StepDots.vue";
 import WorkSplit from "./WorkSplit.vue";
 import MessageActions from "./MessageActions.vue";
 import ChangeSummary from "./ChangeSummary.vue";
 import { renderMarkdown } from "../lib/markdown.js";
-import { openFile as previewFile, openImage, openOutside } from "../lib/preview.js";
+import { openFile as previewFile, openImage, openOutside, toggleThread } from "../lib/preview.js";
 import { ideaAnswer, isIdeaHandoff } from "../lib/makeReal.js";
 import Icon from "./Icon.vue";
 import { absolutePath, fileKind, splitAttachments } from "../lib/attachments.js";
 import { splitPins, splitSkillBlock } from "../lib/pins.js";
 import {
-  core, coreActiveRequirements, coreCliAgent, coreOpenRelatedThread, coreFileChanges, coreProjectReport, coreRetryRequirement,
+  core, coreActiveRequirements, coreFileChanges, coreProjectReport, coreRetryRequirement,
   coreToggleSuggestion,
 } from "../lib/coreDesktop.js";
 import { coreReportReply, reportPage, splitNextSteps } from "../lib/threadNav.js";
-import { planPosition, planStates, retryableRound } from "../lib/coreActivity.js";
+import { elapsedLabel, planPosition, planStates, retryableRound } from "../lib/coreActivity.js";
 
 // fold: "steps" hides thinking and tool calls (a finished turn's answer), "all" also hides the
 // notes between them (lib/steps.js); hub cards and errors always show.
-const props = defineProps({ msg: Object, located: Boolean, finding: Boolean, showActions: Boolean, settled: Boolean, readonly: Boolean, retryable: Boolean, locked: Boolean, actable: Boolean, fold: { type: String, default: "" }, cwd: { type: String, default: "" } });
+// cli: shown as a terminal shows it, for a worker another agent runs (lib/cliView.js).
+// board: where this card stands among the ones right around it (lib/rounds.js).
+const props = defineProps({ msg: Object, board: { type: String, default: "" }, located: Boolean, finding: Boolean, showActions: Boolean, settled: Boolean, readonly: Boolean, retryable: Boolean, locked: Boolean, actable: Boolean, cli: Boolean, fold: { type: String, default: "" }, cwd: { type: String, default: "" } });
 const emit = defineEmits(["fork", "edit", "retry", "real", "quote"]);
 
 const blocks = computed(() => typeof props.msg.content === "string" ? [{ type: "text", text: props.msg.content }] : props.msg.content || []);
@@ -97,8 +101,7 @@ const reportParts = computed(() => {
   if (!text || !coreReport.value) return { label: "", body: text };
   const [first, ...rest] = text.split(/\r?\n/);
   const body = rest.join("\n").replace(/\n*本次修改的文件（\d+ 个）：\n(?:- .*(?:\n|$))*/, "\n").trim();
-  // The question itself stands right above its answer, so only the project is named.
-  return { label: reportRound.value?.answer ? coreReport.value.requirement.project?.name || first.trim() : first.trim(), body };
+  return { label: first.trim(), body };
 });
 // The round this report answers: the requirement's first, or one of its follow-ups.
 const reportRound = computed(() => {
@@ -119,14 +122,30 @@ const roundWorkers = computed(() => {
   return (requirement.workers || []).filter(worker => worker.followUpId === followUpId);
 });
 const outcome = computed(() => ({ failed: tr('失败'), stopped: tr('已停止'), interrupted: tr('已中断') })[reportRound.value?.entry.status]);
+const mark = computed(() => ({ failed: "failed", interrupted: "failed", stopped: "stopped" })[reportRound.value?.entry.status] ?? "done");
+// The project and what was asked, apart so the project stands out.
+const reportTitle = computed(() => {
+  const { label } = reportParts.value, name = coreReport.value?.requirement.project?.name;
+  return name && label.startsWith(name + " · ") ? { name, rest: label.slice(name.length + 3) } : { name: "", rest: label };
+});
+const took = computed(() => {
+  const round = reportRound.value;
+  if (!round) return "";
+  const key = `${round.requirement.id}:${round.followUps.includes(round.entry) ? "follow:" + round.entry.id : "initial"}`;
+  const card = coreActiveRequirements.value.find(entry => entry.cardKey === key);
+  return card ? elapsedLabel(card.started, card.ended ?? NaN, 0, tr) : "";
+});
 // Where a round that did not finish got to, which helps to decide on another try.
 const stoppedAt = computed(() => {
   const round = reportRound.value;
-  if (!outcome.value) return "";
+  if (!outcome.value) return null;
   const steps = planStates({ status: round.entry.status, plan: round.followUps.includes(round.entry) ? round.entry.plan : round.requirement.plan });
   const at = planPosition(steps);
-  return at < 0 ? "" : tr('停在第 {0}/{1} 步：{2}', at + 1, steps.length, steps[at].label);
+  return at < 0 ? null : { steps, text: tr('停在：{0}', steps[at].label) };
 });
+// Its report just took the place of the running card, in front of the user.
+const landed = ref(false);
+watch(progress, (now, before) => { landed.value = !!before && !now; });
 const resultPage = computed(() => reportPage(reportRound.value?.changes));
 const retryable = computed(() => !!reportRound.value && retryableRound(reportRound.value.requirement, reportRound.value.entry));
 const fileName = path => path.split(/[/\\]/).pop();
@@ -153,51 +172,61 @@ function quoteReport() {
 // The label opens the project conversation (its lead) the report came from.
 function openReportSource() {
   const requirement = coreReport.value?.requirement;
-  if (requirement?.leadThreadId) coreOpenRelatedThread(requirement.leadThreadId, "lead", tr('主控 · {0}', requirement.title), requirement.id);
+  if (requirement) toggleThread(requirement.leadThreadId, requirement.title, requirement.id, "lead");
 }
 </script>
 
 <template>
-  <div v-if="report" class="report selectable" :class="{ located, answer: reportRound?.answer }" role="note" :aria-label="reportRound?.answer ? tr('回答') : tr('项目回报')" :data-base="reportBase">
-    <div class="report-head"><Icon name="hub" :size="13"/><span v-if="outcome || !reportRound?.answer" :class="{ bad: outcome }">{{ outcome || tr('项目回报') }}</span><template v-if="reportParts.label"><span v-if="outcome || !reportRound?.answer" aria-hidden="true">·</span><button v-if="coreReport?.requirement?.leadThreadId" class="report-source link" type="button" :title="tr('打开项目会话')" @click="openReportSource">{{ reportParts.label }}</button><span v-else class="report-source">{{ reportParts.label }}</span></template>
-      <span v-if="reportRound?.changes.length" class="report-open">
-        <button v-if="resultPage" type="button" :title="resultPage.path" @click="openOutside(resultPage.path)"><Icon name="globe" :size="13"/>{{ tr('打开 ') }}{{ fileName(resultPage.path) }}</button>
-        <button v-if="reportBase" type="button" :title="reportBase" @click="openOutside(reportBase)"><Icon name="folder" :size="13"/>{{ tr('打开文件夹') }}</button>
-      </span></div>
-    <div class="md" v-html="renderMarkdown(reportView.body)" />
-    <p v-if="stoppedAt" class="stopped-at">{{ stoppedAt }}</p>
-    <WorkSplit v-if="reportRound" class="work-split" :workers="roundWorkers" :lead-model="reportRound.leadModel" :requirement-id="reportRound.requirement.id" @lead="openReportSource" />
-    <ChangeSummary v-if="reportRound?.changes.length" collapsed :files="reportRound.changes" :cwd="reportBase" />
-    <section v-if="suggestions.length && !readonly" class="next" :aria-label="tr('下一步建议')">
-      <h4>{{ tr('下一步建议') }}</h4>
-      <ul>
-        <li v-for="step in suggestions" :key="step.index">
-          <button type="button" class="suggestion" :class="{ adopted: step.adopted, delayed: step.delayed }" :title="reportView.steps.length ? undefined : step.text"
-            :disabled="step.adopted || step.pending" @click="pickSuggestion($event, step)">
-            <Icon v-if="step.adopted" name="check" :size="12"/><span>{{ step.title }}</span><span v-if="step.adopted" class="sr">{{ tr('已采纳') }}</span>
-            <b v-if="step.delayed">{{ tr('撤销') }}</b>
-          </button>
-          <div v-if="reportView.steps[step.index]" class="reason md" v-html="renderMarkdown(reportView.steps[step.index])" />
-        </li>
-      </ul>
-    </section>
-    <div v-if="coreReport && !readonly" class="report-actions">
-      <button v-if="retryable" type="button" :disabled="core.pendingRequirementRetries.has(String(coreReport.requirement.id))" @click="coreRetryRequirement(coreReport.requirement.id)"><Icon name="refresh" :size="13"/>{{ tr('重试') }}</button>
-      <button v-if="msg.itemId" type="button" class="quote" @click="quoteReport"><Icon name="reply" :size="13"/>{{ tr('引用') }}</button>
+  <div v-if="report" class="report selectable" :class="[board, { located, bad: mark === 'failed' }]" role="note" :aria-label="reportRound?.answer ? tr('回答') : tr('项目回报')" :data-base="reportBase">
+    <div class="report-head">
+      <RoundMark :state="mark" :landed="landed" />
+      <button v-if="coreReport?.requirement?.leadThreadId" class="round-title" type="button" :title="`${reportParts.label}\n${tr('打开项目会话')}`" @click="openReportSource"><b v-if="reportTitle.name">{{ reportTitle.name }}</b>{{ reportTitle.rest }}</button>
+      <span v-else class="round-title">{{ reportParts.label || tr('项目回报') }}</span>
+      <!-- The mark already says that it failed. -->
+      <span v-if="outcome && mark !== 'failed'" class="outcome">{{ outcome }}</span>
+      <span v-if="took" class="took">{{ took }}</span>
+      <span v-if="coreReport" class="acts">
+        <button v-if="retryable && !readonly" class="round-btn strong" type="button" :disabled="core.pendingRequirementRetries.has(String(coreReport.requirement.id))" @click="coreRetryRequirement(coreReport.requirement.id)">{{ tr('重试') }}</button>
+        <button v-if="msg.itemId && !readonly" class="icon-btn quote" type="button" :title="tr('引用')" :aria-label="tr('引用')" @click="quoteReport"><Icon name="reply" :size="15"/></button>
+      </span>
+    </div>
+    <div class="report-body">
+      <div class="md" v-html="renderMarkdown(reportView.body)" />
+      <p v-if="stoppedAt" class="stopped-at"><StepDots :steps="stoppedAt.steps" />{{ stoppedAt.text }}</p>
+      <div v-if="reportRound" class="facts">
+        <WorkSplit :workers="roundWorkers" :lead-model="reportRound.leadModel" :requirement-id="reportRound.requirement.id" :lead-thread-id="reportRound.requirement.leadThreadId" @lead="openReportSource" />
+        <ChangeSummary v-if="reportRound.changes.length" inline collapsed :files="reportRound.changes" :cwd="reportBase" />
+        <!-- Next to the files it is one of, so the title keeps its line. -->
+        <button v-if="resultPage" class="round-btn" type="button" :title="resultPage.path" @click="openOutside(resultPage.path)"><Icon name="globe" :size="13"/><span>{{ tr('打开 ') }}{{ fileName(resultPage.path) }}</span></button>
+      </div>
+      <section v-if="suggestions.length && !readonly" class="next" :aria-label="tr('下一步建议')">
+        <ul>
+          <li v-for="step in suggestions" :key="step.index">
+            <button type="button" class="round-btn suggestion" :class="{ adopted: step.adopted, delayed: step.delayed }" :title="step.text"
+              :disabled="step.adopted || step.pending" @click="pickSuggestion($event, step)">
+              <Icon v-if="step.adopted" name="check" :size="12"/><span>{{ step.title }}</span><span v-if="step.adopted" class="sr">{{ tr('已采纳') }}</span>
+              <b v-if="step.delayed">{{ tr('撤销') }}</b>
+            </button>
+          </li>
+        </ul>
+      </section>
     </div>
   </div>
 
-  <RoundProgress v-else-if="progress" :card="progress" :readonly="readonly" :class="{ located }" @quote="$emit('quote')" />
+  <RoundProgress v-else-if="progress" :card="progress" :readonly="readonly" :class="[board, { located }]" @quote="$emit('quote')" />
 
-  <div v-else-if="msg.role === 'user' && !msg.round" class="user" :class="{ cli: coreCliAgent }">
-    <div v-if="userImages.length || userMath || userText" class="bubble selectable">
-      <div v-if="reportReply" class="quoted" :title="reportReply.quote"><Icon name="reply" :size="12"/><span>{{ reportReply.label }}</span></div>
-      <div v-if="idea" class="quoted"><Icon name="reply" :size="12"/><span>{{ idea }}</span></div>
-      <div v-if="userImages.length" class="imgs">
-        <button v-for="(im, i) in userImages" :key="i" type="button" :aria-label="tr('放大图片')" @click="openImage(im)"><img :src="`data:${im.mimeType};base64,${im.data}`" alt="" /></button>
+  <div v-else-if="msg.role === 'user' && !msg.round" class="user" :class="{ cli }">
+    <div class="said">
+      <div v-if="userImages.length || userMath || userText" class="bubble selectable">
+        <div v-if="reportReply" class="quoted" :title="reportReply.quote"><Icon name="reply" :size="12"/><span>{{ reportReply.label }}</span></div>
+        <div v-if="idea" class="quoted"><Icon name="reply" :size="12"/><span>{{ idea }}</span></div>
+        <div v-if="userImages.length" class="imgs">
+          <button v-for="(im, i) in userImages" :key="i" type="button" :aria-label="tr('放大图片')" @click="openImage(im)"><img :src="`data:${im.mimeType};base64,${im.data}`" alt="" /></button>
+        </div>
+        <div v-if="userMath" class="md" v-html="userMath" />
+        <div v-else-if="userText" class="text">{{ userText }}</div>
       </div>
-      <div v-if="userMath" class="md" v-html="userMath" />
-      <div v-else-if="userText" class="text">{{ userText }}</div>
+      <MessageActions v-if="!cli && !idea && (messageText || userImages.length)" question :text="messageText" :images="userImages" :edit="!readonly && !reportReply" :locked="locked" @edit="$emit('edit', msg)" />
     </div>
     <div v-if="userNamed.items.length" class="sent-pins">
       <span v-for="p in userNamed.items" :key="p.kind + p.name" class="sent-pin" :class="p.kind" :title="p.path || ''">
@@ -211,17 +240,16 @@ function openReportSource() {
       </button>
     </div>
     <div v-if="joined" class="joined">{{ tr('已转给进行中的任务') }}</div>
-    <MessageActions v-if="!idea && (messageText || userImages.length)" question :text="messageText" :images="userImages" :edit="!readonly && !reportReply" :locked="locked" @edit="$emit('edit', msg)" />
   </div>
 
-  <div v-else-if="msg.role === 'assistant'" class="assistant" :class="{ cli: coreCliAgent }">
+  <div v-else-if="msg.role === 'assistant'" class="assistant" :class="{ cli, closed: showActions && !cli }">
     <template v-for="(b, i) in blocks" :key="i">
       <ThinkingBlock v-if="b?.type === 'thinking' && b.thinking && (!fold || finding)"
         :hidden="!!fold" :text="b.thinking" :finding="finding"
         :streaming="!settled && (!msg.stopReason || msg.stopReason === 'pending')" />
       <div v-else-if="b?.type === 'text' && b.text && (fold !== 'all' || finding)" :hidden="fold === 'all'" class="md selectable" v-html="renderMarkdown(b.text)" />
       <template v-else-if="fold && b?.type === 'toolCall' && !keepTool(b, b.coreResult, preferences.transcript === 'compact')" />
-      <CliTool v-else-if="b?.type === 'toolCall' && coreCliAgent" :call="b" :settled="settled" :core-result="b.coreResult" :cwd="cwd" />
+      <CliTool v-else-if="b?.type === 'toolCall' && cli" :call="b" :settled="settled" :core-result="b.coreResult" :cwd="cwd" />
       <ToolCard v-else-if="b && b.type === 'toolCall'" :call="b" :settled="settled" :core-result="b.coreResult" />
     </template>
     <div v-if="msg.stopReason === 'error'" class="error selectable">{{ msg.errorMessage || tr('请求失败') }}</div>
@@ -247,43 +275,47 @@ function openReportSource() {
 
 <style scoped>
 /* A project report is the hub's reply now (the hub model no longer restates it), so it reads like one. */
-.report { margin:16px 0 8px;padding:13px 16px 14px;border:1px solid var(--line);border-radius:13px;
-  background:var(--bg-elev);box-shadow:0 1px 2px rgb(0 0 0 / 4%),0 3px 10px rgb(0 0 0 / 3%);
-  transition:border-color .25s, background-color .25s; }
-.report.located { border-color:color-mix(in srgb,var(--accent) 55%,var(--line));
-  background:color-mix(in srgb,var(--accent) 5%,var(--bg-elev)); }
-/* The answer to a question reads like any other reply. */
-.report.answer { padding:0;border-color:transparent;background:none;box-shadow:none; }
-.report.answer.located { background:color-mix(in srgb,var(--accent) 5%,transparent); }
-.report-head { display:flex;align-items:center;gap:6px;color:var(--fg-3);font-size:12px; }
-.report-head > span { flex:none; }
-.stopped-at { margin:6px 0 0;color:var(--fg-2);font-size:12.5px; }
-.report-head .bad { color:var(--err); }
+.report { margin:14px 0 8px;padding:14px 14px 14px 16px;border:1px solid var(--line);border-radius:14px;
+  background:var(--bg-elev);box-shadow:0 1px 2px rgb(0 0 0 / 3%);
+  transition:border-color .25s, background-color .42s; }
+/* Tasks sent out together share one board, so they line up and can be compared at a glance. */
+.report:is(.middle, .last) { margin-top:0;border-top:0;border-top-left-radius:0;border-top-right-radius:0; }
+.report:is(.first, .middle) { margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0; }
+.report.located { background:color-mix(in srgb,var(--fg) 5%,var(--bg-elev)); }
+.report-head { display:flex;align-items:flex-start;gap:11px;min-height:28px;color:var(--fg-3); }
+.report-head > .took, .outcome { flex:none;line-height:28px;font-size:12.5px;font-variant-numeric:tabular-nums; }
+.outcome { color:var(--fg-2); }
+.outcome.failed { color:var(--err); }
+.report-head .acts { display:flex;flex:none;align-items:center;gap:6px;min-width:0; }
+.report-head .icon-btn { width:28px;height:28px; }
+/* The mark and the times stay on the first line of a title that takes several. */
+.report :deep(.round-mark) { margin-top:5.5px; }
+.report-head .round-btn { margin-top:1px; }
+.report :deep(.round-title) { flex:1 1 0;min-width:0;padding:4px 0;overflow-wrap:anywhere;line-height:20px;color:var(--fg);font:inherit;font-size:14px;text-align:left; }
+.report :deep(.round-title b) { margin-right:9px;font-weight:600; }
+.report :deep(button.round-title:hover) { text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px; }
+.report :deep(.round-btn) { display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:26px;padding:0 9px;border-radius:7px;background:color-mix(in srgb,var(--fg) 6%,transparent);color:var(--fg-2);font-size:12.5px;white-space:nowrap;transition:background-color var(--t-fast) ease-out,color var(--t-fast) ease-out; }
+.report :deep(.round-btn span) { overflow:hidden;text-overflow:ellipsis; }
+.report :deep(.round-btn:is(:not(:disabled):hover, :focus-visible)) { background:color-mix(in srgb,var(--fg) 11%,transparent);color:var(--fg); }
+.report :deep(.round-btn:disabled) { opacity:.55; }
+.report .round-btn.strong, .report .round-btn.strong:not(:disabled):hover { background:var(--fg);color:var(--bg);font-weight:600; }
+.report-body { padding-left:28px; }
+.stopped-at { display:flex;align-items:center;gap:10px;min-height:26px;margin:4px 0 0;color:var(--fg-2);font-size:12.5px; }
+.facts { display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px; }
+.report-body > .md + .facts:has(> *) { margin-top:6px; }
+/* What went wrong, as the tool printed it. */
+.bad .report-body :deep(.code), .bad .report-body :deep(pre) { border-color:transparent;background:var(--err-bg); }
 .joined { margin-top:5px;color:var(--fg-3);font-size:12px; }
-.report-source { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0; }
-.report-source.link { padding:0;color:var(--fg-2);font:inherit;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb, currentColor 35%, transparent);text-underline-offset:3px; }
-.report-source.link:hover { color:var(--accent);text-decoration-color:currentColor; }
-.report > .md { margin-top:8px; }
-.report-head .report-source { flex:0 1 auto; }
-.report-open { display:flex;gap:6px;margin-left:auto; }
-.report-actions { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:12px; }
-:is(.report-actions, .report-open, .next) button { display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:27px;padding:3px 10px;border:1px solid var(--line);border-radius:8px;color:var(--fg-2);font-size:12px;white-space:nowrap; }
-.next button span { overflow:hidden;text-overflow:ellipsis; }
-:is(.report-actions, .report-open, .next) button:is(:not(:disabled):hover, :focus-visible) { background:var(--bg-hover);color:var(--fg); }
-.report-actions button:disabled, .next button:disabled { opacity:.55; }
-.next { margin-top:14px; }
-.next h4 { margin:0 0 6px;font-size:13px;font-weight:600; }
-.next ul { display:grid;gap:8px;margin:0;padding:0;list-style:none; }
-.next li { display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px; }
-.next .reason { flex:1 1 240px;min-width:0;color:var(--fg-2);font-size:12.5px; }
-.next .reason :deep(p) { margin:0; }
-.next .suggestion { position:relative;overflow:hidden;border-color:color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent); }
-.work-split { margin:10px 0; }
-.next .suggestion.adopted { opacity:1;border-color:var(--line);color:var(--fg-3); }
+.next { margin-top:10px; }
+.next ul { display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none; }
+.next li { min-width:0;max-width:100%; }
+.next .suggestion { position:relative;overflow:hidden; }
+.next .suggestion.adopted { opacity:1;background:none;color:var(--fg-3); }
 /* Fills up until it is sent; clicking before that takes it back. */
-.next .suggestion.delayed::before { content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--accent) 14%,transparent);transform-origin:left;animation:fill 5s linear both; }
+.next .suggestion.delayed::before { content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--fg) 9%,transparent);transform-origin:left;animation:fill 5s linear both; }
 .next .suggestion b { position:relative;font-weight:600;text-decoration:underline;text-underline-offset:2px; }
 @keyframes fill { from { transform:scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .report { transition:none; } }
 .sr { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
 .quoted { display:flex;align-items:center;gap:5px;margin-bottom:4px;color:var(--fg-3);font-size:12px; }
 .quoted span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
@@ -303,12 +335,16 @@ function openReportSource() {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  margin: 22px 0 14px;
+  margin: 36px 0 20px;
 }
+/* The buttons stand in the room left of the bubble and show when the message is pointed at. */
+.said { display:flex;flex-direction:row-reverse;align-items:flex-end;gap:6px;width:100%; }
+.user.cli .said { display:block; }
 .bubble {
-  max-width: 82%;
+  max-width: 86%;
+  min-width: 0;
   padding: 9px 14px;
-  border-radius: 16px;
+  border-radius: 16px 16px 5px 16px;
   background: var(--bg-soft);
 }
 .text {
@@ -333,6 +369,13 @@ function openReportSource() {
 .assistant > .md {
   margin: 6px 0 10px;
 }
+/* One short paragraph has its buttons right after it; anything longer has them below. */
+.closed { display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:6px; }
+.closed > * { flex:1 0 100%;min-width:0;max-width:100%; }
+.closed > .md:has(> p:only-child):has(+ .message-actions) { flex:0 1 auto;margin-bottom:6px; }
+.closed > .md:has(> p:only-child) + .message-actions { flex:none;margin-bottom:5px; }
+.closed:has(+ .report) { margin-bottom:0; }
+.closed:has(+ .report) > :is(.md, .message-actions):is(:last-child, :nth-last-child(2)) { margin-bottom:0; }
 .error {
   margin: 8px 0;
   padding: 9px 12px;

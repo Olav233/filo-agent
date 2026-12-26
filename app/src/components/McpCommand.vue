@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { core, coreActiveProject, coreReady, coreReconnectMcp, coreToast } from "../lib/coreDesktop.js";
+import { coreConversation, coreOnScreen, coreReconnectMcp, coreToast } from "../lib/coreDesktop.js";
 import { commandServers, loadCapabilities, serverStatus } from "../lib/coreCapabilities.js";
 import { chooseMcpServer } from "../lib/mcpCommands.js";
 import { tr } from "../lib/i18n.js";
@@ -9,11 +9,12 @@ import { tr } from "../lib/i18n.js";
 const props = defineProps({ command: { type: Object, required: true } });
 const emit = defineEmits(["close"]);
 const { action, name, threadId, projectId } = props.command;
+const here = coreConversation(() => threadId);
 const panel = ref(null), rows = ref([]), auth = ref(new Map());
 const busy = ref("loading"), error = ref(""), confirm = ref("");
 const loginId = ref("");
 let disposed = false;
-const current = () => !disposed && core.selectedId === threadId && coreActiveProject.value?.id === projectId;
+const current = () => !disposed && coreOnScreen(threadId) && here.project?.id === projectId;
 const target = server => ({ projectId, server });
 const exposure = computed(() => ({
   direct: tr('直接提供'), deferred: tr('按需加载'), codemode: tr('代码调用'), hidden: tr('隐藏工具'),
@@ -127,11 +128,11 @@ onBeforeUnmount(() => {
         <button type="button" class="btn danger" @click="run(s.name, 'logout')">{{ tr('确认退出') }}</button>
       </template>
       <template v-else-if="!confirm">
-        <button v-if="action !== 'status'" type="button" class="btn" :disabled="!!busy || (action === 'reconnect' && !coreReady)" @click="run(s.name, action)">{{ labels[action] }}</button>
+        <button v-if="action !== 'status'" type="button" class="btn" :disabled="!!busy || (action === 'reconnect' && !here.ready)" @click="run(s.name, action)">{{ labels[action] }}</button>
         <template v-else>
           <button v-if="canUse(s, 'login')" type="button" class="btn" :disabled="!!busy" @click="run(s.name, 'login')">{{ auth.get(s.name) === 'authorized' ? tr('重新授权') : tr('账号授权') }}</button>
           <button v-if="auth.get(s.name) === 'authorized'" type="button" class="btn" :disabled="!!busy" @click="run(s.name, 'logout')">{{ tr('退出登录') }}</button>
-          <button v-if="canUse(s, 'reconnect')" type="button" class="btn" :disabled="!!busy || !coreReady" @click="run(s.name, 'reconnect')">{{ tr('重新连接') }}</button>
+          <button v-if="canUse(s, 'reconnect')" type="button" class="btn" :disabled="!!busy || !here.ready" @click="run(s.name, 'reconnect')">{{ tr('重新连接') }}</button>
         </template>
       </template>
     </div>

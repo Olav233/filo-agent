@@ -2,18 +2,22 @@
 import { tr } from "../lib/i18n.js";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import Icon from "./Icon.vue";
+import RoundMark from "./RoundMark.vue";
+import { vSegment } from "../lib/segment.js";
 import { groupModels, isModelVisible } from "../lib/modelVisibility.js";
 import { short } from "../lib/context.js";
 import {
-  CORE_CHAT_GPT_USAGE_URL, core, coreActiveThread, coreActiveThinking, coreAgentCatalog, coreCatalogModel,
+  CORE_CHAT_GPT_USAGE_URL, core, coreAgentCatalog, coreCatalogModel,
   coreChatGptAccountForThread, coreLevelsFor, coreLoadModelCatalog, coreModelChangeLocked, coreModelKey,
   coreModelProviderLabel, coreModelRef, coreSaveContextWindow, coreSavedContextWindow, coreSetThreadModel,
-  coreSetThreadThinking, coreSharedRole, coreSharedModelRef, coreSharedThinking, coreThreadModelName,
-  coreThreadModelRef, coreToast,
+  coreSetThreadThinking, coreSharedRole, coreSharedModelRef, coreSharedThinking, coreThread,
+  coreThreadModelName, coreThreadModelRef, coreThreadThinking, coreToast,
 } from "../lib/coreDesktop.js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+const props = defineProps({ threadId: String });
 const emit = defineEmits(["settings"]);
+const thread = computed(() => coreThread(props.threadId));
 const levels = computed(() => ({ off: tr('已关闭'), minimal: tr('最低'), low: tr('低'), medium: tr('中'), high: tr('高'), xhigh: tr('极高'), max: tr('最大') }));
 const root = ref(null);
 const trigger = ref(null);
@@ -29,13 +33,13 @@ const labelOf = provider => coreModelProviderLabel(provider);
 const own = computed(() => coreAgentCatalog.value.filter(model => !model.external));
 const available = computed(() => own.value.filter(isModelVisible));
 const total = computed(() => own.value.length);
-const current = computed(() => keyOf(coreThreadModelRef(coreActiveThread.value)));
-const chatGptSource = computed(() => coreChatGptAccountForThread(coreActiveThread.value));
+const current = computed(() => keyOf(coreThreadModelRef(thread.value)));
+const chatGptSource = computed(() => coreChatGptAccountForThread(thread.value));
 // Follow the next model on a draft or idle hub, and the actual model during a turn.
-const title = computed(() => coreThreadModelName(coreActiveThread.value) || tr('选择模型'));
-const thinking = computed(() => coreActiveThinking.value);
-const levelOptions = computed(() => coreLevelsFor(coreCatalogModel(coreThreadModelRef(coreActiveThread.value))));
-const showLevel = computed(() => !!thinking.value);
+const title = computed(() => coreThreadModelName(thread.value) || tr('选择模型'));
+const thinking = computed(() => coreThreadThinking(thread.value));
+const levelOptions = computed(() => coreLevelsFor(coreCatalogModel(coreThreadModelRef(thread.value))));
+const showLevel = computed(() => !!thinking.value && thinking.value !== "off");
 const hasSearch = computed(() => available.value.length > 5);
 const grouped = computed(() => {
   // The core provider label comes from the host, so the term filters here and the shared grouping
@@ -47,9 +51,9 @@ const grouped = computed(() => {
 const manageLabel = computed(() => total.value ? tr('管理显示模型') : tr('配置供应商'));
 // The hub and project sessions keep their choice as the role preference, so a model one already
 // runs as a fallback is still worth a click while the preference says otherwise.
-const hubRole = computed(() => !!coreSharedRole(coreActiveThread.value));
-const preferenceKey = computed(() => coreModelKey(coreSharedModelRef(coreActiveThread.value)));
-const coreLocked = computed(() => coreModelChangeLocked(coreActiveThread.value));
+const hubRole = computed(() => !!coreSharedRole(thread.value));
+const preferenceKey = computed(() => coreModelKey(coreSharedModelRef(thread.value)));
+const coreLocked = computed(() => coreModelChangeLocked(thread.value));
 
 function close(restoreFocus = false) {
   open.value = false;
@@ -68,13 +72,13 @@ async function manageUsage() {
     coreToast(message, "error");
   }
 }
-async function toggle() {
+async function toggle(event) {
   if (open.value) return close();
   open.value = true;
   coreLoadModelCatalog(true);
   await nextTick();
   const item = root.value?.querySelector('.model-option[aria-pressed="true"]') || root.value?.querySelector(".model-option");
-  (search.value || (item && !item.disabled ? item : root.value?.querySelector(".dismiss")))?.focus();
+  (search.value || (item && !item.disabled ? item : root.value?.querySelector(".manage")))?.focus({ focusVisible: event?.detail === 0 });
 }
 function outside(e) {
   if (root.value && !root.value.contains(e.target)) close();
@@ -88,7 +92,7 @@ watch(open, visible => {
 watch(coreLocked, locked => { if (locked && open.value && !changing.value) close(); });
 // A menu that belongs to another conversation closes with it, so a save still in flight cannot
 // finish on top of the conversation the user moved to.
-watch(() => core.selectedId, () => close());
+watch(() => props.threadId, () => close());
 onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
 
 function onKey(e) {
@@ -117,9 +121,9 @@ async function pickModel(key) {
   if (key !== current.value || (hubRole.value && key !== preferenceKey.value)) {
     // The request belongs to the thread that was on screen when it was clicked, so a slow answer
     // never lands on the conversation the user moved to meanwhile.
-    const threadId = core.selectedId;
+    const threadId = props.threadId;
     await change(() => coreSetThreadModel(threadId, coreModelRef(key)), key);
-    if (core.selectedId !== threadId) return close();
+    if (props.threadId !== threadId) return close();
   }
   if (!open.value) return;
   if (levelOptions.value.length < 2) return close(true); // nothing left to choose
@@ -131,7 +135,7 @@ const windowPresets = [1_000_000, 500_000, 400_000, 300_000];
 // Context length tiers the current model allows, smallest first; "自动" follows the model.
 // In core the cap is the provider catalog's own limit for the model the thread runs, or the one a
 // draft picked, and the choice is keyed by the real provider and id.
-const windowRef = computed(() => coreThreadModelRef(coreActiveThread.value));
+const windowRef = computed(() => coreThreadModelRef(thread.value));
 const windowCap = computed(() => coreCatalogModel(windowRef.value)?.contextWindow);
 const windowTiers = computed(() => windowCap.value > 0 ? [...windowPresets].filter(t => t <= windowCap.value).sort((a, b) => a - b) : []);
 const pickedWindow = computed(() => {
@@ -141,7 +145,7 @@ const pickedWindow = computed(() => {
 const windowSaving = ref(false);
 async function pickWindow(tokens) {
   if (windowSaving.value) return;
-  const threadId = core.selectedId;
+  const threadId = props.threadId;
   const model = windowRef.value;
   if (!threadId || !model) return;
   if (tokens !== null && !windowTiers.value.includes(tokens)) {
@@ -155,10 +159,10 @@ async function pickWindow(tokens) {
   finally { windowSaving.value = false; }
 }
 async function pickLevel(level) {
-  const threadId = core.selectedId;
-  if (level !== thinking.value || (hubRole.value && level !== coreSharedThinking(coreActiveThread.value))) await change(() => coreSetThreadThinking(threadId, level));
+  const threadId = props.threadId;
+  if (level !== thinking.value || (hubRole.value && level !== coreSharedThinking(thread.value))) await change(() => coreSetThreadThinking(threadId, level));
   // Focus returns to this conversation's trigger only while it is still the one on screen.
-  return close(core.selectedId === threadId);
+  return close(props.threadId === threadId);
 }
 </script>
 
@@ -167,18 +171,17 @@ async function pickLevel(level) {
     <button ref="trigger" type="button" class="model-trigger" aria-haspopup="dialog" aria-controls="model-settings" :aria-expanded="open"
       :aria-label="tr('模型设置：{0}', title)" :title="(chatGptSource ? tr('ChatGPT 套餐') + ' · ' + title : undefined)" :disabled="coreLocked" @click="toggle">
       <span class="model-name">{{ title }}</span>
-      <span v-if="showLevel" class="level-label" :title="tr('思考等级：{0}', levels[thinking] || thinking)">{{ levels[thinking] || thinking }}</span>
+      <span v-if="showLevel" class="level-label">{{ tr('思考 · {0}', levels[thinking] || thinking) }}</span>
       <Icon class="caret" name="chevron" :size="11" />
     </button>
     <section v-if="open" id="model-settings" class="picker" role="dialog" :aria-label="tr('模型设置')" @keydown="onKey">
-      <div class="heading"><strong>{{ tr('选择模型') }}</strong><button class="icon-btn dismiss" type="button" :aria-label="tr('关闭模型设置')" @click="close(true)"><Icon name="x" :size="13" /></button></div>
       <input v-if="hasSearch" ref="search" v-model="query" type="search" class="field filter" :placeholder="tr('搜索模型或服务商')" :aria-label="tr('搜索模型或服务商')" />
       <div class="choices">
         <div v-for="[provider, list] in grouped" :key="provider" role="group" :aria-label="labelOf(provider)">
-          <div class="provider">{{ labelOf(provider) }}</div>
+          <div v-if="grouped.size > 1" class="provider">{{ labelOf(provider) }}</div>
           <button v-for="m in list" :key="keyOf(m)" class="model-option" type="button" :aria-pressed="keyOf(m) === current" :disabled="changing || coreLocked" :title="`${m.provider}/${m.id}`"
             @click="pickModel(keyOf(m))">
-            <span>{{ m.name || m.id }}</span><Icon v-if="keyOf(m) === current" name="check" :size="14" />
+            <span>{{ m.name || m.id }}</span><RoundMark v-if="keyOf(m) === current" state="done" />
           </button>
         </div>
         <div v-if="!grouped.size" class="empty">{{ query ? tr('没有匹配的模型') : total ? tr('所有可用模型均已隐藏') : tr('暂无可用模型') }}</div>
@@ -186,15 +189,15 @@ async function pickLevel(level) {
       </div>
       <div v-if="windowTiers.length" class="thinking" role="group" :aria-label="tr('上下文长度')">
         <div class="provider pair"><span>{{ tr('上下文长度') }}</span><span class="limit">{{ tr('上限') }} {{ short(windowCap) }}</span></div>
-        <div class="level-options">
+        <div v-segment class="level-options">
           <button type="button" :aria-pressed="pickedWindow === null" :disabled="windowSaving" @click="pickWindow(null)">{{ tr('自动') }}</button>
           <button v-for="t in windowTiers" :key="t" type="button" :aria-pressed="pickedWindow === t" :disabled="windowSaving" @click="pickWindow(t)">{{ short(t) }}</button>
         </div>
       </div>
-      <div v-if="levelOptions.length" class="thinking" role="group" :aria-label="tr('思考等级')">
-        <div class="provider">{{ tr('思考等级') }}</div>
-        <div class="level-options">
-          <button v-for="level in levelOptions" :key="level" type="button" :aria-pressed="thinking === level" :disabled="changing || coreLocked || levelOptions.length === 1"
+      <div v-if="levelOptions.length > 1" class="thinking" role="group" :aria-label="tr('思考等级')">
+        <div class="provider">{{ tr('思考') }}</div>
+        <div v-segment class="level-options">
+          <button v-for="level in levelOptions" :key="level" type="button" :aria-pressed="thinking === level" :disabled="changing || coreLocked"
             @click="pickLevel(level)">{{ levels[level] || level }}</button>
         </div>
       </div>
@@ -204,38 +207,35 @@ async function pickLevel(level) {
 </template>
 
 <style scoped>
-.model-controls { position: relative; min-width: 0; }
-.model-trigger { display: flex; align-items: center; gap: 7px; height: 28px; max-width: 100%; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12px;
-  transition: box-shadow .2s var(--ease-out), transform .2s var(--ease-out), background-color .12s, border-color .12s; }
-.model-trigger:not(:disabled):hover { background: var(--bg-soft); border-color: var(--line-strong); }
-.model-trigger[aria-expanded="true"] { background: var(--bg-elev); border-color: var(--line-strong); box-shadow: var(--shadow-lift); transform: translateY(-1px); }
-@media (prefers-reduced-motion: reduce) { .model-trigger { transition: none; } .model-trigger[aria-expanded="true"] { transform: none; } }
+/* The menu opens above the whole composer, whose box it is placed against. */
+.model-controls { min-width: 0; }
+.model-trigger { display: flex; align-items: center; gap: 5px; height: 28px; max-width: 100%; padding: 0 8px; border-radius: 7px; color: var(--fg-2); font-size: 13px; transition: background-color .12s; }
+.model-trigger:is(:not(:disabled):hover, [aria-expanded="true"]) { background: var(--bg-hover); color: var(--fg); }
 .model-trigger:disabled { color: var(--fg-3); }
-.model-name { min-width: 0; max-width: 185px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; }
-.level-label { flex: none; border-left: 1px solid var(--line-strong); padding-left: 7px; color: var(--fg-2); }
+.model-name { min-width: 0; max-width: 185px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* It gives way before the name does; the menu has it in full. */
+.level-label { flex: 0 999 auto; min-width: 0; overflow: hidden; color: var(--fg-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .caret { flex: none; color: var(--fg-3); transform: rotate(90deg); }
 .model-trigger[aria-expanded="true"] .caret { transform: rotate(-90deg); }
-.picker { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 10; display: flex; flex-direction: column; width: 280px; max-height: min(360px, 56vh); padding: 8px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--bg-elev); box-shadow: var(--shadow); }
-.heading { display: flex; justify-content: space-between; align-items: center; padding-left: 6px; font-size: 13px; }
-.dismiss { width: 24px; height: 24px; }
-.filter { flex: none; margin: 5px 0 2px; font-size: 12px; }
+.picker { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 10; display: flex; flex-direction: column; width: 280px; max-height: min(400px, 56vh); padding: 6px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--bg-elev); box-shadow: var(--shadow-lift); }
+.filter { flex: none; margin: 2px 0 6px; border-radius: 10px; font-size: 13px; }
 .choices { min-height: 0; overflow-y: auto; }
-.provider, .empty { padding: 6px; font-size: 11.5px; color: var(--fg-2); }
-.model-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 7px; border-radius: 6px; font-size: 13px; text-align: left; }
+.provider, .empty { padding: 6px 10px 3px; font-size: 12px; color: var(--fg-2); }
+.model-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 34px; padding: 6px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 600; line-height: 1.45; text-align: left; }
 .model-option span { overflow-wrap: anywhere; }
-.model-option svg { flex: none; }
-.model-option:hover, .level-options button:hover { background: var(--bg-hover); }
-.model-option[aria-pressed="true"], .level-options button[aria-pressed="true"] { background: var(--bg-soft); color: var(--fg); font-weight: 600; }
-.thinking { flex: none; border-top: 1px solid var(--line); margin-top: 7px; padding-top: 2px; }
+.model-option:hover { background: var(--bg-hover); }
+.level-options button:is(:hover, [aria-pressed="true"]) { color: var(--fg); }
+.thinking { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; border-top: 1px solid var(--line); margin-top: 6px; padding: 9px 4px 3px 10px; }
+.thinking .provider { padding: 0; font-size: 13px; }
 .pair { display: flex; justify-content: space-between; }
 .core-source { align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:4px;padding-top:8px; }
 .core-source button { display:inline-flex;gap:3px;flex:none;font-size:11.5px;color:var(--fg-2); }
 .core-source button:hover { color:var(--fg);text-decoration:underline;text-underline-offset:3px; }
 .limit { color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .level-options button { font-variant-numeric: tabular-nums; }
-.manage { display:flex;align-items:center;justify-content:space-between;flex:none;padding:7px 6px 3px;margin-top:5px;border-top:1px solid var(--line);font-size:12px;color:var(--fg-2); }
+.manage { display:flex;align-items:center;justify-content:space-between;flex:none;padding:8px 8px 4px 10px;margin-top:6px;border-top:1px solid var(--line);font-size:12.5px;color:var(--fg-2); }
 .manage:hover { color:var(--fg); }
-.level-options { display: flex; flex-wrap: wrap; gap: 2px; }
-.level-options button { padding: 3px 7px; border-radius: 6px; font-size: 12px; color: var(--fg-2); }
+.level-options { --seg-r: 7px; display: flex; flex-wrap: wrap; padding: 2px; border-radius: 9px; background: var(--bg-active); }
+.level-options button { height: 24px; padding: 0 9px; border-radius: 7px; font-size: 12.5px; color: var(--fg-2); }
 .model-controls button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 </style>

@@ -220,7 +220,7 @@ const ext = computed(() => String(args.value.path || "").split(".").pop());
   flex: none;
 }
 .done .state {
-  color: var(--ok);
+  color: var(--fg-3);
 }
 .error .state {
   color: var(--err);

@@ -33,6 +33,7 @@ const home = dir => dir.replace(/^\/Users\/[^/]+/, "~");
   <div class="sources">
     <p v-if="loading" class="empty">{{ tr('正在读取…') }}</p>
     <p v-else-if="catalogs.error" class="empty" role="alert">{{ catalogs.error }} <button type="button" class="btn" @click="loadCapabilities">{{ tr('重试') }}</button></p>
+    <p v-else-if="!sources.length" class="empty">{{ tr('没有找到其他工具的技能。') }}</p>
     <label v-for="s in sources" :key="s.id" class="source" :class="{ off: !s.exists }">
       <span class="text">
         <strong>{{ s.name }}</strong>

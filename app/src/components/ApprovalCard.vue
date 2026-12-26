@@ -6,7 +6,8 @@ import Icon from "./Icon.vue";
 import { core, coreAnswerPermission, coreExternalAgent, coreRequestThreadName } from "../lib/coreDesktop.js";
 import { lockLabel } from "../lib/coreActivity.js";
 
-const props = defineProps({ request: Object });
+// more: how many others are waiting to be asked here.
+const props = defineProps({ request: Object, more: { type: Number, default: 0 } });
 const allow = ref(null);
 const r = computed(() => props.request);
 const tool = computed(() => r.value.params?.tool || "");
@@ -50,7 +51,6 @@ const targets = computed(() => {
   return Array.isArray(r.value.targets) ? r.value.targets : [];
 });
 const threadName = computed(() => coreRequestThreadName(r.value));
-const corePermissionCount = computed(() => core.requests.filter(request => request.method === "tool/permission").length);
 const waitingText = computed(() => ({
   "file-lock": lockLabel(r.value.lock, core.requirements, tr) || tr('等待文件锁，无需重复批准'),
   "command-limit": tr('等待命令名额，无需重复批准'),
@@ -77,7 +77,7 @@ onMounted(() => nextTick(() => allow.value?.focus()));
     <div class="head">
       <span class="icon" aria-hidden="true"><Icon :name="isCommand ? 'terminal' : isFile ? 'pencil' : 'tool'" :size="14"/></span>
       <strong>{{ heading }}</strong>
-      <span v-if="corePermissionCount > 1" class="more">{{ tr('还有 {0} 项', corePermissionCount - 1) }}</span>
+      <span v-if="more" class="more">{{ tr('还有 {0} 项', more) }}</span>
     </div>
     <div class="core-thread"><span>{{ tr('执行线程') }}</span><strong>{{ threadName }}</strong><span v-if="waitingText" class="waiting">{{ waitingText }}</span></div>
     <div v-if="sessionGrant?.label && sessionGrant.kind !== 'tool'" class="detail path selectable"><span v-if="sessionGrant.kind === 'directories'" class="grant-label">{{ tr('本会话授权范围') }}</span>{{ sessionGrant.label }}</div>

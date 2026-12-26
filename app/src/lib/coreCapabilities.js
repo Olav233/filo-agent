@@ -1,7 +1,7 @@
 // Public catalogs contain names and paths, never MCP launch arguments or credentials.
 import { computed, reactive, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { core, coreActiveProject, coreActiveRole, coreActiveThread, coreOpening, coreProjectUsable } from "./coreDesktop.js";
+import { core, coreActiveProject, coreActiveRole, coreActiveThread, coreOnScreen, coreOpening, coreProjectUsable, coreThread, coreThreadProject } from "./coreDesktop.js";
 import { tr } from "./i18n.js";
 
 const empty = { skills: [], prompts: [], mcp: [] };
@@ -39,15 +39,16 @@ export function watchCapabilities() {
 export const catalogFor = id => catalogs.projects.find(p => p.id === id) || catalogs.user;
 export const threadCatalog = computed(() => catalogs.threadId === threadId() ? catalogs.thread : null);
 export const activeCatalog = computed(() => threadCatalog.value || catalogFor(coreActiveProject.value?.id));
-export const coreCommands = computed(() => {
-  const { skills, prompts, mcp } = coreActiveRole.value === "act" ? activeCatalog.value : catalogFor(coreActiveProject.value?.id);
+export const coreCommands = computed(() => commandsFor(coreActiveRole.value, coreActiveProject.value?.id));
+export function commandsFor(role, projectId) {
+  const { skills, prompts, mcp } = role === "act" ? activeCatalog.value : catalogFor(projectId);
   return [
     // Match the legacy command list before the composer limits it to eight rows.
     ...(mcp.length ? [{ name: "mcp", source: "extension", description: tr('管理 MCP 服务器') }] : []),
     ...prompts.filter(p => p.name !== "mcp").map(p => ({ name: p.name, source: "prompt", description: [p.argumentHint, p.description].filter(Boolean).join(" · ") })),
     ...skills.map(s => ({ name: "skill:" + s.name, source: "skill", description: s.description })),
   ];
-});
+}
 
 export function hubCapabilities() {
   const list = new Map();
@@ -70,7 +71,7 @@ export function hubCapabilities() {
 export async function commandServers(id, projectId) {
   const catalog = await rpc("ui/capability/list", { threadId: core.localDrafts.has(id) ? null : id });
   const project = catalog.projects.find(p => p.id === projectId);
-  if (core.selectedId !== id || coreActiveProject.value?.id !== projectId || !project ||
+  if (!coreOnScreen(id) || coreThreadProject(coreThread(id))?.id !== projectId || !project ||
       (catalog.thread?.id && catalog.thread.id !== projectId)) {
     throw new Error(tr('配置已改变，请刷新后重试。'));
   }

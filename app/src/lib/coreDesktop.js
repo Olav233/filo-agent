@@ -1,4 +1,5 @@
 import { computed, reactive } from "vue";
+import { cliMark } from "./cliView.js";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { locale, tr } from "./i18n.js";
@@ -49,6 +50,7 @@ export const core = reactive({
   coreState: "restarting",
   agentState: "connecting",
   errorText: "",
+  threadErrors: new Map(),
   noticeText: "",
   openingIds: new Set(),
   pendingSends: new Set(),
@@ -223,8 +225,8 @@ function hasComposerDraft(id) {
 // A blank composer is a navigation target, not an entry in the session history.
 export const coreSidebarThreads = computed(() => coreVisibleThreads.value.filter(thread =>
   !thread.local || draftStarting(thread.threadId) || hasComposerDraft(thread.threadId)));
-export const coreActiveThread = computed(() =>
-  core.localDrafts.get(core.selectedId) || core.threads.find(thread => thread.threadId === core.selectedId) || null);
+export const coreThread = threadId => core.localDrafts.get(threadId) || core.threads.find(thread => thread.threadId === threadId) || null;
+export const coreActiveThread = computed(() => coreThread(core.selectedId));
 export const coreActiveRole = computed(() => coreActiveThread.value?.role || "chat");
 export const coreActiveChatGptAccount = computed(() => {
   const chatGpt = core.settings.chatGpt;
@@ -299,7 +301,6 @@ export function coreChatGptAccountForThread(thread) {
   const provider = coreThreadModelRef(thread)?.provider;
   return provider ? chatGpt.accounts.find(account => account.id === provider || `chatgpt:${account.id}` === provider) || null : null;
 }
-export const coreActiveModel = computed(() => coreThreadModel(coreActiveThread.value));
 // A restored snapshot can name a different model from the next selection.
 export function coreThreadModelName(thread) {
   const ref = coreThreadModelRef(thread);
@@ -316,14 +317,13 @@ export function coreThreadThinking(thread) {
   }
   return coreLevelWith(ref, level || "off");
 }
-export const coreActiveThinking = computed(() => coreThreadThinking(coreActiveThread.value));
-export const coreActiveProject = computed(() => {
-  const thread = coreActiveThread.value;
+export const coreActiveProject = computed(() => coreThreadProject(coreActiveThread.value));
+export function coreThreadProject(thread) {
   const registered = core.settings.projects.find(project => project.id === thread?.projectId);
   if (registered) return registered;
   const requirement = core.requirements.find(entry => entry.leadThreadId === thread?.threadId || (entry.workers || []).some(worker => worker.threadId === thread?.threadId));
   return requirement?.project || null;
-});
+}
 export function coreContextCapacity(thread) {
   const ref = coreThreadModelRef(thread);
   const catalog = coreCatalogModel(ref)?.contextWindow;
@@ -350,16 +350,23 @@ export const coreActiveTurnError = computed(() => core.turnErrors.get(core.selec
 // A worker belongs to its lead and stays read-only. A requirement's lead is talked to like a
 // project session (the project's "+" conversation); nothing typed there goes back to the hub.
 export const coreReadOnly = computed(() => coreActiveRole.value === "worker");
-/** The other agent whose worker thread is on screen. Such a thread looks like a terminal. */
-export const coreCliAgent = computed(() => coreReadOnly.value ? coreExternalAgent(coreThreadModelRef(coreActiveThread.value)) : null);
-/** The version of its program, once the models have been read. */
-export const coreCliVersion = computed(() => coreCliAgent.value && coreCatalogModel(coreThreadModelRef(coreActiveThread.value))?.version || "");
-export const coreLeadThread = computed(() => coreActiveRole.value === "lead");
+/** The other agent that runs a worker thread. Such a thread looks like a terminal. */
+export const coreThreadCli = thread => thread?.role === "worker" ? coreExternalAgent(coreThreadModelRef(thread)) : null;
+/** The box such a terminal opens with: who is at work, on what model and where. The version of its
+ *  program is known once the models have been read. */
+export function coreCliHead(thread, messages) {
+  const agent = coreThreadCli(thread);
+  if (!agent) return null;
+  const prefix = agent.name + " · ", name = coreThreadModelName(thread), home = core.settings.homeDir, cwd = thread.cwd || "";
+  return { name: agent.name, mark: cliMark(agent), version: coreCatalogModel(coreThreadModelRef(thread))?.version || "",
+    model: [name.startsWith(prefix) ? name.slice(prefix.length) : name, thread.thinking !== "off" && thread.thinking].filter(Boolean).join(" "),
+    cwd: home && (cwd === home || cwd.startsWith(home + "/")) ? "~" + cwd.slice(home.length) : cwd,
+    since: messages.findLast(message => message.role === "user")?.timestamp || 0 };
+}
 // The requirement a lead thread runs for.
-export const coreLeadRequirement = computed(() => coreLeadThread.value
-  ? core.requirements.find(requirement => String(requirement.leadThreadId) === core.selectedId) || null : null);
-// Live messages steer the current requirement. Stop still cancels the requirement.
-export const coreLeadLive = computed(() => ["queued", "starting", "running"].includes(coreLeadRequirement.value?.status));
+const leadRequirement = thread => thread?.role === "lead"
+  ? core.requirements.find(requirement => String(requirement.leadThreadId) === thread.threadId) || null : null;
+export const coreLeadRequirement = computed(() => leadRequirement(coreActiveThread.value));
 /** A conversation with a project's lead: a project session, or a requirement's lead. */
 export function coreProjectSession(thread) {
   return ["act", "lead"].includes(thread?.role);
@@ -369,7 +376,8 @@ export function coreThreadProjectId(thread) {
   if (thread?.projectId || thread?.role !== "lead") return thread?.projectId;
   return core.requirements.find(requirement => String(requirement.leadThreadId) === String(thread.threadId))?.project?.id;
 }
-export const coreRunning = computed(() => ["starting", "running"].includes(coreActiveThread.value?.status));
+const threadRunning = thread => ["starting", "running"].includes(thread?.status);
+export const coreRunning = computed(() => threadRunning(coreActiveThread.value));
 export const coreOpening = computed(() => core.openingIds.has(core.selectedId));
 export const coreIsLocalDraft = computed(() => core.localDrafts.has(core.selectedId));
 // Keep the same request mounted while switching threads so unsent edits survive.
@@ -383,7 +391,7 @@ export function coreHubSource(request) {
 // A project lead's question is a background one: it shows in every view, never only in its thread.
 export const coreLeadQuestions = computed(() => core.requests.filter(request => request.question?.role === "lead"));
 export const coreSessionActivity = computed(() => sessionActivity(core.threads, core.requirements, core.requests, tr));
-// Navigation context only. The composer and permissions always address selectedId.
+// Navigation context only. The page's composer and permissions always address selectedId.
 export const coreRequirementHubId = computed(() => {
   const id = requirementHubId(coreActiveThread.value, core.requirements, core.previousHubId);
   return id && coreVisibleThreads.value.some(t => t.role === "hub" && t.threadId === id) ? id : null;
@@ -479,9 +487,8 @@ export const coreProjectUsable = project => !!project && project.enabled !== fal
 /** Whether there is anywhere to send a requirement. Without it the hub still talks. */
 export const coreCanDispatch = computed(() => core.settings.dispatchReady &&
   (core.settings.workspaceAvailable || core.settings.projects.some(coreProjectUsable)));
-export const coreConfigurationMessage = computed(() => {
-  if (coreReadOnly.value) return "";
-  const thread = coreActiveThread.value;
+function configurationMessage(thread) {
+  if (thread?.role === "worker") return "";
   // An archived session or project is restored from the title bar; it is not a setup problem and
   // must not send anyone to the settings.
   if (thread && (thread.archived || coreProjectArchived(thread))) return "";
@@ -489,31 +496,46 @@ export const coreConfigurationMessage = computed(() => {
   if (core.settingsLoading && !core.settingsLoaded) return "正在检查模型与项目配置…";
   if (core.settingsError && !core.settingsLoaded) return "无法读取模型与项目配置，请打开设置重试。";
   if (!core.settings.provider && !coreActiveChatGptAccount.value) return "尚未配置模型供应商，请在设置中完成。";
-  if (!core.settings.modelReady || !coreActiveModel.value) return core.settings.configurationIssue || "模型配置尚未完成，请检查设置。";
-  if (coreProjectSession(coreActiveThread.value)) {
-    const project = core.settings.projects.find(entry => entry.id === coreThreadProjectId(coreActiveThread.value));
+  if (!core.settings.modelReady || !coreThreadModel(thread)) return core.settings.configurationIssue || "模型配置尚未完成，请检查设置。";
+  if (coreProjectSession(thread)) {
+    const project = core.settings.projects.find(entry => entry.id === coreThreadProjectId(thread));
     if (!project) return "项目登记已失效，请从已登记项目新建动手会话。";
     if (project.missing) return tr('项目目录不可用，请检查工作区与项目设置。');
     if (project.enabled === false) return tr('此项目已停用，无法发送消息或新建动手会话。');
   }
   return "";
-});
-export const coreCanCompose = computed(() => Boolean(
+}
+const canCompose = (threadId, thread = coreThread(threadId)) => Boolean(
   hasCoreBridge && core.connection === "ready" && core.agentState !== "connecting" &&
-  core.selectedId && !coreReadOnly.value && core.settings.modelReady && !!coreActiveModel.value &&
+  threadId && thread?.role !== "worker" && core.settings.modelReady && !!coreThreadModel(thread) &&
   // An archived conversation keeps its history readable, but nothing may be written to it.
-  !coreActiveThread.value?.archived && !coreProjectArchived(coreActiveThread.value) &&
-  !core.pendingSends.has(core.selectedId) && !core.pendingStops.has(core.selectedId) && !coreCompacting(core.selectedId) &&
+  !thread?.archived && !coreProjectArchived(thread) &&
+  !core.pendingSends.has(threadId) && !core.pendingStops.has(threadId) && !coreCompacting(threadId) &&
   // A message action on this conversation pauses its own writes until core answers;
   // every other conversation stays free to send.
-  !core.sessionBusy.has(core.selectedId) &&
-  !sharedSaving(coreActiveThread.value) &&
-  (!coreProjectSession(coreActiveThread.value) || core.settings.projects.some(project =>
-    project.id === coreThreadProjectId(coreActiveThread.value) && coreProjectUsable(project))) &&
-  (!coreLeadThread.value || !!coreLeadRequirement.value)
-));
+  !core.sessionBusy.has(threadId) &&
+  !sharedSaving(thread) &&
+  (!coreProjectSession(thread) || core.settings.projects.some(project =>
+    project.id === coreThreadProjectId(thread) && coreProjectUsable(project))) &&
+  (thread?.role !== "lead" || !!leadRequirement(thread))
+);
 
-export const coreReady = computed(() => coreCanCompose.value && !coreRunning.value);
+/** What a composer has to know about the conversation it writes to: the one on the page, or a
+ *  lead's beside it. */
+export function coreConversation(idOf) {
+  const thread = computed(() => coreThread(idOf())), requirement = computed(() => leadRequirement(thread.value));
+  const running = computed(() => threadRunning(thread.value)), writable = computed(() => canCompose(idOf()));
+  return reactive({
+    thread, requirement, running, canCompose: writable,
+    ready: computed(() => writable.value && !running.value),
+    role: computed(() => thread.value?.role || "chat"),
+    project: computed(() => coreThreadProject(thread.value)),
+    // Messages to a lead at work steer its requirement. Stop cancels the requirement.
+    live: computed(() => ["queued", "starting", "running"].includes(requirement.value?.status)),
+    shell: computed(() => core.shells.get(idOf()) || null),
+    configurationMessage: computed(() => configurationMessage(thread.value)),
+  });
+}
 
 export function coreToast(text, kind = "info") {
   const id = ++toastSerial;
@@ -719,8 +741,8 @@ function askMessage(item, record, threadId) {
 
 // A snapshot may replace an item under the same id, so key by object identity.
 const messageViews = new WeakMap();
-export const coreMessages = computed(() => {
-  const threadId = core.selectedId;
+export const coreMessages = computed(() => coreThreadMessages(core.selectedId));
+export function coreThreadMessages(threadId) {
   const store = stores.get(threadId);
   return (store?.items || []).map(item => {
     let view = messageViews.get(item);
@@ -730,7 +752,7 @@ export const coreMessages = computed(() => {
     }
     return view.value;
   }).filter(Boolean);
-});
+}
 
 // Read from the items, since the hub's own cards take its tool calls out of the messages.
 const DISPATCH_TOOLS = new Set(["propose_requirement", "propose_new_project", "follow_up_requirement", "steer_requirement", "stop_requirement"]);
@@ -1257,7 +1279,26 @@ function openThread(threadId) {
   return promise;
 }
 
+// The threads shown beside the conversation (ThreadPane.vue). They stay open whatever is selected.
+const watchedThreads = new Set();
+export const coreOnScreen = threadId => threadId === core.selectedId || watchedThreads.has(threadId);
+/** What went wrong with a conversation stands at its own composer. Without a text it is cleared. */
+function noteError(threadId, text = "") {
+  if (threadId === core.selectedId) core.errorText = text;
+  else if (text) core.threadErrors.set(threadId, text);
+  else core.threadErrors.delete(threadId);
+}
+export function coreWatchThread(threadId) {
+  watchedThreads.add(threadId);
+  return openThread(threadId);
+}
+export function coreUnwatchThread(threadId) {
+  core.threadErrors.delete(threadId);
+  if (watchedThreads.delete(threadId) && core.selectedId !== threadId) closeThread(threadId);
+}
+
 function closeThread(threadId) {
+  if (watchedThreads.has(threadId)) return;
   if (!threadId || deletedThreadIds.has(threadId) || core.localDrafts.has(threadId)) return;
   if (!core.threads.some(thread => thread.threadId === threadId)) return;
   // Core only stops viewing this thread: the command it is running goes on. What this webview read
@@ -1293,6 +1334,8 @@ function applySubscribeSnapshot(result, captured, epoch) {
     if (!included.has(id) && !next.some(thread => thread.threadId === id)) core.interruptedQueues.delete(id);
   }
 
+  // Core forgot what this window was viewing.
+  for (const id of watchedThreads) if (id !== core.selectedId) openThread(id).catch(() => {});
   // Reconnect only to a selection made in this window, including an unlisted draft.
   const id = core.selectedId;
   const retained = coreActiveThread.value;
@@ -1406,8 +1449,8 @@ function resetConnection() {
   coreEpoch++;
   core.connection = "connecting";
   core.agentState = "connecting";
-  // Only the open thread receives queue updates. Background previews can be stale.
-  retainQueue(core.selectedId, core.queues.get(core.selectedId));
+  // Only the open threads receive queue updates. Background previews can be stale.
+  for (const id of new Set([core.selectedId, ...watchedThreads])) retainQueue(id, core.queues.get(id));
   core.queues.clear();
   core.requests = [];
   requestActions.clear();
@@ -1770,8 +1813,7 @@ async function prepareHubWorkspace() {
   if (root !== core.settings.workspaceRoot) throw new Error(tr("工作区已切换，请重新发送。"));
 }
 
-export async function coreSend(text, images = [], name = "", mode = "prompt") {
-  const threadId = core.selectedId;
+export async function coreSend(text, images = [], name = "", mode = "prompt", threadId = core.selectedId) {
   const input = [
     ...(String(text || "").trim() ? [{ type: "text", text }] : []),
     ...images.map(image => ({ type: "image", mimeType: image.mimeType, data: image.data,
@@ -1780,18 +1822,18 @@ export async function coreSend(text, images = [], name = "", mode = "prompt") {
   ];
   // A selection save on this thread is still in flight, so nothing may be sent under it, and a
   // command that is starting or running in it leaves no room for a competing turn.
-  const running = coreRunning.value;
-  if (!coreCanCompose.value || !input.length || core.pendingSends.has(threadId) || core.sessionBusy.has(threadId) ||
+  const running = threadRunning(coreThread(threadId));
+  if (!canCompose(threadId) || !input.length || core.pendingSends.has(threadId) || core.sessionBusy.has(threadId) ||
     coreShellBusy(threadId)) return false;
   const draft = core.localDrafts.get(threadId);
   const wasLocal = Boolean(draft);
   const quote = core.quotes.get(threadId);
   core.pendingSends.add(threadId);
-  core.errorText = "";
-  core.noticeText = "";
+  noteError(threadId);
+  if (core.selectedId === threadId) core.noticeText = "";
   core.turnErrors.delete(threadId);
   try {
-    const thread = coreActiveThread.value;
+    const thread = coreThread(threadId);
     if (!running && ["hub", "act"].includes(thread?.role) && hasWorkspaceFolders()) {
       // Finish discovery before opening the first turn. A poll may still be in flight
       // or a folder may have moved since the window regained focus.
@@ -1837,7 +1879,7 @@ export async function coreSend(text, images = [], name = "", mode = "prompt") {
     core.handoffErrors.delete(threadId);
     return true;
   } catch (error) {
-    if (core.selectedId === threadId) core.errorText = messageError(error);
+    if (coreOnScreen(threadId)) noteError(threadId, messageError(error));
     throw error;
   } finally {
     queueSubmissions.delete(threadId);
@@ -1861,7 +1903,7 @@ function shellRunnableThread(threadId) {
 // Only an explicit reconnect needs a live agent thread. Listing and authorization stay local.
 export async function coreReconnectMcp(threadId, projectId, server) {
   const thread = shellRunnableThread(threadId);
-  if (!thread || thread.projectId !== projectId || core.selectedId !== threadId) {
+  if (!thread || thread.projectId !== projectId || !coreOnScreen(threadId)) {
     throw new Error(tr('请在项目会话空闲时重连。'));
   }
   core.sessionBusy.add(threadId);
@@ -1869,7 +1911,7 @@ export async function coreReconnectMcp(threadId, projectId, server) {
     const draft = core.localDrafts.get(threadId);
     if (draft) await startDraftThread(threadId, draft, "MCP · " + server);
     await openWritableThread(threadId);
-    if (core.selectedId !== threadId || coreActiveProject.value?.id !== projectId) {
+    if (!coreOnScreen(threadId) || coreThreadProject(coreThread(threadId))?.id !== projectId) {
       throw new Error(tr('配置已改变，请刷新后重试。'));
     }
     return await request("ui/capability/reconnect", { threadId, server });
@@ -1880,19 +1922,19 @@ export async function coreReconnectMcp(threadId, projectId, server) {
  *  owns the slots and the command itself: until it accepts the request nothing is on its way, so a
  *  failure here still belongs to the input; afterwards the task is only read from what core
  *  reports and is never put back into the input or run again. */
-export async function coreRunShell(command, excludeFromContext = false) {
-  const threadId = core.selectedId;
+export async function coreRunShell(command, excludeFromContext = false, threadId = core.selectedId) {
   if (typeof command !== "string" || !command || !shellRunnableThread(threadId)) return false;
   const draft = core.localDrafts.get(threadId) || null;
   core.pendingShellRuns.add(threadId);
-  if (core.selectedId === threadId) { core.errorText = ""; core.noticeText = ""; }
+  noteError(threadId);
+  if (core.selectedId === threadId) core.noticeText = "";
   try {
     if (draft) await startDraftThread(threadId, draft, draftName(command));
     await openWritableThread(threadId);
     await request("ui/shell/run", { threadId, command, excludeFromContext: excludeFromContext === true });
     return true;
   } catch (error) {
-    if (core.selectedId === threadId) core.errorText = messageError(error);
+    if (coreOnScreen(threadId)) noteError(threadId, messageError(error));
     throw error;
   } finally {
     core.pendingShellRuns.delete(threadId);
@@ -1906,7 +1948,7 @@ export async function coreAbortShell(threadId = core.selectedId) {
   core.pendingShellAborts.add(threadId);
   try { await request("ui/shell/abort", { threadId }); }
   catch (error) {
-    if (core.selectedId === threadId) core.errorText = messageError(error);
+    if (coreOnScreen(threadId)) noteError(threadId, messageError(error));
     throw error;
   } finally { core.pendingShellAborts.delete(threadId); }
 }
@@ -1951,7 +1993,7 @@ async function setSessionSelection(threadId, params) {
     return true;
   } catch (error) {
     // A slow answer must not report on the conversation the user moved to meanwhile.
-    if (core.selectedId === threadId) coreToast(messageError(error), "error");
+    if (coreOnScreen(threadId)) coreToast(messageError(error), "error");
     return false;
   } finally { core.sessionBusy.delete(threadId); }
 }
@@ -1968,7 +2010,7 @@ async function saveSharedSelection(threadId, thread, changes) {
     else await coreSaveRoleModel(role, coreRoleSelection(role, changes));
     return true;
   } catch (error) {
-    if (core.selectedId === threadId) coreToast(messageError(error), "error");
+    if (coreOnScreen(threadId)) coreToast(messageError(error), "error");
     return false;
   } finally { core.sessionBusy.delete(threadId); }
 }
@@ -2069,13 +2111,12 @@ export async function coreCompactThread(threadId = core.selectedId) {
   } finally { core.sessionBusy.delete(threadId); }
 }
 
-export async function coreStop(onCleared) {
-  const threadId = core.selectedId;
-  if (!threadId || !coreRunning.value || core.pendingStops.has(threadId) || core.connection !== "ready") return;
+export async function coreStop(onCleared, threadId = core.selectedId) {
+  if (!threadId || !threadRunning(coreThread(threadId)) || core.pendingStops.has(threadId) || core.connection !== "ready") return;
   const epoch = coreEpoch;
   const current = () => epoch === coreEpoch && !deletedThreadIds.has(threadId) && !disposed;
   core.pendingStops.add(threadId);
-  core.errorText = "";
+  noteError(threadId);
   try {
     // The core can still be preparing a queued turn. A rejection is restored
     // by the sender. An acceptance can precede the queue/updated event.
@@ -2087,7 +2128,7 @@ export async function coreStop(onCleared) {
     onCleared?.(cleared);
     await request("ui/turn/abort", { threadId });
   } catch (error) {
-    if (current() && core.selectedId === threadId) core.errorText = messageError(error);
+    if (current() && coreOnScreen(threadId)) noteError(threadId, messageError(error));
     throw error;
   } finally {
     core.pendingStops.delete(threadId);
@@ -2467,14 +2508,14 @@ export async function coreSaveContextWindow(threadId, model, tokens) {
   const ref = normalizeModelRef(model);
   const entry = ref ? coreCatalogModel(ref) : null;
   if (!entry || !providerEnabled(entry.provider)) {
-    if (core.selectedId === threadId) coreToast(tr('请从当前启用的供应商中选择模型。'), "error");
+    if (coreOnScreen(threadId)) coreToast(tr('请从当前启用的供应商中选择模型。'), "error");
     return false;
   }
   try {
     await invokeCoreSettings("preview_context_window_save", { model: ref, tokens: tokens === null ? null : Number(tokens) });
   } catch (error) {
     // A slow answer must not report on the conversation the user moved to meanwhile.
-    if (core.selectedId === threadId) coreToast(messageError(error), "error");
+    if (coreOnScreen(threadId)) coreToast(messageError(error), "error");
     return false;
   }
   refreshUsageForModel(ref);
@@ -3040,14 +3081,13 @@ export function coreRequestThreadName(request) {
   return core.threads.find(thread => thread.threadId === threadId)?.name || threadId || "未知线程";
 }
 
-export function coreOpenRelatedThread(threadId, role = "", name = "", requirementId = null) {
-  if (!threadId) return;
+/** A thread a requirement names may not be in the list yet. */
+/** Fills in what a card knows about a conversation. One core has not listed yet is not made up. */
+export function noteRelatedThread(threadId, role = "", requirementId = null) {
   const existing = core.threads.find(thread => thread.threadId === threadId);
-  if (!existing) upsertThread({ threadId, role, name, requirementId, status: "idle" });
-  else if (!existing.role || existing.requirementId == null) {
+  if (existing && (!existing.role || existing.requirementId == null)) {
     upsertThread({ ...existing, role: existing.role || role, requirementId: existing.requirementId ?? requirementId });
   }
-  selectThread(threadId);
 }
 
 function managedThread(threadId) {
