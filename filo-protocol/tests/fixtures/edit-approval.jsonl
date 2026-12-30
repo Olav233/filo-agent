@@ -1,0 +1,16 @@
+{"from":"core","message":{"jsonrpc":"2.0","id":"core-1","method":"turn/start","params":{"threadId":"act-example","input":[{"type":"text","text":"更新说明文件中的名称"}],"context":{"sections":{}}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","id":"core-1","result":{"turnId":"r1"}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"turn/started","params":{"threadId":"act-example","turnId":"r1"}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/started","params":{"threadId":"act-example","turnId":"r1","item":{"id":"i1","kind":"user","text":"更新说明文件中的名称"}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/completed","params":{"threadId":"act-example","turnId":"r1","item":{"id":"i1","kind":"user","text":"更新说明文件中的名称"}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/started","params":{"threadId":"act-example","turnId":"r1","item":{"id":"i2","kind":"toolCall","name":"edit"}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/delta","params":{"threadId":"act-example","turnId":"r1","itemId":"i2","toolArgs":"{\"path\":\"README.md\"}"}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/completed","params":{"threadId":"act-example","turnId":"r1","item":{"id":"i2","kind":"toolCall","name":"edit","args":{"path":"README.md","oldText":"旧名称","newText":"新名称"}}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","id":"agent-1","method":"tool/permission","params":{"threadId":"act-example","toolCallId":"c1","tool":"edit","kind":"write","input":{"path":"README.md","oldText":"旧名称","newText":"新名称"},"paths":["/example/README.md"]}}}
+{"from":"core","message":{"jsonrpc":"2.0","id":"agent-1","result":{"decision":"allow"}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"tool/started","params":{"threadId":"act-example","turnId":"r1","toolCallId":"c1","tool":"edit","input":{"path":"README.md","oldText":"旧名称","newText":"新名称"}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"tool/completed","params":{"threadId":"act-example","turnId":"r1","toolCallId":"c1","tool":"edit","result":{"content":[{"type":"text","text":"已更新"}]},"isError":false,"fileChange":{"path":"/example/README.md","add":1,"del":1}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/started","params":{"threadId":"act-example","turnId":"r1","item":{"id":"i3","kind":"assistant"}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/delta","params":{"threadId":"act-example","turnId":"r1","itemId":"i3","text":"已更新名称。"}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"item/completed","params":{"threadId":"act-example","turnId":"r1","item":{"id":"i3","kind":"assistant","text":"已更新名称。","stopReason":"stop","usage":{"input":24,"output":6}}}}}
+{"from":"agent","message":{"jsonrpc":"2.0","method":"turn/settled","params":{"threadId":"act-example","turnId":"r1","status":"done"}}}
