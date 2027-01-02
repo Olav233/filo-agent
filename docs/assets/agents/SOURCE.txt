@@ -1,0 +1,4 @@
+Agent logos from @lobehub/icons-static-svg 1.107.0 (MIT, https://github.com/lobehub/lobe-icons).
+omp: the mark in site/public/favicon.svg of https://github.com/can1357/oh-my-pi (MIT), without its tile and gradient.
+Size attributes were added and one-colour marks were given a light and a dark variant.
+The names and logos belong to their owners and are shown only to say which agents Filo works with.
